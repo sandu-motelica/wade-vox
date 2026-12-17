@@ -1,0 +1,236 @@
+# VoX public taxonomy — the shared candidate pool the recommender draws from (P4).
+#
+# Why this file exists. Until P4 every concept in the store belonged to exactly one
+# user's collection, so there was nothing to recommend that the user did not already
+# have. A recommender needs a pool of material the user has *not* seen. This is that
+# pool: five small SKOS schemes of web-technology topics, readable by everyone.
+#
+# It is not anyone's collection. It has no dcterms:creator and lives in its own
+# graph, which every reader's scope includes and no writer's scope does. A user can
+# be recommended from it and can save a copy into their own collection; they cannot
+# edit it.
+#
+# Provenance. The SKOS structure, the Romanian labels and the definitions are
+# project-originated (CC BY 4.0, see DATA-LICENSE.md). The skos:exactMatch targets
+# are real Wikidata identifiers, each verified by SPARQL against
+# https://query.wikidata.org/sparql on 2026-12-17: the query asked for entities whose
+# English rdfs:label is exactly the term used here and which have more than five
+# sitelinks. Terms whose label matched several entities were dropped rather than
+# guessed -- "Turtle" returned four distinct entities and so carries no external link
+# anywhere in this file. No identifier here is invented.
+
+@prefix vox:     <https://example.org/vox/vocab#> .
+@prefix id:      <https://example.org/vox/id/> .
+@prefix skos:    <http://www.w3.org/2004/02/skos/core#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix xsd:     <http://www.w3.org/2001/XMLSchema#> .
+@prefix wd:      <http://www.wikidata.org/entity/> .
+@prefix prov:    <http://www.w3.org/ns/prov#> .
+@prefix rdfs:    <http://www.w3.org/2000/01/rdf-schema#> .
+
+# The shapes require every scheme to record a creator, because that is what
+# authorization is built from. These schemes do have one -- the project wrote them --
+# and naming it is the honest way to satisfy the rule. It is deliberately not a
+# schema:Person: no account resolves to this IRI, so no user can ever own, edit or
+# delete the public taxonomy by holding it.
+id:vox-project
+    a prov:Agent ;
+    rdfs:label "The VoX project"@en , "Proiectul VoX"@ro .
+
+# --------------------------------------------------------------------------
+# Schemes. Five domains, deliberately distinct, so that two users with different
+# declared interests receive visibly different recommendations rather than the
+# same list in a different order.
+# --------------------------------------------------------------------------
+
+id:topic-semantic-web a skos:ConceptScheme ;
+    dcterms:title "Semantic Web"@en , "Web semantic"@ro ;
+    dcterms:description "Standards for publishing and querying meaning on the web."@en ;
+    dcterms:creator id:vox-project ;
+    dcterms:created "2026-12-17T00:00:00Z"^^xsd:dateTime .
+
+id:topic-web-platform a skos:ConceptScheme ;
+    dcterms:title "Web platform"@en , "Platforma web"@ro ;
+    dcterms:description "The protocols and styles browsers and servers agree on."@en ;
+    dcterms:creator id:vox-project ;
+    dcterms:created "2026-12-17T00:00:00Z"^^xsd:dateTime .
+
+id:topic-data-systems a skos:ConceptScheme ;
+    dcterms:title "Data systems"@en , "Sisteme de date"@ro ;
+    dcterms:description "How data is stored, indexed and kept consistent."@en ;
+    dcterms:creator id:vox-project ;
+    dcterms:created "2026-12-17T00:00:00Z"^^xsd:dateTime .
+
+id:topic-language-technology a skos:ConceptScheme ;
+    dcterms:title "Language technology"@en , "Tehnologia limbajului"@ro ;
+    dcterms:description "Extracting structure and meaning from text."@en ;
+    dcterms:creator id:vox-project ;
+    dcterms:created "2026-12-17T00:00:00Z"^^xsd:dateTime .
+
+id:topic-trust-and-access a skos:ConceptScheme ;
+    dcterms:title "Trust and access"@en , "Încredere și acces"@ro ;
+    dcterms:description "Keeping systems safe to use and usable by everyone."@en ;
+    dcterms:creator id:vox-project ;
+    dcterms:created "2026-12-17T00:00:00Z"^^xsd:dateTime .
+
+# --------------------------------------------------------------------------
+# Semantic Web
+# --------------------------------------------------------------------------
+
+id:pub-sparql a skos:Concept ;
+    skos:prefLabel "SPARQL"@en , "SPARQL"@ro ;
+    skos:definition "The query language and protocol for RDF data."@en ;
+    skos:definition "Limbajul de interogare și protocolul pentru date RDF."@ro ;
+    skos:inScheme id:topic-semantic-web ;
+    skos:exactMatch wd:Q54871 .
+
+id:pub-owl a skos:Concept ;
+    skos:prefLabel "Web Ontology Language"@en , "Limbajul ontologic web"@ro ;
+    skos:altLabel "OWL"@en ;
+    skos:definition "A language for describing classes, properties and the rules relating them."@en ;
+    skos:inScheme id:topic-semantic-web ;
+    skos:exactMatch wd:Q826165 .
+
+id:pub-json-ld a skos:Concept ;
+    skos:prefLabel "JSON-LD"@en , "JSON-LD"@ro ;
+    skos:definition "A JSON syntax for linked data, so ordinary JSON can carry RDF."@en ;
+    skos:inScheme id:topic-semantic-web ;
+    skos:related id:pub-sparql ;
+    skos:exactMatch wd:Q6108942 .
+
+# --------------------------------------------------------------------------
+# Web platform
+# --------------------------------------------------------------------------
+
+id:pub-http a skos:Concept ;
+    skos:prefLabel "Hypertext Transfer Protocol"@en , "Protocolul de transfer hipertext"@ro ;
+    skos:altLabel "HTTP"@en ;
+    skos:definition "The request and response protocol underlying the web."@en ;
+    skos:inScheme id:topic-web-platform ;
+    skos:exactMatch wd:Q8777 .
+
+id:pub-rest a skos:Concept ;
+    skos:prefLabel "REST"@en , "REST"@ro ;
+    skos:definition "An architectural style that uses HTTP methods and addressable resources."@en ;
+    skos:inScheme id:topic-web-platform ;
+    skos:broader id:pub-http ;
+    skos:exactMatch wd:Q749568 .
+
+id:pub-css a skos:Concept ;
+    skos:prefLabel "Cascading Style Sheets"@en , "Foi de stil în cascadă"@ro ;
+    skos:altLabel "CSS"@en ;
+    skos:definition "The language that describes how a document is presented."@en ;
+    skos:inScheme id:topic-web-platform ;
+    skos:exactMatch wd:Q46441 .
+
+id:pub-web-cache a skos:Concept ;
+    skos:prefLabel "Web cache"@en , "Cache web"@ro ;
+    skos:definition "A store of earlier responses, reused to avoid fetching them again."@en ;
+    skos:inScheme id:topic-web-platform ;
+    skos:related id:pub-http ;
+    skos:exactMatch wd:Q991293 .
+
+id:pub-microservices a skos:Concept ;
+    skos:prefLabel "Microservices"@en , "Microservicii"@ro ;
+    skos:definition "An architecture of small services deployed and scaled independently."@en ;
+    skos:inScheme id:topic-web-platform ;
+    skos:related id:pub-rest ;
+    skos:exactMatch wd:Q18344624 .
+
+# --------------------------------------------------------------------------
+# Data systems
+# --------------------------------------------------------------------------
+
+id:pub-relational-database a skos:Concept ;
+    skos:prefLabel "Relational database"@en , "Bază de date relațională"@ro ;
+    skos:definition "A database organised as tables of rows, related by keys."@en ;
+    skos:definition "O bază de date organizată ca tabele de rânduri, legate prin chei."@ro ;
+    skos:inScheme id:topic-data-systems ;
+    skos:exactMatch wd:Q192588 .
+
+id:pub-database-index a skos:Concept ;
+    skos:prefLabel "Database index"@en , "Index de bază de date"@ro ;
+    skos:definition "A structure that makes lookups fast at the cost of slower writes."@en ;
+    skos:inScheme id:topic-data-systems ;
+    skos:broader id:pub-relational-database ;
+    skos:exactMatch wd:Q580427 .
+
+id:pub-database-transaction a skos:Concept ;
+    skos:prefLabel "Database transaction"@en , "Tranzacție de bază de date"@ro ;
+    skos:definition "A group of operations that either all take effect or none do."@en ;
+    skos:inScheme id:topic-data-systems ;
+    skos:broader id:pub-relational-database ;
+    skos:exactMatch wd:Q848010 .
+
+# --------------------------------------------------------------------------
+# Language technology
+# --------------------------------------------------------------------------
+
+id:pub-nlp a skos:Concept ;
+    skos:prefLabel "Natural language processing"@en , "Prelucrarea limbajului natural"@ro ;
+    skos:definition "Computational handling of human language."@en ;
+    skos:definition "Prelucrarea automată a limbajului uman."@ro ;
+    skos:inScheme id:topic-language-technology ;
+    skos:exactMatch wd:Q30642 .
+
+id:pub-ner a skos:Concept ;
+    skos:prefLabel "Named-entity recognition"@en , "Recunoașterea entităților numite"@ro ;
+    skos:definition "Finding and classifying names of people, places and organisations in text."@en ;
+    skos:inScheme id:topic-language-technology ;
+    skos:broader id:pub-nlp ;
+    skos:exactMatch wd:Q403574 .
+
+id:pub-machine-learning a skos:Concept ;
+    skos:prefLabel "Machine learning"@en , "Învățare automată"@ro ;
+    skos:definition "Fitting models to data so a system improves with experience."@en ;
+    skos:inScheme id:topic-language-technology ;
+    skos:related id:pub-nlp ;
+    skos:exactMatch wd:Q2539 .
+
+id:pub-word-embedding a skos:Concept ;
+    skos:prefLabel "Word embedding"@en , "Reprezentare vectorială a cuvintelor"@ro ;
+    skos:definition "A dense vector representation in which similar words sit close together."@en ;
+    skos:inScheme id:topic-language-technology ;
+    skos:broader id:pub-machine-learning ;
+    skos:related id:pub-nlp ;
+    skos:exactMatch wd:Q18395344 .
+
+id:pub-information-retrieval a skos:Concept ;
+    skos:prefLabel "Information retrieval"@en , "Regăsirea informației"@ro ;
+    skos:definition "Finding the documents in a collection that answer a need."@en ;
+    skos:inScheme id:topic-language-technology ;
+    skos:related id:pub-nlp ;
+    skos:exactMatch wd:Q816826 .
+
+id:pub-web-crawler a skos:Concept ;
+    skos:prefLabel "Web crawler"@en , "Crawler web"@ro ;
+    skos:definition "A program that follows links to collect pages systematically."@en ;
+    skos:inScheme id:topic-language-technology ;
+    skos:related id:pub-information-retrieval , id:pub-http ;
+    skos:exactMatch wd:Q45842 .
+
+# --------------------------------------------------------------------------
+# Trust and access
+# --------------------------------------------------------------------------
+
+id:pub-xss a skos:Concept ;
+    skos:prefLabel "Cross-site scripting"@en , "Scriptare între situri"@ro ;
+    skos:altLabel "XSS"@en ;
+    skos:definition "An attack in which attacker-supplied text is executed as page script."@en ;
+    skos:inScheme id:topic-trust-and-access ;
+    skos:related id:pub-http ;
+    skos:exactMatch wd:Q371199 .
+
+id:pub-public-key-cryptography a skos:Concept ;
+    skos:prefLabel "Public-key cryptography"@en , "Criptografie cu cheie publică"@ro ;
+    skos:definition "Encryption using a public and a private key, so secrets need not be shared."@en ;
+    skos:inScheme id:topic-trust-and-access ;
+    skos:exactMatch wd:Q201339 .
+
+id:pub-web-accessibility a skos:Concept ;
+    skos:prefLabel "Web accessibility"@en , "Accesibilitate web"@ro ;
+    skos:definition "Designing so that people with disabilities can use the web."@en ;
+    skos:definition "Proiectarea astfel încât persoanele cu dizabilități să poată folosi web-ul."@ro ;
+    skos:inScheme id:topic-trust-and-access ;
+    skos:related id:pub-css ;
+    skos:exactMatch wd:Q808932 .

@@ -1,0 +1,36 @@
+# q16 — What one user has declared about themselves.
+#
+# Preferences are reified: a vox:TopicPreference carries both the topic and a weight,
+# so "very interested in databases" and "mildly curious about databases" are
+# different facts rather than the same checkbox. The weight is what lets the profile
+# signal rank rather than merely filter.
+#
+# Languages come back on the same rows by design: a user with no declared topics but
+# a declared language is still not a cold start for the language part of the score.
+#
+# Parameters: ?person (the opaque owner IRI).
+#
+# Expected on seed data with ?person = id:user-alice: 2 rows
+#   (two weighted topic preferences; the preferred language repeats on both).
+# With an owner who has set nothing: 0 rows, which is the cold-start case.
+
+PREFIX vox:  <https://example.org/vox/vocab#>
+PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+
+SELECT ?topic ?weight ?language
+WHERE {
+  {
+    ?person vox:hasPreference ?preference .
+    ?preference vox:preferredTopic   ?topic ;
+                vox:preferenceWeight ?weight .
+    OPTIONAL { ?person vox:preferredLanguage ?language }
+  }
+  UNION
+  {
+    # A user may declare only a language. Without this branch they would look
+    # indistinguishable from a user who has declared nothing at all.
+    ?person vox:preferredLanguage ?language .
+    FILTER NOT EXISTS { ?person vox:hasPreference ?any }
+  }
+}
+ORDER BY DESC(?weight) ?topic

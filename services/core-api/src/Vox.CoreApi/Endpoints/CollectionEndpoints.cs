@@ -26,10 +26,10 @@ public static class CollectionEndpoints
             RequestUser requestUser,
             CancellationToken ct) =>
         {
-            var user = requestUser.Current;
-            if (user is null) return EndpointResults.Unauthenticated();
+            var identity = await requestUser.IdentityAsync(ct);
+            if (identity is null) return EndpointResults.Unauthenticated();
 
-            var created = await writer.CreateCollectionAsync(request, user, ct);
+            var created = await writer.CreateCollectionAsync(request, identity.Owner, ct);
             return Results.Created($"/api/v1/collections/{created.Id}", created);
         })
         .WithName("CreateCollection")
@@ -38,10 +38,10 @@ public static class CollectionEndpoints
         app.MapGet("/api/v1/collections", async (
             RequestUser requestUser, CollectionCatalog catalog, CancellationToken ct) =>
         {
-            var user = requestUser.Current;
-            if (user is null) return EndpointResults.Unauthenticated();
+            var identity = await requestUser.IdentityAsync(ct);
+            if (identity is null) return EndpointResults.Unauthenticated();
 
-            return Results.Ok(await catalog.ListForAsync(user, ct));
+            return Results.Ok(await catalog.ListForAsync(identity.Owner, ct));
         })
         .WithName("ListCollections")
         .WithSummary("The collections the caller owns. Resolved from the catalog graph alone.");

@@ -1,0 +1,51 @@
+# q15 — The semantic features of every visible concept, one row per feature.
+#
+# This is the query that makes the tag-based method of Durao & Dolog (2012) apply to
+# a vocabulary rather than to a folksonomy. VoX has no free-form tags; what it has
+# instead is curated structure, and these are the three kinds of it:
+#
+#   scheme     the topic the concept is filed under (skos:inScheme)
+#   neighbour  a concept it is related or hierarchically linked to
+#   external   a Wikidata or DBpedia entity a confirmed mapping points at
+#
+# Two concepts that share features are about the same things, which is exactly the
+# property the paper's cosine similarity over tag vectors relies on. The difference
+# is that these features are curated rather than crowd-supplied, so there are far
+# fewer per item and each one carries more weight -- see
+# docs/architecture/recommendation-method.md for what that changes.
+#
+# Flat rows rather than GROUP_CONCAT: the service aggregates them into vectors, and
+# a concatenated string would have to be re-split anyway, with the delimiter as a
+# new way to be wrong.
+#
+# Parameters: none. Scope decides visibility, as in q14.
+#
+# Expected on the public taxonomy graph alone: 55 rows
+#   (20 scheme + 15 neighbour + 20 external).
+
+PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+PREFIX vox:  <https://example.org/vox/vocab#>
+
+SELECT ?concept ?feature ?kind
+WHERE {
+  ?concept a skos:Concept .
+
+  {
+    ?concept skos:inScheme ?feature .
+    BIND("scheme" AS ?kind)
+  }
+  UNION
+  {
+    ?concept (skos:related|skos:broader|skos:narrower) ?feature .
+    BIND("neighbour" AS ?kind)
+  }
+  UNION
+  {
+    # skos:exactMatch *is* the filter. Since P3 the Core API materialises it only for
+    # confirmed and manually corrected mappings, so a candidate nobody reviewed and a
+    # mapping somebody rejected are both absent here without needing a condition.
+    ?concept skos:exactMatch ?feature .
+    BIND("external" AS ?kind)
+  }
+}
+ORDER BY ?concept ?kind ?feature

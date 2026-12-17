@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: VoX Core API
-  version: 0.3.0-P3
+  version: 0.4.0-P4
   summary: Web Vocabulary Extractor — multilingual vocabularies from HTML, linked to knowledge models.
   description: |
     This document describes the endpoints implemented at the end of phase P3.
@@ -748,6 +748,121 @@ paths:
                     explanation: 'matched an alias of "Google Knowledge Graph"; lexical similarity 0.68'
         '400': { $ref: '#/components/responses/BadRequest' }
 
+  /api/v1/profile:
+    get:
+      tags: [Profile]
+      operationId: getProfile
+      summary: The caller's declared preferences.
+      description: |
+        Returns what the caller has *said* about themselves: weighted topic interests
+        and the one language their labels should be shown in. What they have *done* is
+        recorded separately as interactions and is not returned here.
+
+        An empty profile is a normal answer, not an error. It is precisely the
+        cold-start case the recommendation service has to handle, and inventing
+        defaults here would hide it.
+      responses:
+        '200':
+          description: The caller's preferences, strongest topic first.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Profile' }
+              example:
+                topics:
+                  - { topic: 'https://example.org/vox/id/topic-data-systems', weight: 0.9 }
+                  - { topic: 'https://example.org/vox/id/topic-web-platform', weight: 0.3 }
+                languages: [ro]
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+
+  /api/v1/profile/preferences:
+    put:
+      tags: [Profile]
+      operationId: savePreferences
+      summary: Replaces the caller's declared preferences.
+      description: |
+        A **replace**, not a merge. A user who removes a topic expects it gone, and a
+        merge would make removal impossible through this endpoint.
+
+        Each topic carries a weight in [0,1], so "very interested in databases" and
+        "mildly curious about databases" are different facts rather than the same
+        checkbox. The weight is what lets the profile signal rank rather than merely
+        filter.
+
+        Exactly one language is accepted, because the semantic model allows one
+        (`sh:maxCount 1` on `vox:preferredLanguage`). It selects which labels are
+        shown; it is not a list of languages the user can read.
+
+        Preferences are stored as RDF: a reified `vox:TopicPreference` per topic,
+        linked from the caller's person resource by `vox:hasPreference`, in the
+        caller's own profile graph.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PreferencesRequest' }
+            example:
+              topics:
+                - { topic: 'https://example.org/vox/id/topic-data-systems', weight: 0.9 }
+              languages: [en]
+      responses:
+        '200':
+          description: The preferences as stored, read back from the graph.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Profile' }
+        '400':
+          description: |
+            An unsupported language, more than one language, or a topic that is not an
+            absolute http(s) IRI.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '422': { $ref: '#/components/responses/ShaclRejected' }
+
+  /api/v1/interactions:
+    post:
+      tags: [Profile]
+      operationId: recordInteraction
+      summary: Records one act by the caller on a concept.
+      description: |
+        **Append-only.** Each call adds a record; nothing is updated or removed. A
+        dismissal is kept rather than deleted, so the recommender can suppress what the
+        user refused instead of offering it again next week.
+
+        The kind comes from the closed `vox:InteractionType` set. A free-text kind
+        would be accepted by the store and then silently never match anything the
+        recommender looks for, so the shape refuses one.
+
+        Every record carries `prov:generatedAtTime`. Without it there is no decay, and
+        a year-old click would count as much as this morning's.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/InteractionRequest' }
+            example:
+              conceptUri: 'https://example.org/vox/id/pub-sparql'
+              kind: LikedRecommendation
+      responses:
+        '201':
+          description: The interaction as recorded.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InteractionRecord' }
+              example:
+                id: 'https://example.org/vox/id/interaction-4f2b8c1d9e0a3b5c7d1e2f3a4b5c6d7e'
+                conceptUri: 'https://example.org/vox/id/pub-sparql'
+                kind: LikedRecommendation
+                recordedAt: '2026-12-17T19:42:08Z'
+        '400':
+          description: An unknown kind, or a conceptUri that is not an absolute http(s) IRI.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '422': { $ref: '#/components/responses/ShaclRejected' }
+
 security:
   - VoxToken: []
 
@@ -1437,3 +1552,79 @@ components:
         errors:
           type: array
           items: { type: object }
+
+    TopicPreference:
+      type: object
+      required: [topic, weight]
+      properties:
+        topic:
+          type: string
+          format: uri
+          description: A concept scheme or concept IRI. An IRI, not a label, so it compares without guessing at spelling.
+        weight:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: Strength of the declared interest.
+
+    Profile:
+      type: object
+      required: [topics, languages]
+      properties:
+        topics:
+          type: array
+          description: Declared interests, strongest first.
+          items: { $ref: '#/components/schemas/TopicPreference' }
+        languages:
+          type: array
+          description: The preferred label language. At most one, because the shape allows one.
+          items: { type: string, enum: [en, ro] }
+
+    PreferencesRequest:
+      type: object
+      properties:
+        topics:
+          type: array
+          items:
+            type: object
+            required: [topic]
+            properties:
+              topic: { type: string, format: uri }
+              weight:
+                type: number
+                minimum: 0
+                maximum: 1
+                description: Omitted means full strength, which is what a plain checkbox means.
+        languages:
+          type: array
+          maxItems: 1
+          items: { type: string, enum: [en, ro] }
+
+    InteractionRequest:
+      type: object
+      required: [conceptUri, kind]
+      properties:
+        conceptUri: { type: string, format: uri }
+        kind:
+          type: string
+          description: |
+            One of the closed `vox:InteractionType` set. Saving is the strongest positive
+            signal because it costs the user something; a view is weak, since opening a
+            detail page may mean interest or a mis-click. Dismissals and rejections
+            suppress a concept rather than merely lowering it.
+          enum:
+            - Viewed
+            - Saved
+            - AcceptedMapping
+            - RejectedMapping
+            - LikedRecommendation
+            - DismissedRecommendation
+
+    InteractionRecord:
+      type: object
+      required: [id, conceptUri, kind, recordedAt]
+      properties:
+        id: { type: string, format: uri }
+        conceptUri: { type: string, format: uri }
+        kind: { type: string }
+        recordedAt: { type: string, format: date-time }

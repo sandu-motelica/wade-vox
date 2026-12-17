@@ -22,7 +22,7 @@ public class SaveIdempotencyTests
 
     public SaveIdempotencyTests(FusekiFixture fuseki) => _fuseki = fuseki;
 
-    private static readonly VoxUser Owner = new("idempotency-owner");
+    private static readonly Uri Owner = new($"{FusekiFixture.BaseUri}id/user-idempotency-owner");
 
     private static SaveTermsRequest Request(string url, double score) => new()
     {

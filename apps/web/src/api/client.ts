@@ -3,10 +3,14 @@ import {
   type CandidateRanking,
   type CollectionSummary,
   type CreatedCollection,
+  type InteractionKind,
   type LabelInput,
   type ProblemDetail,
+  type Profile,
+  type RecommendationResult,
   type SearchResult,
   type TokenPair,
+  type TopicPreference,
 } from "./types";
 
 /**
@@ -180,4 +184,44 @@ export function decideMapping(
 /** Turns a concept IRI into the local name the API's paths use. */
 export function localName(uri: string): string {
   return uri.slice(uri.lastIndexOf("/") + 1);
+}
+
+// -- profile ----------------------------------------------------------------
+
+export function getProfile(): Promise<Profile> {
+  return request<Profile>("/api/v1/profile");
+}
+
+export function savePreferences(
+  topics: TopicPreference[],
+  language: string | null,
+): Promise<Profile> {
+  return request<Profile>("/api/v1/profile/preferences", {
+    method: "PUT",
+    // A replace, not a merge: sending the full list is how a topic gets removed.
+    body: JSON.stringify({ topics, languages: language ? [language] : [] }),
+  });
+}
+
+export function recordInteraction(conceptUri: string, kind: InteractionKind): Promise<unknown> {
+  return request("/api/v1/interactions", {
+    method: "POST",
+    body: JSON.stringify({ conceptUri, kind }),
+  });
+}
+
+// -- recommendations --------------------------------------------------------
+
+/**
+ * Served by the recommendation microservice, not the Core API.
+ *
+ * It is a different origin in deployment, which is why it has its own base path here
+ * rather than sharing `/api`. In development the Vite proxy forwards `/rec` to it, so
+ * the token still never crosses a preflight.
+ */
+export function getRecommendations(
+  lang: string,
+  limit = 10,
+): Promise<RecommendationResult> {
+  return request<RecommendationResult>(`/rec/api/v1/recommendations?lang=${lang}&limit=${limit}`);
 }

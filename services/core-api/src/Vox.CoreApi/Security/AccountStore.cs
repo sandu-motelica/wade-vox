@@ -22,18 +22,16 @@ public sealed class AccountStore
     private readonly VoxVocabulary _vocabulary;
     private readonly ShaclValidator _validator;
     private readonly PasswordHasher _hasher;
-    private readonly CollectionCatalog _catalog;
     private readonly ILogger<AccountStore> _logger;
 
     public AccountStore(
         IRdfStore store, VoxVocabulary vocabulary, ShaclValidator validator,
-        PasswordHasher hasher, CollectionCatalog catalog, ILogger<AccountStore> logger)
+        PasswordHasher hasher, ILogger<AccountStore> logger)
     {
         _store = store;
         _vocabulary = vocabulary;
         _validator = validator;
         _hasher = hasher;
-        _catalog = catalog;
         _logger = logger;
     }
 
@@ -55,8 +53,21 @@ public sealed class AccountStore
             return RegistrationResult.AlreadyTaken();
 
         var (hash, salt, iterations) = _hasher.Hash(password);
-        var owner = _catalog.OwnerUriFor(new VoxUser(identifier));
-        var accountUri = _vocabulary.Id(VoxUri.Deterministic(VoxUri.AccountPrefix, identifier));
+
+        // Both IRIs are minted fresh, and neither is derived from the identifier.
+        //
+        // Deriving them (P3 did) made ownership a function of the *name*: every
+        // collection ever created under the P2 header `X-Vox-User: alice` resolved to
+        // the same owner IRI that registering "alice" would produce, so the first
+        // person to claim a name inherited whatever had been stored under it. The
+        // same held after a deletion -- re-registering a freed name would walk into
+        // the previous holder's vocabulary.
+        //
+        // With a minted IRI, a name is only a way to log in. What a session may read
+        // is decided by an IRI that exists exactly once, and that nothing outside
+        // this method can predict.
+        var owner = _vocabulary.Id(VoxUri.Mint(VoxUri.UserPrefix));
+        var accountUri = _vocabulary.Id(VoxUri.Mint(VoxUri.AccountPrefix));
 
         var graph = new Graph();
         _vocabulary.ApplyPrefixes(graph);

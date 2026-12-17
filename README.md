@@ -19,21 +19,24 @@ a proposed match is a candidate until a person confirms it.
 
 ## Status
 
-**Phases P0 to P3 are complete.** The semantic foundation works end to end: RDF is
-stored persistently in Apache Jena Fuseki, SHACL validates every write, thirteen
+**Phases P0 to P4 are complete.** The semantic foundation works end to end: RDF is
+stored persistently in Apache Jena Fuseki, SHACL validates every write, seventeen
 SPARQL queries drive real endpoints, and entity linking against Wikidata and DBpedia
 is live and reviewable.
 
 What runs today: a Chrome MV3 extension that captures a page or a selection, a
 FastAPI/spaCy service that extracts multi-word terms in English and Romanian, a Core
-API with password authentication and per-user named-graph isolation, and a React
-dashboard for searching, editing and linking the vocabulary that comes out.
+API with password authentication and per-user named-graph isolation, a separate
+read-only recommendation microservice that ranks concepts from semantic structure,
+declared interests and recorded behaviour and explains every score it gives, and a
+React dashboard for searching, editing, linking and discovering vocabulary.
 
-The recommendation microservice, RDFa-rendered public pages and deployment are **not
-built yet** (phases P4–P7).
+RDFa-rendered public pages, QR sharing and deployment are **not built yet**
+(phases P5–P7).
 
-**230 automated tests, all passing.** Extraction quality is measured against a
-hand-annotated evaluation set rather than asserted — see
+**284 automated tests, all passing**, plus 25 end-to-end checks against the live
+stack. Extraction quality is measured against a hand-annotated evaluation set rather
+than asserted — see
 `tests/fixtures/evaluation/ANNOTATION-GUIDE.md` for what that measurement is and is
 not worth.
 
@@ -72,6 +75,8 @@ Then:
 
 ```bash
 curl http://127.0.0.1:8081/health
+curl http://127.0.0.1:8082/health
+curl http://127.0.0.1:8082/api/v1/recommendations/method
 curl "http://127.0.0.1:8081/api/v1/collections/web-knowledge/terms?lang=ro"
 curl "http://127.0.0.1:8081/api/v1/candidates?term=knowledge%20graph&lang=en"
 curl "http://127.0.0.1:8081/api/v1/collections/web-knowledge/export?format=turtle"
@@ -99,19 +104,22 @@ python -m venv .venv-tools && ./.venv-tools/Scripts/pip install pyshacl==0.40.2
 semantic/      the heart of the project
   ontology/      the VoX vocabulary — only terms SKOS and friends do not already have
   shapes/        SHACL shapes, enforced before every write
-  queries/       thirteen versioned SPARQL queries, each with its expected result
-  seed/          demo collection with verified Wikidata and DBpedia identifiers
+  queries/       seventeen versioned SPARQL queries, each with its expected result
+  seed/          demo collection and the shared public taxonomy, with verified QIDs
 services/
-  core-api/      ASP.NET Core 10 + dotNetRDF. The only writer to the graph
-  nlp/           FastAPI + spaCy. Receives text, returns terms; never sees the store
+  core-api/            ASP.NET Core 10 + dotNetRDF. The only writer to the graph
+  nlp/                 FastAPI + spaCy. Receives text, returns terms; never sees the store
+  recommendation-api/  ASP.NET Core 10. Ranks and explains; has no way to write
 apps/
   extension/     Chrome MV3: captures the active page or the current selection
-  web/           React + TypeScript dashboard: search, edit, link, review
+  web/           React + TypeScript dashboard: search, edit, link, review, discover
 infra/fuseki/    Apache Jena Fuseki 6.1.0 on TDB2, built from the official distribution
-contracts/       OpenAPI 3.1 description of what is actually implemented
+contracts/       OpenAPI 3.1 descriptions of what is actually implemented --
+                 one per independently deployable service
 tests/
   fixtures/evaluation/   hand-annotated gold set for extraction quality
-  integration/           query checks and the extraction evaluation harness
+  integration/           query checks, the extraction evaluation harness, and the
+                         recommendation end-to-end script
 docs/            architecture, user guides, requirements matrix, test evidence
 ```
 

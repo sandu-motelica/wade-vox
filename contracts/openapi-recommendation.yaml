@@ -1,0 +1,349 @@
+openapi: 3.1.0
+info:
+  title: VoX Recommendation API
+  version: 0.1.0-P4
+  summary: Explained, personalized concept recommendations over RDF.
+  description: |
+    A separate, independently deployable microservice. Its own image, its own
+    process, its own port, its own configuration.
+
+    ## What it shares with the Core API, and what it does not
+
+    It shares exactly two things, neither of them code: the versioned SPARQL query
+    files in `semantic/queries/`, and the token signing key.
+
+    What it does **not** have is the point. There is no SPARQL update endpoint and no
+    graph-store endpoint in its configuration — no property to hold one, and no code
+    that could use one. "The Core API is the only writer to the triple store" holds
+    here because this service has nowhere to write to, not because it chooses not to.
+
+    It also cannot create an account or issue a token: it has no registration or login
+    endpoint. It only *verifies* the tokens the Core API signs.
+
+    ## Where the numbers come from
+
+    Every figure in a response traces to a row read from RDF by one of five SPARQL
+    queries: `q11` (which graphs the caller owns), `q14` (the candidate pool), `q15`
+    (semantic features), `q16` (declared preferences), `q17` (recorded interactions).
+    There is no fallback list, no seeded "interesting concepts" and nothing random.
+    When the store has nothing to say, the answer is a cold-start ranking that says so
+    in `strategy`, not an invented list.
+
+    ## Method
+
+    The ranking adapts the tag-based method of Durao & Dolog (2012),
+    [arXiv:1203.0332](https://arxiv.org/abs/1203.0332), which the course recommends.
+    Their system works over folksonomy tags; VoX has curated SKOS structure instead,
+    so the adaptation treats a concept's scheme, its semantic neighbours and its
+    confirmed external identifiers as its tag set. Their tag popularity, tag
+    representativeness and user–tag affinity all carry over; what does not is their use
+    of affinity as an outer multiplier, because that zeroes the score for every user
+    with no history and handling exactly those users is a requirement here.
+
+    Where this follows the paper and where it departs from it is set out, with
+    reasons, in `docs/architecture/recommendation-method.md`. The weights are our own,
+    and this document does not claim to reproduce the paper's results.
+
+    ## Isolation
+
+    A caller sees candidates from the collections they own plus the public taxonomy,
+    and preferences and history from their own profile graph alone. Both are enforced
+    by naming graphs in the SPARQL protocol's `default-graph-uri`, so the dataset a
+    query runs against **is** what the caller may read. An owner with no collections
+    gets the public taxonomy, never the union of every graph in the store.
+
+servers:
+  - url: http://127.0.0.1:8082
+    description: Local development.
+
+security:
+  - VoxToken: []
+
+tags:
+  - name: Recommendations
+    description: Ranked suggestions with per-signal explanations.
+  - name: Operations
+    description: Health and published method parameters.
+
+paths:
+  /health:
+    get:
+      tags: [Operations]
+      operationId: health
+      security: []
+      summary: Whether this service can do its job.
+      description: |
+        Reported from an actual query against the public taxonomy, not from a ping. A
+        reachable Fuseki with an unloaded dataset would pass a ping and then fail every
+        request, so `degraded` is a distinct answer from `healthy`.
+      responses:
+        '200':
+          description: Reachable. `degraded` when the candidate pool is empty.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Health' }
+              example:
+                status: healthy
+                tripleStore: { reachable: true, publicConcepts: 20 }
+                detail: null
+        '503':
+          description: The triple store could not be reached.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Health' }
+
+  /api/v1/recommendations:
+    get:
+      tags: [Recommendations]
+      operationId: getRecommendations
+      summary: Ranked, explained recommendations for the authenticated caller.
+      description: |
+        Combines three signals, each in [0,1]:
+
+        | Signal | Default weight | What it measures |
+        |---|---|---|
+        | `content` | 0.50 | Cosine similarity between the candidate's feature vector and a vector built from what the caller has engaged with |
+        | `profile` | 0.30 | Best-matching declared interest, by weight, plus whether a label exists in the declared language |
+        | `behaviour` | 0.20 | Share of the caller's time-decayed activity involving the candidate's features |
+
+        **A signal with no evidence behind it is renormalised away, not counted as
+        zero.** Leaving its weight in the denominator would cap every score for a new
+        user at the share of weights they happen to have evidence for, penalising them
+        for being new. `weights` in the response reports the weights actually applied.
+
+        **Dismissals suppress.** A concept the caller dismissed is removed, not ranked
+        lower — a recommender that keeps proposing something a person refused reads as
+        not listening. Everything the caller has already acted on is suppressed for the
+        same reason: it all stays as evidence, none of it is offered back.
+
+        **Duplicates are filtered by identity, not similarity.** Two concepts sharing a
+        confirmed `skos:exactMatch` target denote the same thing, so only the
+        higher-scoring one is returned. Sharing a scheme or a neighbour is not identity
+        and never merges anything.
+      parameters:
+        - name: lang
+          in: query
+          description: Language for labels and definitions. Fallback is marked, never silent.
+          schema: { type: string, enum: [en, ro], default: en }
+        - name: limit
+          in: query
+          description: Clamped to the service maximum rather than honoured blindly.
+          schema: { type: integer, minimum: 1, maximum: 50, default: 10 }
+      responses:
+        '200':
+          description: Recommendations, highest score first.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RecommendationResult' }
+              examples:
+                personalized:
+                  summary: A caller with a declared interest and some history
+                  value:
+                    language: en
+                    candidatesConsidered: 20
+                    candidatesSuppressed: 2
+                    coldStart: false
+                    strategy: hybrid over content + profile + behaviour
+                    weights: { content: 0.5, profile: 0.3, behaviour: 0.2 }
+                    elapsedMilliseconds: 97
+                    recommendations:
+                      - conceptUri: 'https://example.org/vox/id/pub-web-accessibility'
+                        label: Web accessibility
+                        labelIsFallback: false
+                        definition: Designing so that people with disabilities can use the web.
+                        topic: Trust and access
+                        topicUri: 'https://example.org/vox/id/topic-trust-and-access'
+                        score: 0.5703
+                        why: 'Matches your declared interest in Trust and access; labelled in en. Shares 1 semantic feature(s) with concepts you have engaged with. 100% of your recorded activity involves one of its features.'
+                        signals:
+                          - { name: content,   value: 0.2887, weight: 0.5, explanation: 'Shares 1 semantic feature(s) with concepts you have engaged with.' }
+                          - { name: profile,   value: 0.925,  weight: 0.3, explanation: 'Matches your declared interest in Trust and access; labelled in en.' }
+                          - { name: behaviour, value: 0.5,    weight: 0.2, explanation: '100% of your recorded activity involves one of its features.' }
+                coldStart:
+                  summary: A caller who has declared nothing and done nothing
+                  value:
+                    language: en
+                    candidatesConsidered: 20
+                    candidatesSuppressed: 0
+                    coldStart: true
+                    strategy: 'cold-start: ranked by how widely attested each concept is'
+                    weights: { content: 0, profile: 0, behaviour: 0 }
+                    elapsedMilliseconds: 84
+                    recommendations:
+                      - conceptUri: 'https://example.org/vox/id/pub-information-retrieval'
+                        label: Information retrieval
+                        labelIsFallback: false
+                        definition: Finding the documents in a collection that answer a need.
+                        topic: Language technology
+                        topicUri: 'https://example.org/vox/id/topic-language-technology'
+                        score: 0.1833
+                        why: Ranked by how widely attested the concept is, because nothing is known about you yet.
+                        signals:
+                          - { name: content,   value: 0, weight: 0, explanation: 'No content signal: nothing has been saved or opened yet, so there is nothing to be similar to.' }
+                          - { name: profile,   value: 0, weight: 0, explanation: 'No profile signal: no topics or languages declared yet.' }
+                          - { name: behaviour, value: 0, weight: 0, explanation: 'No behaviour signal: no interactions recorded yet.' }
+                          - { name: coldStart, value: 0.1833, weight: 1, explanation: Ranked by how widely attested the concept is, because nothing is known about you yet. }
+        '400':
+          description: An unsupported language.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '503':
+          description: |
+            The triple store is unreachable or timed out. Deliberately not an empty
+            list: "no recommendations" and "cannot tell" are different answers.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+
+  /api/v1/recommendations/method:
+    get:
+      tags: [Operations]
+      operationId: getRecommendationMethod
+      security: []
+      summary: The weights and the paper this ranking adapts.
+      description: |
+        Public, so that any score in a response can be checked by hand against the
+        parameters that produced it. A test pins these figures to the ones the ranking
+        actually uses, because two copies of a number drift apart.
+      responses:
+        '200':
+          description: The published ranking parameters.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Method' }
+
+components:
+  securitySchemes:
+    VoxToken:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        A bearer token issued by the Core API (`POST /api/v1/auth/login`). This service
+        verifies it with the shared signing key and cannot issue one.
+
+        The owner IRI is taken from the token's signed `vox:owner` claim. The Core API
+        deliberately ignores that claim and looks the owner up in the account record
+        instead; the difference is intentional. The account record sits in the accounts
+        graph alongside password hashes, and a read-only recommender has no business
+        reading that graph for any reason. The claim is sound here because it was
+        written by the Core API and sealed with a key only these two services hold.
+        Trusting a signed claim is not the same as trusting a header — the P2 header
+        had no signature.
+
+  responses:
+    Unauthenticated:
+      description: No token, an expired token, or a token this deployment cannot verify.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+
+  schemas:
+    Problem:
+      type: object
+      description: RFC 9457 problem detail.
+      properties:
+        title: { type: string }
+        detail: { type: string }
+        status: { type: integer }
+
+    Health:
+      type: object
+      required: [status, tripleStore]
+      properties:
+        status: { type: string, enum: [healthy, degraded, unhealthy] }
+        tripleStore:
+          type: object
+          properties:
+            reachable: { type: boolean }
+            publicConcepts: { type: integer }
+            error: { type: [string, 'null'] }
+        detail: { type: [string, 'null'] }
+
+    ScoreSignal:
+      type: object
+      required: [name, value, weight, explanation]
+      description: |
+        One signal's contribution, kept separate so a recommendation is explained in
+        the terms it was computed from rather than with a narrative written afterwards.
+        Signals with no evidence are still reported, with weight 0, so a reader can see
+        what was considered and not only what won.
+      properties:
+        name: { type: string, enum: [content, profile, behaviour, coldStart] }
+        value: { type: number, minimum: 0, maximum: 1 }
+        weight:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: The weight actually applied, after renormalisation. 0 means no evidence.
+        explanation: { type: string }
+
+    Recommendation:
+      type: object
+      required: [conceptUri, label, labelIsFallback, score, signals, why]
+      properties:
+        conceptUri: { type: string, format: uri }
+        label: { type: string }
+        labelIsFallback:
+          type: boolean
+          description: |
+            True when the label came back in a different language than requested.
+            Marked rather than silently substituted: showing an English label under a
+            Romanian request without saying so implies a translation that does not exist.
+        definition: { type: [string, 'null'] }
+        topic: { type: [string, 'null'] }
+        topicUri: { type: [string, 'null'], format: uri }
+        score: { type: number, minimum: 0, maximum: 1 }
+        signals:
+          type: array
+          items: { $ref: '#/components/schemas/ScoreSignal' }
+        why:
+          type: string
+          description: Leads with whichever signal actually carried the recommendation.
+
+    RecommendationResult:
+      type: object
+      required: [language, candidatesConsidered, coldStart, strategy, weights, recommendations]
+      properties:
+        language: { type: string, enum: [en, ro] }
+        candidatesConsidered:
+          type: integer
+          description: How many concepts were in scope. An owner with no collections sees the public taxonomy alone.
+        candidatesSuppressed:
+          type: integer
+          description: How many were removed because the caller had already acted on them.
+        coldStart:
+          type: boolean
+          description: True when no signal had evidence, so the fallback ranking was used.
+        strategy:
+          type: string
+          description: Which signals were actually combined, in words, for the client to show.
+        weights:
+          type: object
+          description: The weights applied after renormalisation.
+          additionalProperties: { type: number }
+        elapsedMilliseconds: { type: integer }
+        recommendations:
+          type: array
+          items: { $ref: '#/components/schemas/Recommendation' }
+
+    Method:
+      type: object
+      properties:
+        weights:
+          type: object
+          properties:
+            content: { type: number }
+            profile: { type: number }
+            behaviour: { type: number }
+        behaviourHalfLifeDays:
+          type: number
+          description: Days after which one interaction counts for half of what it did when fresh.
+        interactionWeights:
+          type: object
+          description: What each kind of act is taken to be worth.
+          additionalProperties: { type: number }
+        basis: { type: string }
+        adaptation: { type: string }

@@ -73,6 +73,43 @@ services:
       start_period: 15s
     restart: unless-stopped
 
+  recommendation-api:
+    build:
+      # Repository root, so the image can include semantic/queries alongside the service.
+      context: .
+      dockerfile: services/recommendation-api/Dockerfile
+    container_name: vox-recommendation-api
+    environment:
+      - ASPNETCORE_ENVIRONMENT=${ASPNETCORE_ENVIRONMENT:-Development}
+      - ASPNETCORE_URLS=http://+:8080
+      - Recommendation__BaseUri=${VOX_BASE_URI:-https://example.org/vox/}
+      # The query endpoint only. There is deliberately no UpdateUrl and no
+      # GraphStoreUrl here: this service reads, and giving it a write endpoint
+      # "just in case" is how a read-only service stops being one.
+      - Recommendation__Fuseki__QueryEndpoint=http://fuseki:3030/vox/query
+      - Recommendation__Fuseki__TimeoutSeconds=${RECOMMENDATION_TIMEOUT_SECONDS:-30}
+      # The same key the Core API signs with: this service verifies those tokens.
+      # It cannot mint one -- it has no registration or login endpoint.
+      - Recommendation__Auth__SigningKey=${VOX_AUTH_SIGNING_KEY}
+      - Recommendation__Ranking__ContentWeight=${RECOMMENDATION_CONTENT_WEIGHT:-0.50}
+      - Recommendation__Ranking__ProfileWeight=${RECOMMENDATION_PROFILE_WEIGHT:-0.30}
+      - Recommendation__Ranking__BehaviourWeight=${RECOMMENDATION_BEHAVIOUR_WEIGHT:-0.20}
+      - Recommendation__Ranking__BehaviourHalfLifeDays=${RECOMMENDATION_HALF_LIFE_DAYS:-30}
+    depends_on:
+      fuseki:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${RECOMMENDATION_API_HOST_PORT:-8082}:8080"
+    networks:
+      - vox-internal
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://localhost:8080/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    restart: unless-stopped
+
   nlp:
     build:
       # Repository root, so the Dockerfile can copy services/nlp/app.

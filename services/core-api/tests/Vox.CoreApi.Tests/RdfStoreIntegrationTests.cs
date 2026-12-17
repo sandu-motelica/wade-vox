@@ -25,7 +25,9 @@ public class RdfStoreIntegrationTests
     /// The identity these tests write as. Collections are owned by it, so the scope
     /// used to read them back is the one the application itself would resolve.
     /// </summary>
-    private static readonly VoxUser TestOwner = new("test-owner");
+    // An owner IRI, not a VoxUser: since P4 ownership is an opaque minted IRI rather
+    // than something derived from the name a user logs in with.
+    private static readonly Uri TestOwner = new($"{FusekiFixture.BaseUri}id/user-test-owner");
 
     /// <summary>The scope holding one collection, as the endpoints build it.</summary>
     private GraphScope ScopeOf(string collectionId) =>

@@ -158,6 +158,79 @@ jobs:
         if: always()
         run: docker rm -f vox-fuseki-ci || true
 
+  recommendation-api:
+    name: Recommendation API (build, unit and integration tests)
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      # The same project Fuseki image as the Core API job. The recommender's
+      # integration tests rank over the real public taxonomy, so an empty store
+      # would make them pass vacuously.
+      - name: Build the project's Fuseki image
+        run: docker build -t vox-fuseki:ci infra/fuseki
+
+      - name: Start the triple store
+        run: |
+          docker run -d --name vox-fuseki-rec-ci -p 3030:3030 vox-fuseki:ci
+          for _ in $(seq 1 40); do
+            if curl -sf http://127.0.0.1:3030/$/ping > /dev/null; then
+              echo "Fuseki is up"; exit 0
+            fi
+            sleep 2
+          done
+          echo "Fuseki did not become ready"; docker logs vox-fuseki-rec-ci; exit 1
+
+      - name: Load the ontology, the seed data and the public taxonomy
+        run: bash scripts/load-semantic-assets.sh http://127.0.0.1:3030/vox
+
+      - name: Restore
+        run: dotnet restore services/recommendation-api/Vox.RecommendationApi.slnx
+
+      - name: Build
+        run: dotnet build services/recommendation-api/Vox.RecommendationApi.slnx --no-restore -c Release
+
+      - name: Test
+        env:
+          VOX_TEST_FUSEKI_QUERY: http://127.0.0.1:3030/vox/query
+        run: |
+          dotnet test services/recommendation-api/Vox.RecommendationApi.slnx --no-build -c Release \
+            --logger "trx;LogFileName=recommendation-api.trx" \
+            --results-directory artifacts/test-results
+
+      # The service must have no way to write to the store. This is the gate that
+      # keeps "the Core API is the only writer" structural rather than conventional:
+      # it fails if an update or graph-store endpoint is ever introduced into the
+      # recommendation service's configuration or code.
+      - name: Assert the recommendation service has no write path
+        run: |
+          # Source and configuration only. The dotNetRDF assembly itself of course
+          # contains update support -- the point is that this service never reaches
+          # for it.
+          if grep -rniE "updateurl|graphstoreurl|/vox/update|/vox/data|SparqlUpdate" \
+               --include="*.cs" --include="*.json" --include="*.csproj" \
+               services/recommendation-api/src; then
+            echo "The recommendation service must not be able to write to the store."
+            exit 1
+          fi
+          echo "No write path found."
+
+      - name: Publish test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: recommendation-api-test-results
+          path: artifacts/test-results
+
+      - name: Stop the triple store
+        if: always()
+        run: docker rm -f vox-fuseki-rec-ci || true
+
   nlp:
     name: NLP service (language detection, term extraction)
     runs-on: ubuntu-latest

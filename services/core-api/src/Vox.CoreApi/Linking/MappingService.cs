@@ -54,7 +54,7 @@ public sealed class MappingService
         Uri namedGraph,
         string conceptLocalName,
         MappingDecision decision,
-        VoxUser user,
+        Uri ownerUri,
         CancellationToken cancellationToken = default)
     {
         var conceptUri = _vocabulary.Id(conceptLocalName);
@@ -88,10 +88,12 @@ public sealed class MappingService
                 DateTimeOffset.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'"),
                 new Uri(Ns.Xsd + "dateTime")));
 
-        // Attribution. The owner IRI is a pseudonym derived from the identifier, so
-        // "who decided this" is answerable without storing anything personal.
+        // Attribution. The owner IRI is an opaque pseudonym, so "who decided this" is
+        // answerable without storing anything personal. It arrives already resolved,
+        // for the same reason the named graph does: the copy that matters is the one
+        // authorization checked.
         graph.Assert(mapping, graph.CreateUriNode(new Uri(Ns.Prov + "wasAttributedTo")),
-            graph.CreateUriNode(_catalog.OwnerUriFor(user)));
+            graph.CreateUriNode(ownerUri));
 
         // A manual correction has no model confidence to report, and the shape refuses
         // a score on one. Everything else must carry the score it was ranked with.

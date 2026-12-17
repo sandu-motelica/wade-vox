@@ -42,10 +42,8 @@ public sealed class CollectionCatalog
     /// normal state and not an error. Sharing a collection with another user is a P5
     /// concern; when it arrives it adds rows to the catalog, and nothing else changes.
     /// </summary>
-    public async Task<GraphScope> ScopeForAsync(VoxUser user, CancellationToken cancellationToken = default)
+    public async Task<GraphScope> ScopeForAsync(Uri ownerUri, CancellationToken cancellationToken = default)
     {
-        var ownerUri = OwnerUriFor(user);
-
         var results = await _store.SelectAsync(
             "q11-owned-collections",
             SparqlParameters.Empty.WithUri("owner", ownerUri),
@@ -60,8 +58,14 @@ public sealed class CollectionCatalog
             .Select(uri => uri!)
             .ToList();
 
+        // The owner's own profile graph is always in scope. It is derived from the
+        // owner IRI rather than catalogued, which is as safe as the catalogue lookup
+        // and for the same reason: both start from the IRI on a token this server
+        // signed, so neither can be pointed at anyone else's data.
+        graphs.Add(ProfileGraphFor(ownerUri));
+
         _logger.LogInformation(
-            "Resolved scope for user {OwnerUri}: {GraphCount} graph(s)", ownerUri, graphs.Count);
+            "Resolved scope for owner {OwnerUri}: {GraphCount} graph(s)", ownerUri, graphs.Count);
 
         return GraphScope.Of(graphs);
     }
@@ -74,11 +78,11 @@ public sealed class CollectionCatalog
     /// is how the two drift apart.
     /// </summary>
     public async Task<IReadOnlyList<CatalogEntry>> ListForAsync(
-        VoxUser user, CancellationToken cancellationToken = default)
+        Uri ownerUri, CancellationToken cancellationToken = default)
     {
         var results = await _store.SelectAsync(
             "q11-owned-collections",
-            SparqlParameters.Empty.WithUri("owner", OwnerUriFor(user)),
+            SparqlParameters.Empty.WithUri("owner", ownerUri),
             CatalogScope,
             cancellationToken);
 
@@ -90,9 +94,24 @@ public sealed class CollectionCatalog
                 : null)).ToList();
     }
 
-    /// <summary>The opaque resource IRI for a pseudonymous identifier.</summary>
-    public Uri OwnerUriFor(VoxUser user) =>
-        _vocabulary.Id(VoxUri.Deterministic(VoxUri.UserPrefix, user.Identifier));
+    /// <summary>
+    /// The graph holding one owner's profile: their stated preferences and the
+    /// interactions the recommender learns from.
+    ///
+    /// Separate from the collection graphs so that deleting a collection never takes
+    /// a profile with it, and so that a reader granted one collection in a later
+    /// phase does not thereby see what its owner likes.
+    /// </summary>
+    public Uri ProfileGraphFor(Uri ownerUri) =>
+        new($"{_vocabulary.GraphNamespace}profile/{LocalNameOf(ownerUri)}");
+
+    /// <summary>The last path segment of an IRI: "…/id/user-9f2c" becomes "user-9f2c".</summary>
+    public static string LocalNameOf(Uri uri)
+    {
+        var text = uri.AbsoluteUri;
+        var cut = text.LastIndexOf('/');
+        return cut >= 0 && cut < text.Length - 1 ? text[(cut + 1)..] : text;
+    }
 
     /// <summary>
     /// Records that a user owns a collection. Called by the write path immediately
@@ -130,9 +149,9 @@ public sealed class CollectionCatalog
     /// asking for a collection that does not exist.
     /// </summary>
     public async Task<Uri?> ResolveReadableGraphAsync(
-        VoxUser user, string collectionLocalName, CancellationToken cancellationToken = default)
+        Uri ownerUri, string collectionLocalName, CancellationToken cancellationToken = default)
     {
-        var scope = await ScopeForAsync(user, cancellationToken);
+        var scope = await ScopeForAsync(ownerUri, cancellationToken);
         var graph = _vocabulary.GraphForCollection(collectionLocalName);
         return scope.Includes(graph) ? graph : null;
     }

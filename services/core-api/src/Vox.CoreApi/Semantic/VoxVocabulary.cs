@@ -101,6 +101,26 @@ public sealed class VoxVocabulary
     public Uri HashIterations => Vocab("hashIterations");
     public Uri OwnedBy => Vocab("ownedBy");
 
+    // --- vox: terms for preferences and interactions ----------------------------
+    // Defined in the ontology since P1 and left unused until the recommender needed
+    // them. Using the terms already modelled -- weighted preferences, six interaction
+    // types -- rather than minting parallel ones keeps one vocabulary for one idea.
+    public Uri TopicPreference   => Vocab("TopicPreference");
+    public Uri HasPreference     => Vocab("hasPreference");
+    public Uri PreferredTopic    => Vocab("preferredTopic");
+    public Uri PreferenceWeight  => Vocab("preferenceWeight");
+    public Uri PreferredLanguage => Vocab("preferredLanguage");
+    public Uri Interaction       => Vocab("Interaction");
+    public Uri InteractionActor  => Vocab("interactionActor");
+    public Uri InteractionTarget => Vocab("interactionTarget");
+    public Uri InteractionType   => Vocab("interactionType");
+    public Uri Viewed                 => Vocab("Viewed");
+    public Uri Saved                  => Vocab("Saved");
+    public Uri AcceptedMapping        => Vocab("AcceptedMapping");
+    public Uri RejectedMapping        => Vocab("RejectedMapping");
+    public Uri LikedRecommendation    => Vocab("LikedRecommendation");
+    public Uri DismissedRecommendation => Vocab("DismissedRecommendation");
+
     /// <summary>Registers readable prefixes on a graph before serialization.</summary>
     public void ApplyPrefixes(IGraph graph)
     {

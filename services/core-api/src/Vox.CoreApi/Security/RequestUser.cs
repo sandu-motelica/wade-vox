@@ -12,12 +12,16 @@ public sealed class RequestUser
 {
     private readonly IHttpContextAccessor _accessor;
     private readonly CollectionCatalog _catalog;
+    private readonly AccountStore _accounts;
     private GraphScope? _cachedScope;
+    private VoxIdentity? _cachedIdentity;
+    private bool _identityResolved;
 
-    public RequestUser(IHttpContextAccessor accessor, CollectionCatalog catalog)
+    public RequestUser(IHttpContextAccessor accessor, CollectionCatalog catalog, AccountStore accounts)
     {
         _accessor = accessor;
         _catalog = catalog;
+        _accounts = accounts;
     }
 
     /// <summary>
@@ -51,14 +55,37 @@ public sealed class RequestUser
         }
     }
 
+    /// <summary>
+    /// The caller together with the owner IRI their data is filed under, or null.
+    ///
+    /// The owner IRI is read from the account record, not derived from the identifier
+    /// and not taken from the token's own `vox:owner` claim. Deriving it was the P3
+    /// defect that let a freshly registered name inherit whatever a P2 header had
+    /// stored under it; trusting the claim would let anyone holding a valid token
+    /// name another owner and read their graphs. Looking it up means the subject --
+    /// the one thing the signature actually attests -- stays the root of every
+    /// ownership decision.
+    /// </summary>
+    public async Task<VoxIdentity?> IdentityAsync(CancellationToken cancellationToken = default)
+    {
+        if (_identityResolved) return _cachedIdentity;
+        _identityResolved = true;
+
+        var user = Current;
+        if (user is null) return _cachedIdentity = null;
+
+        var account = await _accounts.FindAsync(user.Identifier, cancellationToken);
+        return _cachedIdentity = account is null ? null : new VoxIdentity(user, account.Owner);
+    }
+
     public async Task<GraphScope> ScopeAsync(CancellationToken cancellationToken = default)
     {
         if (_cachedScope is not null) return _cachedScope;
 
-        var user = Current;
-        _cachedScope = user is null
+        var identity = await IdentityAsync(cancellationToken);
+        _cachedScope = identity is null
             ? GraphScope.Empty
-            : await _catalog.ScopeForAsync(user, cancellationToken);
+            : await _catalog.ScopeForAsync(identity.Owner, cancellationToken);
 
         return _cachedScope;
     }
@@ -72,8 +99,15 @@ public sealed class RequestUser
     public async Task<Uri?> ReadableCollectionGraphAsync(
         string collectionLocalName, CancellationToken cancellationToken = default)
     {
-        var user = Current;
-        if (user is null) return null;
-        return await _catalog.ResolveReadableGraphAsync(user, collectionLocalName, cancellationToken);
+        var identity = await IdentityAsync(cancellationToken);
+        if (identity is null) return null;
+        return await _catalog.ResolveReadableGraphAsync(identity.Owner, collectionLocalName, cancellationToken);
     }
 }
+
+/// <summary>
+/// An authenticated caller: the pseudonym they signed in as, and the opaque IRI that
+/// everything they own is filed under. The two are deliberately separate, so that a
+/// pseudonym can be freed and reused without carrying data to its next holder.
+/// </summary>
+public sealed record VoxIdentity(VoxUser User, Uri Owner);

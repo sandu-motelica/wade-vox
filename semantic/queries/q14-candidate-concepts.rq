@@ -1,0 +1,37 @@
+# q14 — Every concept the caller may see, with its labels, scheme and definition.
+#
+# Purpose: the candidate pool for recommendation. Which concepts this returns is
+# decided entirely by the dataset the query runs against -- the recommendation
+# service sets `default-graph-uri` to the caller's own collection graphs plus the
+# public taxonomy graph, and nothing else. There is no owner variable here and no
+# FILTER on ownership, for the same reason as every other read in VoX: scoping by
+# dataset cannot be forgotten, whereas a FILTER can.
+#
+# Concepts the caller already has are deliberately NOT excluded here. Whether
+# something counts as "already known" depends on interactions, which are ranked
+# against, not filtered in SPARQL -- and a concept the user saved is still the best
+# evidence of what to recommend next.
+#
+# Parameters: none.
+#
+# Expected on seed data, scoped to the public taxonomy graph alone:
+#   20 rows, one per public concept, each with an English and a Romanian label.
+# Scoped to the public taxonomy plus the demo collection: 28 rows -- the demo
+# collection contributes 8, not its full 9 concepts, because one carries no
+# skos:inScheme and so is not a candidate for anything.
+
+PREFIX skos:    <http://www.w3.org/2004/02/skos/core#>
+PREFIX dcterms: <http://purl.org/dc/terms/>
+
+SELECT ?concept ?scheme ?labelEn ?labelRo ?definitionEn ?definitionRo ?schemeTitle
+WHERE {
+  ?concept a skos:Concept ;
+           skos:inScheme ?scheme .
+
+  OPTIONAL { ?concept skos:prefLabel  ?labelEn      FILTER (lang(?labelEn)      = "en") }
+  OPTIONAL { ?concept skos:prefLabel  ?labelRo      FILTER (lang(?labelRo)      = "ro") }
+  OPTIONAL { ?concept skos:definition ?definitionEn FILTER (lang(?definitionEn) = "en") }
+  OPTIONAL { ?concept skos:definition ?definitionRo FILTER (lang(?definitionRo) = "ro") }
+  OPTIONAL { ?scheme  dcterms:title   ?schemeTitle  FILTER (lang(?schemeTitle)  = "en") }
+}
+ORDER BY ?concept

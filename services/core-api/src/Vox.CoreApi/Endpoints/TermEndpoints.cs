@@ -220,8 +220,8 @@ public static class TermEndpoints
             [FromBody] MappingDecisionRequest request,
             MappingService mappings, RequestUser requestUser, CancellationToken ct) =>
         {
-            var user = requestUser.Current;
-            if (user is null) return EndpointResults.Unauthenticated();
+            var identity = await requestUser.IdentityAsync(ct);
+            if (identity is null) return EndpointResults.Unauthenticated();
 
             var graph = await requestUser.ReadableCollectionGraphAsync(collectionId, ct);
             if (graph is null) return EndpointResults.CollectionNotVisible(collectionId);
@@ -239,7 +239,7 @@ public static class TermEndpoints
                     request.TargetUri, status, request.Source ?? "LocalTaxonomy",
                     status == MappingStatus.Manual ? null : request.Score,
                     request.Labels, request.Definitions),
-                user, ct);
+                identity.Owner, ct);
 
             return Results.Ok(record);
         })

@@ -106,6 +106,33 @@ public sealed class VoxApiFactory : WebApplicationFactory<Program>
     /// <summary>The password used for every test account. Never a real one.</summary>
     public const string TestPassword = "correct-horse-battery-staple";
 
+    /// <summary>Mirrors <see cref="Available"/> for tests that read like a question.</summary>
+    public Task<bool> FusekiReachableAsync() => Task.FromResult(Available);
+
+    /// <summary>
+    /// Writes fixture triples straight into a named graph, bypassing the API.
+    ///
+    /// Needed only to arrange states the API cannot produce -- a collection filed
+    /// under a P3-style derived owner IRI, for instance, which is exactly the legacy
+    /// data the ownership fix has to leave orphaned. Everything a user can actually do
+    /// is arranged through the endpoints.
+    /// </summary>
+    public async Task<bool> TryWriteAsync(string graph, string triples)
+    {
+        try
+        {
+            using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
+            var response = await client.PostAsync(_updateUrl, new FormUrlEncodedContent(
+                [new KeyValuePair<string, string>("update", $"INSERT DATA {{ GRAPH <{graph}> {{ {triples} }} }}")]));
+
+            return response.IsSuccessStatusCode;
+        }
+        catch (Exception error) when (error is HttpRequestException or TaskCanceledException)
+        {
+            return false;
+        }
+    }
+
     public async Task<string> TokenForAsync(string identifier)
     {
         await _tokenLock.WaitAsync();

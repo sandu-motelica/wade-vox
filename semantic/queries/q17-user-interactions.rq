@@ -1,0 +1,27 @@
+# q17 — One user's recorded behaviour, newest first.
+#
+# Append-only history, with the time of each act, because the behaviour signal is
+# time-decayed: something saved this morning says more about what to recommend now
+# than something saved in March. Without prov:generatedAtTime there is no decay, and
+# an old click would count as much as a fresh one -- which is why the shape requires
+# the timestamp rather than defaulting it.
+#
+# A dismissal is in here like any other act. It is not deleted, so the recommender
+# can suppress what the user refused instead of offering it again next week.
+#
+# Parameters: ?person (the opaque owner IRI).
+#
+# Expected on seed data with ?person = id:user-alice: 2 rows.
+# With an owner who has done nothing: 0 rows -- the behavioural cold start.
+
+PREFIX vox:  <https://example.org/vox/vocab#>
+PREFIX prov: <http://www.w3.org/ns/prov#>
+
+SELECT ?interaction ?target ?type ?at
+WHERE {
+  ?interaction vox:interactionActor  ?person ;
+               vox:interactionTarget ?target ;
+               vox:interactionType   ?type ;
+               prov:generatedAtTime  ?at .
+}
+ORDER BY DESC(?at)

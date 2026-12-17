@@ -58,11 +58,10 @@ public sealed class VocabularyWriteService
     /// claiming that name afterwards.
     /// </summary>
     public async Task<CollectionResponse> CreateCollectionAsync(
-        CreateCollectionRequest request, VoxUser owner, CancellationToken cancellationToken = default)
+        CreateCollectionRequest request, Uri ownerUri, CancellationToken cancellationToken = default)
     {
         var localName = VoxUri.Mint(VoxUri.CollectionPrefix);
         var collectionUri = _vocabulary.Id(localName);
-        var ownerUri = _catalog.OwnerUriFor(owner);
         var created = DateTimeOffset.UtcNow;
 
         var graph = new Graph();
@@ -96,8 +95,11 @@ public sealed class VocabularyWriteService
         // personal data: only a pseudonymous identifier is stored.
         graph.Assert(ownerNode, f.CreateUriNode(new Uri(Ns.Rdf + "type")),
             f.CreateUriNode(new Uri(Ns.Schema + "Person")));
+        // The opaque local name of the owner IRI, not the name they log in with.
+        // The shape requires an identifier; it does not require a *recognisable* one,
+        // and a collection export is a file people pass around.
         graph.Assert(ownerNode, f.CreateUriNode(new Uri(Ns.Schema + "identifier")),
-            f.CreateLiteralNode(owner.Identifier));
+            f.CreateLiteralNode(CollectionCatalog.LocalNameOf(ownerUri)));
 
         _validator.EnsureValid(graph);
 

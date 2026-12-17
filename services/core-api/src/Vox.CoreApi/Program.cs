@@ -7,6 +7,7 @@ using Vox.CoreApi.Endpoints;
 using Vox.CoreApi.External;
 using Vox.CoreApi.Extraction;
 using Vox.CoreApi.Linking;
+using Vox.CoreApi.Profiles;
 using Vox.CoreApi.Security;
 using Vox.CoreApi.Models;
 using Vox.CoreApi.Rdf;
@@ -116,6 +117,7 @@ builder.Services.AddSingleton<ExtractionService>();
 // and the HTTP clients live in the adapters it composes.
 builder.Services.AddSingleton<DisambiguationService>();
 builder.Services.AddSingleton<MappingService>();
+builder.Services.AddSingleton<ProfileStore>();
 
 builder.Services.AddHttpClient<NlpClient>(client =>
 {
@@ -229,6 +231,7 @@ app.MapCollectionEndpoints();
 app.MapExtractionEndpoints();
 app.MapLinkingEndpoints();
 app.MapTermEndpoints();
+app.MapProfileEndpoints();
 
 app.Run();
 

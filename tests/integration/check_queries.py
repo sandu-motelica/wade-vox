@@ -16,6 +16,20 @@ g = Graph()
 g.parse(ROOT / "semantic" / "ontology" / "vox.ttl", format="turtle")
 g.parse(ROOT / "semantic" / "seed" / "demo-collection.ttl", format="turtle")
 
+# The public taxonomy is checked in a graph of its own rather than merged into the
+# one above. Merging it would quietly change the row counts every other query in
+# this file documents, and a check whose expectations drift with unrelated data
+# stops being a check.
+pub = Graph()
+pub.parse(ROOT / "semantic" / "seed" / "public-taxonomy.ttl", format="turtle")
+
+# Queries evaluated against the public taxonomy alone: they take no parameters and
+# read whatever dataset they are given, which in the service is the caller's scope.
+PUBLIC_POOL = {
+    "q14-candidate-concepts.rq": 20,
+    "q15-concept-features.rq":   55,
+}
+
 # Expected row counts, from each query's documented header.
 EXPECT = {
     "q01-collection-terms.rq":          ({"scheme": URIRef(ID+"web-knowledge"), "lang": Literal("ro")}, 8),
@@ -32,6 +46,8 @@ EXPECT = {
                                           "q": Literal(""), "status": Literal("any")}, 8),
     # The seed deliberately holds no accounts: a shipped credential is a backdoor.
     "q12-account-by-identifier.rq":     ({"identifier": Literal("nobody")}, 0),
+    "q16-user-preferences.rq":          ({"person": URIRef(ID+"user-alice")}, 2),
+    "q17-user-interactions.rq":         ({"person": URIRef(ID+"user-alice")}, 2),
 }
 
 qdir = ROOT / "semantic" / "queries"
@@ -41,10 +57,14 @@ assert files, "no queries found"
 failures = []
 for f in files:
     text = f.read_text(encoding="utf-8")
-    binds, expected = EXPECT.get(f.name, ({}, None))
+    if f.name in PUBLIC_POOL:
+        binds, expected, dataset = {}, PUBLIC_POOL[f.name], pub
+    else:
+        binds, expected = EXPECT.get(f.name, ({}, None))
+        dataset = g
     try:
         prepareQuery(text)           # syntax check
-        res = g.query(text, initBindings=binds)
+        res = dataset.query(text, initBindings=binds)
         rows = list(res)
         n = len(rows)
         if expected is not None and n != expected:

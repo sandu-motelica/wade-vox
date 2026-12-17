@@ -17,6 +17,9 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 ONTOLOGY_GRAPH="https://example.org/vox/graph/ontology"
 SEED_GRAPH="https://example.org/vox/graph/collection/web-knowledge"
+# The shared candidate pool the recommender draws from. Its own graph, because it
+# belongs to no user: every reader's scope includes it and no writer's scope does.
+PUBLIC_GRAPH="https://example.org/vox/graph/public/taxonomy"
 
 urlencode() {
   printf %s "$1" | sed 's/:/%3A/g; s#/#%2F#g'
@@ -46,6 +49,7 @@ done
 
 load "${REPO_ROOT}/semantic/ontology/vox.ttl"        "${ONTOLOGY_GRAPH}" "ontology"
 load "${REPO_ROOT}/semantic/seed/demo-collection.ttl" "${SEED_GRAPH}"     "demo seed"
+load "${REPO_ROOT}/semantic/seed/public-taxonomy.ttl" "${PUBLIC_GRAPH}"   "public taxonomy"
 
 echo
 echo "Triples now in the store, by graph:"

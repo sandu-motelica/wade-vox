@@ -14,6 +14,14 @@ export default defineConfig(({ mode }) => ({
         target: loadEnv(mode, process.cwd(), "VOX_").VOX_API_URL ?? "http://127.0.0.1:8081",
         changeOrigin: true,
       },
+      // The recommendation microservice is a separate deployable with its own port.
+      // The prefix is stripped on the way through, so the service sees the paths its
+      // own contract documents rather than ones invented by this proxy.
+      "/rec": {
+        target: loadEnv(mode, process.cwd(), "VOX_").VOX_RECOMMENDER_URL ?? "http://127.0.0.1:8082",
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/rec/, ""),
+      },
     },
   },
 }));

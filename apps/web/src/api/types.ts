@@ -95,3 +95,57 @@ export class ApiError extends Error {
     this.name = "ApiError";
   }
 }
+
+// -- profile and recommendations (P4) --------------------------------------
+
+export interface TopicPreference {
+  topic: string;
+  /** Strength of the declared interest, in [0,1]. */
+  weight: number;
+}
+
+export interface Profile {
+  topics: TopicPreference[];
+  /** At most one: the semantic model allows a single preferred language. */
+  languages: string[];
+}
+
+export type InteractionKind =
+  | "Viewed"
+  | "Saved"
+  | "AcceptedMapping"
+  | "RejectedMapping"
+  | "LikedRecommendation"
+  | "DismissedRecommendation";
+
+export interface ScoreSignal {
+  name: "content" | "profile" | "behaviour" | "coldStart";
+  value: number;
+  /** The weight actually applied, after renormalisation. 0 means no evidence. */
+  weight: number;
+  explanation: string;
+}
+
+export interface Recommendation {
+  conceptUri: string;
+  label: string;
+  /** True when the label came back in a language other than the one requested. */
+  labelIsFallback: boolean;
+  definition: string | null;
+  topic: string | null;
+  topicUri: string | null;
+  score: number;
+  signals: ScoreSignal[];
+  why: string;
+}
+
+export interface RecommendationResult {
+  language: string;
+  candidatesConsidered: number;
+  candidatesSuppressed: number;
+  coldStart: boolean;
+  strategy: string;
+  weights: Record<string, number>;
+  recommendations: Recommendation[];
+  elapsedMilliseconds: number;
+}
