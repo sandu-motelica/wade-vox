@@ -1,20 +1,51 @@
 openapi: 3.1.0
 info:
   title: VoX Core API
-  version: 0.1.0-P1
+  version: 0.3.0-P3
   summary: Web Vocabulary Extractor — multilingual vocabularies from HTML, linked to knowledge models.
   description: |
-    This document describes the endpoints implemented at the end of phase P1.
+    This document describes the endpoints implemented at the end of phase P3.
 
-    It is deliberately not the full contract from the implementation plan: the
-    extraction, mapping, graph, recommendation, profile and sharing endpoints are
-    added in P2–P5, as they are implemented. An endpoint appears here only once it
-    exists and is tested, so that this file can be trusted as a description of the
-    running system rather than of an intention.
+    It is deliberately not the full contract from the implementation plan: the graph,
+    recommendation, profile and sharing endpoints are added in P4–P5, as they are
+    implemented. An endpoint appears here only once it exists and is tested, so that
+    this file can be trusted as a description of the running system rather than of an
+    intention.
 
     **RDF is the source of truth.** Every resource in this API is a view over a graph
     stored in Apache Jena Fuseki, and every read is served by a versioned SPARQL
     query from `semantic/queries/`.
+
+    ## Authentication and isolation
+
+    These are two different mechanisms and P2 had only the second. The distinction is
+    worth stating precisely, because they are easily conflated:
+
+    - **Authentication** proves *who* the caller is. Since P3, every endpoint except
+      `/health`, `/api/v1/auth/register` and `/api/v1/auth/login` requires a bearer
+      token this API signed, issued after verifying a password with PBKDF2-HMAC-SHA256
+      (600,000 iterations, per-account salt). Through P2 the caller sent a pseudonym
+      in an `X-Vox-User` header that the server believed on sight — identification
+      with no proof — and that header is no longer read.
+
+    - **Isolation** decides *what* that identity may read, and is unchanged. Each
+      collection lives in its own RDF named graph, and a request's reads are
+      restricted to the graphs the caller owns by naming them as the SPARQL protocol's
+      `default-graph-uri` parameters — so the dataset a query runs against **is** the
+      set of graphs that caller may read. The store's union default graph is never
+      used for authorization.
+
+    Isolation without authentication was a real property — users could not reach each
+    other's graphs by accident or by a forgotten `FILTER` — but it was not access
+    control, because anyone could claim to be anyone. P3 supplies the missing half.
+
+    Credentials live in a dedicated accounts graph that is never part of any caller's
+    read scope, validated by its own SHACL shape. A password hash is never returned by
+    any endpoint, and the SHACL model refuses one on a `schema:Person`.
+
+    A collection the caller does not own returns `404`, identical to one that does not
+    exist. The two are deliberately indistinguishable: telling them apart would let a
+    caller enumerate which collection identifiers exist.
   license:
     name: MIT
     url: https://opensource.org/licenses/MIT
@@ -23,10 +54,12 @@ info:
     url: https://github.com/
 
 servers:
-  - url: http://localhost:8080
-    description: Local development (docker compose)
+  - url: http://127.0.0.1:8081
+    description: Local development (docker compose; host port set by CORE_API_HOST_PORT)
 
 tags:
+  - name: Extraction
+    description: Turning a captured page into reviewable term candidates, and storing the chosen ones.
   - name: Collections
     description: Vocabularies, modelled as SKOS concept schemes.
   - name: Concepts
@@ -37,6 +70,87 @@ tags:
     description: Health and contract.
 
 paths:
+  /api/v1/auth/register:
+    post:
+      operationId: register
+      tags: [Authentication]
+      security: []
+      summary: Creates an account and returns a bearer token.
+      description: |
+        The identifier is a pseudonym. One containing `@` is refused outright rather
+        than stored, because an email address is personal data and VoX keeps none.
+
+        Registering signs you in: the response carries a usable token, so a client
+        does not have to send the password a second time.
+
+        The password is hashed with PBKDF2-HMAC-SHA256 (600,000 iterations, 16-byte
+        random salt, 32-byte key) before anything is written, and the iteration count
+        is stored per account so it can be raised later without invalidating anyone.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Credentials' }
+            example:
+              identifier: student-01
+              password: a-sufficiently-long-passphrase
+      responses:
+        '200':
+          description: The account was created and is signed in.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TokenPair' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /api/v1/auth/login:
+    post:
+      operationId: login
+      tags: [Authentication]
+      security: []
+      summary: Exchanges an identifier and password for a bearer token.
+      description: |
+        A wrong password and an unknown identifier produce the same `401` with the
+        same body, and take the same time: an unknown identifier still burns an
+        equivalent PBKDF2 computation. Without that, response time alone would reveal
+        which identifiers are registered.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Credentials' }
+      responses:
+        '200':
+          description: Signed in.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TokenPair' }
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+
+  /api/v1/auth/me:
+    get:
+      operationId: currentUser
+      tags: [Authentication]
+      summary: The identifier the presented token authenticates as.
+      description: |
+        Reports the token's subject, not anything the caller sent. A client that also
+        sets some other identity header is told who it actually is.
+      responses:
+        '200':
+          description: The authenticated identifier.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [identifier]
+                properties:
+                  identifier: { type: string, example: student-01 }
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+
   /health:
     get:
       tags: [Operations]
@@ -59,6 +173,30 @@ paths:
               schema: { $ref: '#/components/schemas/Health' }
 
   /api/v1/collections:
+    get:
+      tags: [Collections]
+      operationId: listCollections
+      summary: The collections the caller owns.
+      description: |
+        Resolved from the catalog graph alone — a dedicated graph holding nothing but
+        ownership edges. This is the one query that runs before a scope is known, and
+        it is itself scoped, to the catalog.
+      responses:
+        '200':
+          description: Ownership entries, most recently created first.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [uri, graph]
+                  properties:
+                    uri:    { type: string, format: uri }
+                    graph:  { type: string, format: uri, description: The named graph holding this collection. }
+                    created: { type: [string, 'null'], format: date-time }
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
     post:
       tags: [Collections]
       operationId: createCollection
@@ -135,7 +273,105 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/ShaclRejected' }
 
+  /api/v1/extract:
+    post:
+      tags: [Extraction]
+      operationId: extractTerms
+      summary: Analyse captured HTML and propose terms. Stores nothing.
+      description: |
+        Parses the HTML, discards navigation, scripts, forms, advertisements, hidden
+        elements and citation markers, detects the language, and returns scored term
+        candidates with the sentences they came from.
+
+        **Nothing is written.** This returns a proposal for a person to review; the
+        terms they keep are then sent to `POST /api/v1/collections/{id}/terms`. The
+        separation is deliberate: nothing a page contains becomes vocabulary without
+        someone choosing it.
+
+        The HTML is treated as untrusted throughout. It is parsed inert — no script
+        execution, no resource loading, no outbound request of any kind — and capped
+        at 2,000,000 characters.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ExtractionRequest' }
+            examples:
+              wholePage:
+                summary: A whole page, language detected
+                value:
+                  html: "<html lang=\"ro\"><body><article><h1>Limbaj de programare</h1><p>Un limbaj de programare este un limbaj formal.</p></article></body></html>"
+                  url: https://ro.wikipedia.org/wiki/Limbaj_de_programare
+                  limit: 40
+                  minScore: 0.2
+              selection:
+                summary: Only the text the user selected
+                value:
+                  html: "<p>A knowledge graph stores interlinked descriptions of entities.</p>"
+                  url: https://en.wikipedia.org/wiki/Knowledge_graph
+                  isSelection: true
+                  language: en
+                  limit: 20
+                  minScore: 0.3
+      responses:
+        '200':
+          description: Term candidates, with scores, explanations and contexts.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ExtractionPreview' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '503':
+          description: |
+            The NLP service is unavailable. Reported as such rather than returned as an
+            empty term list, which would read as "this page has no terms".
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Problem' }
+
   /api/v1/collections/{collectionId}/terms:
+    post:
+      tags: [Extraction]
+      operationId: saveExtractedTerms
+      summary: Write the terms the user kept into their collection.
+      description: |
+        Stores each chosen term as a SKOS concept in the collection's named graph,
+        with its alternative surface forms as `skos:altLabel`, up to three
+        `vox:TermOccurrence` records carrying the quoted context and extraction score,
+        and PROV-O provenance (`prov:wasDerivedFrom`, `prov:generatedAtTime`) back to
+        the source page.
+
+        The whole payload is SHACL-validated before anything is written, so a payload
+        that would produce invalid RDF stores nothing at all rather than leaving a
+        half-saved collection behind.
+
+        Contexts are short quotations from a page VoX does not own, capped at 500
+        characters by the `vox:TermOccurrenceShape`. That ceiling is a licensing and
+        privacy control, not a formatting choice.
+      parameters:
+        - $ref: '#/components/parameters/CollectionId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SaveTermsRequest' }
+      responses:
+        '201':
+          description: The concepts written, and how many triples that took.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SaveResult' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ShaclRejected'
+
     get:
       tags: [Collections]
       operationId: getCollectionTerms
@@ -262,6 +498,208 @@ paths:
             application/rdf+xml:
               schema: { type: string }
 
+  /api/v1/collections/{collectionId}/search:
+    get:
+      operationId: searchCollectionTerms
+      tags: [Terms]
+      summary: Searches and filters a collection's terms, with each term's mapping state.
+      description: |
+        The search text and the status filter are both applied inside SPARQL
+        (`q13-search-terms.rq`), not in the API. The store is the only thing that
+        knows the whole collection, so filtering in application code would mean
+        fetching every term on every keystroke.
+
+        The text matches every label a concept carries, not only the one displayed, so
+        a Romanian search finds a term whose shown label fell back to English.
+
+        **Known limitation:** matching folds case but not diacritics, because SPARQL
+        1.1 has no normalization function. Typing `baza` does not match `bază`.
+      parameters:
+        - $ref: '#/components/parameters/CollectionId'
+        - $ref: '#/components/parameters/Lang'
+        - name: q
+          in: query
+          required: false
+          schema: { type: string, maxLength: 200 }
+          description: Search text. Empty matches everything.
+          example: graph
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [any, mapped, unmapped, confirmed, rejected]
+            default: any
+          description: |
+            `mapped` means confirmed or manually entered. `rejected` finds terms whose
+            candidate a user refused — a record that is kept so the same wrong
+            candidate is not proposed again. An unknown value is a 400, never a
+            silently unfiltered list.
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 500, default: 50 }
+        - name: offset
+          in: query
+          required: false
+          schema: { type: integer, minimum: 0, default: 0 }
+      responses:
+        '200':
+          description: Matching terms, with the total before paging.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SearchResult' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/collections/{collectionId}/concepts/{conceptId}:
+    patch:
+      operationId: editConcept
+      tags: [Terms]
+      summary: Replaces a concept's labels and definitions.
+      description: |
+        Only the properties the request carries are replaced; everything else stored
+        about the concept is kept. In particular its occurrences and any confirmed
+        mapping survive, because they live on other subjects and an edit that rewrote
+        the whole resource would take them with it — a user renaming a term would
+        silently lose a decision they had made.
+
+        The result is validated against the SHACL model before it is written.
+      parameters:
+        - $ref: '#/components/parameters/CollectionId'
+        - $ref: '#/components/parameters/ConceptId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EditConceptRequest' }
+            example:
+              prefLabels:
+                - { value: Knowledge graph, language: en }
+                - { value: Graf de cunoștințe, language: ro }
+      responses:
+        '200':
+          description: The concept as it now stands.
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ShaclRejected' }
+
+    delete:
+      operationId: deleteConcept
+      tags: [Terms]
+      summary: Deletes a concept together with its occurrences and mappings.
+      description: |
+        The delete cascades. A plain subject delete would leave occurrence and mapping
+        resources whose subject no longer exists — orphans that violate no SHACL shape
+        and so would never be caught, but which surface in exports as dangling
+        references.
+
+        Deleting a concept that is not there is a `404`, not a silent success: a
+        delete that always succeeds cannot tell a user they removed the wrong thing.
+      parameters:
+        - $ref: '#/components/parameters/CollectionId'
+        - $ref: '#/components/parameters/ConceptId'
+      responses:
+        '204':
+          description: Deleted.
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/collections/{collectionId}/concepts/{conceptId}/candidates:
+    get:
+      operationId: getConceptCandidates
+      tags: [Linking]
+      summary: Ranked external candidates for one concept, scored against the collection's context.
+      description: |
+        Wikidata and DBpedia are queried concurrently under one deadline, and the
+        candidates are re-ranked using the rest of the collection as context.
+
+        Context is what makes the ranking meaningful. On label alone, "Java" the
+        island and "Java" the programming language are both exact matches and the
+        order is decided by whichever source answered first. In a collection that also
+        holds "compiler" and "bytecode", one candidate's description overlaps that
+        vocabulary and the other's does not.
+
+        Every component of the score is returned with it, alongside the weights, so a
+        reviewer can see which signal carried a candidate rather than being handed a
+        number to accept or ignore.
+
+        **External failure is reported, not hidden.** A source that is down or too
+        slow comes back with `available: false` and the reason, and the ranking is
+        still returned from the remaining source. A source that answered and had
+        nothing looks different from one that could not be reached, because "no match"
+        and "no answer" are different statements.
+      parameters:
+        - $ref: '#/components/parameters/CollectionId'
+        - $ref: '#/components/parameters/ConceptId'
+        - $ref: '#/components/parameters/Lang'
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 25, default: 10 }
+      responses:
+        '200':
+          description: Ranked candidates with per-source status and explainable scores.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CandidateRanking' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/collections/{collectionId}/concepts/{conceptId}/mappings:
+    post:
+      operationId: decideMapping
+      tags: [Linking]
+      summary: Confirms, rejects or manually corrects a concept's mapping.
+      description: |
+        Records one human decision about one candidate, with provenance: who decided
+        (a pseudonymous IRI), when, by what method, and with what machine confidence.
+
+        A **rejection is written, not deleted.** Deleting the mapping would lose the
+        fact that a person looked at this candidate and said no, so the same wrong
+        candidate would be proposed again on the next run, forever.
+
+        A **manual** mapping carries no `score`: there is no model confidence behind
+        an IRI a person typed, and the SHACL model refuses one, so provenance cannot
+        claim a machine produced it.
+
+        A confirmed or manual mapping also gets `skos:exactMatch` on the concept, so a
+        plain SKOS consumer that knows nothing about the VoX vocabulary still sees the
+        alignment. A rejection does not — the point is that this term is *not* that
+        entity. Only confirmed and manual mappings appear in an export.
+
+        Deciding again about the same concept and target supersedes the earlier
+        decision rather than sitting beside it.
+      parameters:
+        - $ref: '#/components/parameters/CollectionId'
+        - $ref: '#/components/parameters/ConceptId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MappingDecisionRequest' }
+            example:
+              targetUri: http://www.wikidata.org/entity/Q54837
+              status: confirmed
+              source: Wikidata
+              score: 0.573
+              labels:
+                - { value: Semantic Web, language: en }
+                - { value: Web semantic, language: ro }
+      responses:
+        '200':
+          description: The decision as recorded.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MappingRecord' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ShaclRejected' }
+
   /api/v1/candidates:
     get:
       tags: [Linking]
@@ -310,7 +748,31 @@ paths:
                     explanation: 'matched an alias of "Google Knowledge Graph"; lexical similarity 0.68'
         '400': { $ref: '#/components/responses/BadRequest' }
 
+security:
+  - VoxToken: []
+
 components:
+  securitySchemes:
+    VoxToken:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        A bearer token issued by `/api/v1/auth/login` or `/api/v1/auth/register`,
+        signed by this API with HMAC-SHA256.
+
+        The token's subject is the account's pseudonymous identifier, e.g.
+        `student-01`. An identifier containing `@` is refused at registration, so an
+        email address — personal data — cannot become an account name by accident.
+
+        The identifier is hashed into an opaque resource IRI before anything is
+        stored; it never appears in the RDF domain graph, and the SHACL `PersonShape`
+        refuses personal data outright.
+
+        Tokens expire (12 hours by default) and are validated for issuer, audience,
+        signature and lifetime with no clock skew allowance. They travel in the
+        `Authorization` header and never in a cookie, so the API needs no CSRF
+        defence and its CORS policy does not allow credentials.
   parameters:
     CollectionId:
       name: collectionId
@@ -319,6 +781,13 @@ components:
       schema: { type: string }
       description: Opaque local name of the collection, e.g. `collection-9f2c…`.
       example: collection-c952c547329202d1aa79b1a58be12726
+    ConceptId:
+      name: conceptId
+      in: path
+      required: true
+      schema: { type: string }
+      description: Opaque local name of the concept, e.g. `concept-7a09…`.
+      example: concept-7a09ee41a0d05f1ebcb053d87a49be73
     Lang:
       name: lang
       in: query
@@ -332,6 +801,32 @@ components:
         unsupported tag is a 400, never a silently empty result.
 
   responses:
+    Unauthenticated:
+      description: |
+        No bearer token was presented, or the token was rejected — a bad signature, a
+        wrong issuer or audience, an expired lifetime, or a malformed token.
+
+        A rejected token and a missing one give the same answer, and so do a wrong
+        password and an unknown identifier at `/api/v1/auth/login`: distinguishing
+        them would turn the API into an oracle for which accounts exist.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          example:
+            title: Not authenticated
+            detail: Send a bearer token in the Authorization header. Obtain one from POST /api/v1/auth/login, or create an account with POST /api/v1/auth/register.
+            errors: []
+
+    Conflict:
+      description: The resource already exists and was not replaced.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          example:
+            title: Identifier unavailable
+            detail: That identifier is already registered.
+            errors: []
+
     BadRequest:
       description: The request is malformed or uses an unsupported value.
       content:
@@ -367,6 +862,218 @@ components:
                 constraintComponent: http://www.w3.org/ns/shacl#UniqueLangConstraintComponent
 
   schemas:
+    Credentials:
+      type: object
+      required: [identifier, password]
+      properties:
+        identifier:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: |
+            A pseudonym. Must not contain `@`: an email address is personal data and
+            VoX stores none.
+          example: student-01
+        password:
+          type: string
+          minLength: 12
+          maxLength: 200
+          format: password
+          description: |
+            Never stored. Hashed with PBKDF2-HMAC-SHA256 and never returned by any
+            endpoint.
+
+    TokenPair:
+      type: object
+      required: [accessToken, tokenType, expiresInSeconds, identifier]
+      properties:
+        accessToken: { type: string, description: A signed JWT. }
+        tokenType: { type: string, enum: [Bearer] }
+        expiresInSeconds: { type: integer, example: 43200 }
+        identifier: { type: string, example: student-01 }
+
+    LabelInput:
+      type: object
+      required: [value, language]
+      properties:
+        value: { type: string, minLength: 1, maxLength: 1000 }
+        language: { type: string, enum: [en, ro] }
+
+    SearchTermRow:
+      type: object
+      required: [conceptUri, label, labelLanguage, usedFallback, mentions]
+      properties:
+        conceptUri: { type: string, format: uri }
+        label: { type: string }
+        labelLanguage: { type: string, example: en }
+        usedFallback:
+          type: boolean
+          description: |
+            True when no label existed in the requested language and another was
+            shown. Reported rather than hidden, so a reader is never shown a label in
+            a language they did not ask for without being told.
+        mentions: { type: integer, description: Distinct occurrences across captured pages. }
+        mappingTarget:
+          type: [string, 'null']
+          format: uri
+          description: The external entity this term is linked to, if any.
+        mappingStatus:
+          type: [string, 'null']
+          enum: [Candidate, Confirmed, Rejected, Manual, null]
+
+    SearchResult:
+      type: object
+      required: [collectionId, language, query, status, total, offset, terms]
+      properties:
+        collectionId: { type: string }
+        language: { type: string }
+        query: { type: string }
+        status: { type: string }
+        total:
+          type: integer
+          description: |
+            Matches before paging. Reported because a list that cannot say "47
+            matches" forces the user to page to the end to learn whether their filter
+            worked.
+        offset: { type: integer }
+        terms:
+          type: array
+          items: { $ref: '#/components/schemas/SearchTermRow' }
+
+    EditConceptRequest:
+      type: object
+      required: [prefLabels]
+      properties:
+        prefLabels:
+          type: array
+          minItems: 1
+          items: { $ref: '#/components/schemas/LabelInput' }
+        altLabels:
+          type: array
+          items: { $ref: '#/components/schemas/LabelInput' }
+        definitions:
+          type: array
+          items: { $ref: '#/components/schemas/LabelInput' }
+
+    SourceStatus:
+      type: object
+      required: [name, available, fromCache, elapsedMs, candidateCount]
+      properties:
+        name: { type: string, enum: [Wikidata, DBpedia] }
+        available:
+          type: boolean
+          description: |
+            False when the source could not be reached or exceeded the ranking
+            budget. A client must show this as an error, not as "no match".
+        error: { type: [string, 'null'] }
+        fromCache: { type: boolean }
+        elapsedMs: { type: integer }
+        candidateCount: { type: integer }
+
+    RankedCandidate:
+      type: object
+      required: [uri, label, source, score, scoreParts, explanation, sourceExplanation]
+      properties:
+        uri: { type: string, format: uri }
+        label: { type: string }
+        description: { type: [string, 'null'] }
+        source: { type: string }
+        score: { type: number, minimum: 0, maximum: 1 }
+        scoreParts:
+          type: object
+          additionalProperties: { type: number }
+          description: |
+            The raw value of each signal, in [0,1]. Multiply by the matching weight to
+            get that signal's contribution to the score.
+          example:
+            sourceScore: 0.9
+            contextOverlap: 0.1429
+            sourceAgreement: 0
+            descriptionPresent: 1
+        explanation:
+          type: string
+          description: A sentence naming the signals that actually fired.
+          example: Wikidata matched the label closely; its description shares some vocabulary with this page.
+        sourceExplanation:
+          type: string
+          description: The adapter's own account of why it proposed this candidate.
+
+    CandidateRanking:
+      type: object
+      required: [conceptUri, term, language, contextTermCount, weights, sources, candidates]
+      properties:
+        conceptUri: { type: string, format: uri }
+        term: { type: string }
+        language: { type: string }
+        contextTermCount:
+          type: integer
+          description: How many other terms of the collection were used as context.
+        weights:
+          type: object
+          additionalProperties: { type: number }
+          description: The weight of each signal. Sums to 1.
+          example:
+            sourceScore: 0.5
+            contextOverlap: 0.3
+            sourceAgreement: 0.12
+            descriptionPresent: 0.08
+        sources:
+          type: array
+          items: { $ref: '#/components/schemas/SourceStatus' }
+        candidates:
+          type: array
+          items: { $ref: '#/components/schemas/RankedCandidate' }
+
+    MappingDecisionRequest:
+      type: object
+      required: [targetUri, status]
+      properties:
+        targetUri:
+          type: string
+          format: uri
+          maxLength: 2000
+          description: |
+            An absolute `http` or `https` IRI. Any other scheme is refused.
+        status:
+          type: string
+          enum: [confirmed, rejected, manual]
+          description: |
+            `candidate` is deliberately not accepted: a user decision is never "I have
+            not decided", and allowing it would let a client overwrite a real decision
+            with a non-decision.
+        source:
+          type: string
+          enum: [Wikidata, DBpedia, SchemaOrg, LocalTaxonomy]
+          default: LocalTaxonomy
+        score:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: |
+            The ranking confidence being acted on. Ignored for `manual`, which has no
+            machine confidence behind it.
+        labels:
+          type: array
+          items: { $ref: '#/components/schemas/LabelInput' }
+          description: |
+            Labels from the knowledge source, stored as `skos:altLabel` on confirm or
+            manual, so the term keeps what the source knows rather than only an IRI.
+        definitions:
+          type: array
+          items: { $ref: '#/components/schemas/LabelInput' }
+
+    MappingRecord:
+      type: object
+      required: [uri, conceptUri, targetUri, status, source, decidedAt]
+      properties:
+        uri: { type: string, format: uri }
+        conceptUri: { type: string, format: uri }
+        targetUri: { type: string, format: uri }
+        status: { type: string, enum: [Confirmed, Rejected, Manual] }
+        source: { type: string }
+        score: { type: [number, 'null'] }
+        decidedAt: { type: string, format: date-time }
+
     Health:
       type: object
       required: [status, tripleStore, sparqlQueries]
@@ -531,6 +1238,195 @@ components:
         language: { type: string }
         sources: { type: array, items: { $ref: '#/components/schemas/SourceStatus' } }
         candidates: { type: array, items: { $ref: '#/components/schemas/Candidate' } }
+
+
+    ExtractionRequest:
+      type: object
+      required: [html, url]
+      properties:
+        html:
+          type: string
+          maxLength: 2000000
+          description: |
+            The captured markup: the whole document, or just the user's selection.
+            Treated as untrusted and parsed inert. A capture over the limit is
+            refused with a message naming the actual size, so the user can select a
+            smaller part rather than guess.
+        url:
+          type: string
+          format: uri
+          description: |
+            The page the capture came from. Required — provenance is not optional —
+            and restricted to http and https.
+        language:
+          type: [string, 'null']
+          enum: [en, ro, null]
+          description: Forces a language instead of detecting one.
+        isSelection:
+          type: boolean
+          default: false
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 200
+          default: 40
+        minScore:
+          type: number
+          minimum: 0
+          maximum: 1
+          default: 0.15
+
+    ExtractionPreview:
+      type: object
+      required: [url, language, terms, parsing]
+      properties:
+        url:    { type: string, format: uri }
+        title:  { type: [string, 'null'] }
+        language:
+          type: string
+          enum: [en, ro]
+          description: The language actually used for analysis.
+        languageDetection:
+          $ref: '#/components/schemas/LanguageVerdict'
+        terms:
+          type: array
+          items: { $ref: '#/components/schemas/ExtractedTerm' }
+        parsing:    { $ref: '#/components/schemas/ParsingReport' }
+        statistics: { $ref: '#/components/schemas/ExtractionStatistics' }
+        note:
+          type: [string, 'null']
+          description: Set when there is a result but it needs explaining, e.g. a page with no readable text.
+
+    LanguageVerdict:
+      type: object
+      description: |
+        What the detector concluded, reported even when an explicit language overrode
+        it, so a disagreement between the two is visible rather than hidden.
+      properties:
+        language:  { type: string, enum: [en, ro] }
+        score:     { type: number, minimum: 0, maximum: 1 }
+        confident:
+          type: boolean
+          description: |
+            False for short or ambiguous text. Separate from `score` on purpose: a
+            three-word heading can score 1.0 and still be a guess.
+        reason:
+          type: string
+          example: 34 Romanian signal(s) vs 2 English over 79 words; 19 Romanian diacritic(s)
+
+    ExtractedTerm:
+      type: object
+      required: [label, lemma, normalized, language, score, explanation, frequency]
+      properties:
+        label:
+          type: string
+          description: The surface form the page used most often — what a reader recognises.
+          example: limbaj de programare
+        lemma:
+          type: string
+          description: The lemmatized form, used for matching rather than display.
+          example: limbaj de programare
+        normalized:
+          type: string
+          description: |
+            The matching key: lower-cased, diacritics folded, and for Romanian the
+            enclitic definite article removed, so "graful" and "graf" are one term.
+        language: { type: string, enum: [en, ro] }
+        score:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: |
+            Relevance. Constrained to [0,1] because `vox:extractionScore` is, so a
+            score outside the range is rejected at write time rather than stored wrong.
+        scoreParts:
+          type: object
+          additionalProperties: { type: number }
+          description: |
+            The five signals behind the score — frequency, position, structure,
+            specificity, distribution — each in [0,1]. Reported so a user who
+            disagrees with a score can see which signal caused it.
+        explanation:
+          type: string
+          description: Generated from scoreParts, so it cannot describe a rule no longer in force.
+          example: appears 4×; a 3-word phrase
+        frequency: { type: integer, minimum: 1 }
+        wordCount: { type: integer, minimum: 1 }
+        inTitle:   { type: boolean }
+        inHeading: { type: boolean }
+        surfaceForms:
+          type: array
+          items: { type: string }
+          description: The other spellings the page used; stored as skos:altLabel on save.
+        contexts:
+          type: array
+          items: { $ref: '#/components/schemas/TermContext' }
+
+    TermContext:
+      type: object
+      properties:
+        surfaceForm: { type: string }
+        context:
+          type: string
+          maxLength: 500
+          description: A short quotation from the source page, capped by the SHACL shape.
+        blockKind:
+          type: string
+          enum: [Paragraph, Heading, ListItem, TableCell, Quote, Code]
+
+    ParsingReport:
+      type: object
+      description: What the HTML parser kept and discarded, so extraction quality can be judged.
+      properties:
+        contentSelector:
+          type: string
+          description: Which selector located the content, e.g. `article`, `main`, or `body` as a fallback.
+        removedElements:  { type: integer }
+        originalLength:   { type: integer }
+        extractedLength:  { type: integer }
+        keptPercentage:   { type: number }
+        blocks:           { type: integer }
+        parseMilliseconds: { type: integer }
+
+    ExtractionStatistics:
+      type: object
+      properties:
+        charactersAnalysed: { type: integer }
+        truncated:          { type: boolean }
+        blocks:             { type: integer }
+        sentences:          { type: integer }
+        candidatesBeforeDeduplication: { type: integer }
+        termsAfterDeduplication:       { type: integer }
+        termsReturned:      { type: integer }
+        totalMilliseconds:  { type: number }
+
+    SaveTermsRequest:
+      type: object
+      required: [url, language, terms]
+      properties:
+        url:      { type: string, format: uri }
+        title:    { type: [string, 'null'] }
+        language: { type: string, enum: [en, ro] }
+        terms:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items: { $ref: '#/components/schemas/ExtractedTerm' }
+          description: The subset of the preview's terms that the user chose to keep.
+
+    SaveResult:
+      type: object
+      properties:
+        pageUri: { type: string, format: uri }
+        concepts:
+          type: array
+          items:
+            type: object
+            properties:
+              uri:      { type: string, format: uri }
+              label:    { type: string }
+              language: { type: string, enum: [en, ro] }
+        triplesWritten: { type: integer }
 
     Problem:
       type: object

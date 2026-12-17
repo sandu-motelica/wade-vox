@@ -1,0 +1,382 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Xunit;
+
+namespace Vox.CoreApi.Tests;
+
+/// <summary>
+/// Search, filter, edit, delete, and the confirm/reject/correct workflow.
+///
+/// Two things are checked throughout and are easy to lose: that an edit does not
+/// quietly destroy the term's occurrences or its mapping, and that every one of these
+/// new endpoints is as closed to another user as the P2 ones were. A new endpoint is
+/// a new way to leak, and inheriting the isolation is not automatic -- each one
+/// resolves the collection itself.
+/// </summary>
+[Collection(VoxApiCollection.Name)]
+public sealed class TermManagementTests
+{
+    private readonly VoxApiFactory _api;
+
+    public TermManagementTests(VoxApiFactory api) => _api = api;
+
+    private const string Owner = "terms-owner";
+    private const string Stranger = "terms-stranger";
+
+    /// <summary>A collection holding two concepts, created through the API.</summary>
+    private async Task<(HttpClient Client, string CollectionId, string FirstConcept, string SecondConcept)>
+        SeedAsync()
+    {
+        var client = await _api.ClientForAsync(Owner);
+
+        var created = await client.PostAsJsonAsync("/api/v1/collections", new
+        {
+            titleEn = "Term management fixture",
+            titleRo = "Fixtura pentru gestionarea termenilor",
+            descriptionEn = "Created by the term-management tests.",
+        });
+        created.EnsureSuccessStatusCode();
+        var collectionId = (await created.Content.ReadFromJsonAsync<JsonElement>())
+            .GetProperty("id").GetString()!;
+
+        var first = await CreateConceptAsync(client, collectionId, "Knowledge graph", "Graf de cunostinte");
+        var second = await CreateConceptAsync(client, collectionId, "Query language", "Limbaj de interogare");
+
+        return (client, collectionId, first, second);
+    }
+
+    private static async Task<string> CreateConceptAsync(
+        HttpClient client, string collectionId, string english, string romanian)
+    {
+        var response = await client.PostAsJsonAsync($"/api/v1/collections/{collectionId}/concepts", new
+        {
+            prefLabels = new[]
+            {
+                new { value = english, language = "en" },
+                new { value = romanian, language = "ro" },
+            },
+        });
+        response.EnsureSuccessStatusCode();
+
+        var uri = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("uri").GetString()!;
+        return uri[(uri.LastIndexOf('/') + 1)..];
+    }
+
+    // -- search and filter ---------------------------------------------------
+
+    [SkippableFact]
+    public async Task Search_matches_a_label_in_either_language()
+    {
+        Skip.IfNot(_api.Available, _api.SkipReason);
+        var (client, collection, _, _) = await SeedAsync();
+
+        var english = await Search(client, collection, q: "knowledge");
+        var romanian = await Search(client, collection, q: "interogare");
+
+        // Searching in Romanian finds a concept whose displayed label is English,
+        // because the filter looks at every label the concept carries.
+        Assert.Equal(1, english.GetProperty("total").GetInt32());
+        Assert.Equal(1, romanian.GetProperty("total").GetInt32());
+    }
+
+    [SkippableFact]
+    public async Task Search_without_a_query_returns_everything()
+    {
+        Skip.IfNot(_api.Available, _api.SkipReason);
+        var (client, collection, _, _) = await SeedAsync();
+
+        var all = await Search(client, collection);
+
+        Assert.Equal(2, all.GetProperty("total").GetInt32());
+    }
+
+    [SkippableFact]
+    public async Task An_unknown_status_filter_is_a_400_rather_than_being_ignored()
+    {
+        Skip.IfNot(_api.Available, _api.SkipReason);
+        var (client, collection, _, _) = await SeedAsync();
+
+        // Ignoring it would silently return everything, so a user filtering for
+        // "unmaped" would conclude every term is unmapped.
+        var response = await client.GetAsync(
+            $"/api/v1/collections/{collection}/search?status=unmaped");
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [SkippableFact]
+    public async Task The_status_filter_reflects_the_decisions_that_were_recorded()
+    {
+        Skip.IfNot(_api.Available, _api.SkipReason);
+        var (client, collection, first, second) = await SeedAsync();
+
+        await Decide(client, collection, first, "confirmed",
+            "http://www.wikidata.org/entity/Q33002955", score: 0.9m);
+        await Decide(client, collection, second, "rejected",
+            "http://www.wikidata.org/entity/Q00000000", score: 0.2m);
+
+        var mapped = await Search(client, collection, status: "mapped");
+        var unmapped = await Search(client, collection, status: "unmapped");
+        var rejected = await Search(client, collection, status: "rejected");
+
+        Assert.Equal(1, mapped.GetProperty("total").GetInt32());
+        // A rejected term is not a mapped term: the record exists so the candidate is
+        // not proposed again, not because the term was linked.
+        Assert.Equal(1, unmapped.GetProperty("total").GetInt32());
+        Assert.Equal(1, rejected.GetProperty("total").GetInt32());
+    }
+
+    // -- editing -------------------------------------------------------------
+
+    [SkippableFact]
+    public async Task An_edit_replaces_labels_without_destroying_the_mapping()
+    {
+        Skip.IfNot(_api.Available, _api.SkipReason);
+        var (client, collection, concept, _) = await SeedAsync();
+
+        await Decide(client, collection, concept, "confirmed",
+            "http://www.wikidata.org/entity/Q33002955", score: 0.9m);
+
+        var edited = await client.PatchAsJsonAsync(
+            $"/api/v1/collections/{collection}/concepts/{concept}", new
+            {
+                prefLabels = new[] { new { value = "Knowledge graphs", language = "en" } },
+            });
+
+        Assert.Equal(HttpStatusCode.OK, edited.StatusCode);
+
+        // The mapping lives on a different subject and must survive. An edit that
+        // rewrote the whole resource would take it with it, and the user would lose a
+        // decision they had made by renaming a term.
+        var row = await FindRow(client, collection, concept);
+        Assert.Equal("Confirmed", row.GetProperty("mappingStatus").GetString());
+        Assert.Equal("Knowledge graphs", row.GetProperty("label").GetString());
+    }
+
+    [SkippableFact]
+    public async Task An_edit_with_no_labels_is_refused()
+    {
+        Skip.IfNot(_api.Available, _api.SkipReason);
+        var (client, collection, concept, _) = await SeedAsync();
+
+        // Accepting it would leave a concept with no label at all, which SHACL refuses
+        // anyway -- but a 422 about a shape is a worse answer than a 400 that says
+        // what the caller should have sent.
+        var response = await client.PatchAsJsonAsync(
+            $"/api/v1/collections/{collection}/concepts/{concept}",
+            new { prefLabels = Array.Empty<object>() });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    // -- deletion ------------------------------------------------------------
+
+    [SkippableFact]
+    public async Task Deleting_a_concept_removes_it_and_then_reports_it_gone()
+    {
+        Skip.IfNot(_api.Available, _api.SkipReason);
+        var (client, collection, concept, _) = await SeedAsync();
+
+        var deleted = await client.DeleteAsync($"/api/v1/collections/{collection}/concepts/{concept}");
+        var again = await client.DeleteAsync($"/api/v1/collections/{collection}/concepts/{concept}");
+
+        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+        // Not 204 again: a delete that always succeeds cannot tell a user they removed
+        // the wrong thing, or that their id was a typo.
+        Assert.Equal(HttpStatusCode.NotFound, again.StatusCode);
+
+        var remaining = await Search(client, collection);
+        Assert.Equal(1, remaining.GetProperty("total").GetInt32());
+    }
+
+    [SkippableFact]
+    public async Task Deleting_a_concept_takes_its_mapping_with_it()
+    {
+        Skip.IfNot(_api.Available, _api.SkipReason);
+        var (client, collection, concept, _) = await SeedAsync();
+
+        await Decide(client, collection, concept, "confirmed",
+            "http://www.wikidata.org/entity/Q33002955", score: 0.9m);
+        await client.DeleteAsync($"/api/v1/collections/{collection}/concepts/{concept}");
+
+        // An orphaned mapping violates no shape, so nothing else would catch it; it
+        // would simply surface in exports as a mapping whose subject does not exist.
+        var export = await client.GetAsync($"/api/v1/collections/{collection}/export?format=turtle");
+        var turtle = await export.Content.ReadAsStringAsync();
+
+        Assert.DoesNotContain("Q33002955", turtle);
+    }
+
+    // -- mapping decisions ---------------------------------------------------
+
+    [SkippableFact]
+    public async Task A_confirmed_mapping_is_exported_and_a_rejected_one_is_not()
+    {
+        Skip.IfNot(_api.Available, _api.SkipReason);
+        var (client, collection, first, second) = await SeedAsync();
+
+        await Decide(client, collection, first, "confirmed",
+            "http://www.wikidata.org/entity/Q33002955", score: 0.9m);
+        await Decide(client, collection, second, "rejected",
+            "http://www.wikidata.org/entity/Q11348", score: 0.3m);
+
+        var export = await client.GetAsync($"/api/v1/collections/{collection}/export?format=turtle");
+        var turtle = await export.Content.ReadAsStringAsync();
+
+        Assert.Contains("Q33002955", turtle);
+        // Publishing a refused candidate would put the system's wrong guess into a
+        // vocabulary that reads as though a person agreed with it.
+        Assert.DoesNotContain("Q11348", turtle);
+    }
+
+    [SkippableFact]
+    public async Task A_manual_mapping_is_exported_with_its_provenance()
+    {
+        Skip.IfNot(_api.Available, _api.SkipReason);
+        var (client, collection, concept, _) = await SeedAsync();
+
+        await Decide(client, collection, concept, "manual",
+            "https://dbpedia.org/resource/Knowledge_graph", source: "DBpedia");
+
+        var export = await client.GetAsync($"/api/v1/collections/{collection}/export?format=turtle");
+        var turtle = await export.Content.ReadAsStringAsync();
+
+        Assert.Contains("dbpedia.org/resource/Knowledge_graph", turtle);
+        // A hand-entered mapping is the most deliberate one in the collection. It was
+        // previously dropped from every export because only Confirmed was published.
+        Assert.Contains("manual", turtle);
+        Assert.Contains("wasAttributedTo", turtle);
+    }
+
+    [SkippableFact]
+    public async Task Deciding_twice_about_the_same_pair_supersedes_the_first_decision()
+    {
+        Skip.IfNot(_api.Available, _api.SkipReason);
+        var (client, collection, concept, _) = await SeedAsync();
+        const string target = "http://www.wikidata.org/entity/Q33002955";
+
+        await Decide(client, collection, concept, "confirmed", target, score: 0.9m);
+        await Decide(client, collection, concept, "rejected", target, score: 0.9m);
+
+        // Otherwise the store would hold a confirmation and a rejection of the same
+        // pair, and no query could say which one the user meant.
+        var row = await FindRow(client, collection, concept);
+        Assert.Equal("Rejected", row.GetProperty("mappingStatus").GetString());
+    }
+
+    [SkippableTheory]
+    [InlineData("not-an-iri")]
+    [InlineData("javascript:alert(1)")]
+    [InlineData("file:///etc/passwd")]
+    public async Task A_target_that_is_not_an_http_iri_is_refused(string target)
+    {
+        Skip.IfNot(_api.Available, _api.SkipReason);
+        var (client, collection, concept, _) = await SeedAsync();
+
+        var response = await client.PostAsJsonAsync(
+            $"/api/v1/collections/{collection}/concepts/{concept}/mappings",
+            new { targetUri = target, status = "manual", source = "LocalTaxonomy" });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [SkippableFact]
+    public async Task An_unknown_decision_is_refused()
+    {
+        Skip.IfNot(_api.Available, _api.SkipReason);
+        var (client, collection, concept, _) = await SeedAsync();
+
+        // "candidate" is excluded on purpose: a user decision is never "I have not
+        // decided", and allowing it would let a client overwrite a real decision with
+        // a non-decision.
+        foreach (var status in new[] { "maybe", "candidate", "" })
+        {
+            var response = await client.PostAsJsonAsync(
+                $"/api/v1/collections/{collection}/concepts/{concept}/mappings",
+                new { targetUri = "http://www.wikidata.org/entity/Q1", status, source = "Wikidata" });
+
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        }
+    }
+
+    // -- isolation on every new endpoint -------------------------------------
+
+    [SkippableFact]
+    public async Task None_of_the_new_endpoints_are_open_to_another_user()
+    {
+        Skip.IfNot(_api.Available, _api.SkipReason);
+        var (_, collection, concept, _) = await SeedAsync();
+        var stranger = await _api.ClientForAsync(Stranger);
+
+        var responses = new Dictionary<string, HttpResponseMessage>
+        {
+            ["search"] = await stranger.GetAsync($"/api/v1/collections/{collection}/search"),
+            ["candidates"] = await stranger.GetAsync(
+                $"/api/v1/collections/{collection}/concepts/{concept}/candidates"),
+            ["edit"] = await stranger.PatchAsJsonAsync(
+                $"/api/v1/collections/{collection}/concepts/{concept}",
+                new { prefLabels = new[] { new { value = "Hijacked", language = "en" } } }),
+            ["delete"] = await stranger.DeleteAsync(
+                $"/api/v1/collections/{collection}/concepts/{concept}"),
+            ["mapping"] = await stranger.PostAsJsonAsync(
+                $"/api/v1/collections/{collection}/concepts/{concept}/mappings",
+                new { targetUri = "http://www.wikidata.org/entity/Q1", status = "manual" }),
+        };
+
+        foreach (var (name, response) in responses)
+        {
+            // 404, not 403: "not yours" and "does not exist" must be the same answer,
+            // or the API confirms which collections other people have.
+            Assert.True(response.StatusCode == HttpStatusCode.NotFound,
+                $"{name} answered {(int)response.StatusCode}, expected 404.");
+        }
+    }
+
+    [SkippableFact]
+    public async Task A_stranger_cannot_change_a_term_they_cannot_see()
+    {
+        Skip.IfNot(_api.Available, _api.SkipReason);
+        var (owner, collection, concept, _) = await SeedAsync();
+        var stranger = await _api.ClientForAsync(Stranger);
+
+        await stranger.PatchAsJsonAsync($"/api/v1/collections/{collection}/concepts/{concept}",
+            new { prefLabels = new[] { new { value = "Hijacked", language = "en" } } });
+        await stranger.DeleteAsync($"/api/v1/collections/{collection}/concepts/{concept}");
+
+        // The refusals above must also have changed nothing. A 404 that still wrote
+        // would be worse than a 200.
+        var row = await FindRow(owner, collection, concept);
+        Assert.Equal("Knowledge graph", row.GetProperty("label").GetString());
+    }
+
+    // -- helpers -------------------------------------------------------------
+
+    private static async Task<JsonElement> Search(
+        HttpClient client, string collection, string? q = null, string? status = null, string lang = "en")
+    {
+        var response = await client.GetAsync(
+            $"/api/v1/collections/{collection}/search?lang={lang}&q={Uri.EscapeDataString(q ?? "")}" +
+            $"&status={status ?? "any"}");
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<JsonElement>();
+    }
+
+    private static async Task<JsonElement> FindRow(HttpClient client, string collection, string concept)
+    {
+        var all = await Search(client, collection);
+        return all.GetProperty("terms").EnumerateArray()
+            .Single(t => t.GetProperty("conceptUri").GetString()!.EndsWith(concept));
+    }
+
+    private static async Task Decide(
+        HttpClient client, string collection, string concept, string status,
+        string target, decimal? score = null, string source = "Wikidata")
+    {
+        var response = await client.PostAsJsonAsync(
+            $"/api/v1/collections/{collection}/concepts/{concept}/mappings",
+            new { targetUri = target, status, source, score });
+
+        response.EnsureSuccessStatusCode();
+    }
+}

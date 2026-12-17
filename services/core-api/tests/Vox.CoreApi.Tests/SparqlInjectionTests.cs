@@ -1,4 +1,5 @@
 using Vox.CoreApi.Rdf;
+using Vox.CoreApi.Security;
 using Xunit;
 
 namespace Vox.CoreApi.Tests;
@@ -16,6 +17,14 @@ public class SparqlInjectionTests
     private readonly FusekiFixture _fuseki;
 
     public SparqlInjectionTests(FusekiFixture fuseki) => _fuseki = fuseki;
+
+    /// <summary>
+    /// A non-empty scope, so these tests exercise the real query path. An empty scope
+    /// short-circuits before the store is contacted, which would make an injection
+    /// test pass for the wrong reason.
+    /// </summary>
+    private GraphScope SeedScope =>
+        GraphScope.Of(_fuseki.Vocabulary.GraphForCollection("web-knowledge"));
 
     [Theory]
     [InlineData("en\" } INSERT DATA { <https://example.org/evil> <https://example.org/p> \"owned\" } #")]
@@ -87,7 +96,8 @@ public class SparqlInjectionTests
         var hostile = new Uri("https://example.org/vox/id/x%3E%20%7D%20DROP%20ALL%20%23");
 
         var results = await _fuseki.Store.SelectAsync("q01-collection-terms",
-            SparqlParameters.Empty.WithUri("scheme", hostile).WithLanguage("lang", "en"));
+            SparqlParameters.Empty.WithUri("scheme", hostile).WithLanguage("lang", "en"),
+            SeedScope);
 
         Assert.Empty(results.Results);
 
@@ -108,7 +118,7 @@ public class SparqlInjectionTests
         var before = await _fuseki.Store.CheckHealthAsync();
 
         await Assert.ThrowsAnyAsync<Exception>(() =>
-            _fuseki.Store.AskAsync("} DROP ALL; ASK {", SparqlParameters.Empty));
+            _fuseki.Store.AskAsync("} DROP ALL; ASK {", SparqlParameters.Empty, SeedScope));
 
         var after = await _fuseki.Store.CheckHealthAsync();
         Assert.Equal(before.TripleCount, after.TripleCount);

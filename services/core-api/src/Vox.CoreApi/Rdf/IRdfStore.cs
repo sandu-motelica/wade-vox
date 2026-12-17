@@ -1,20 +1,29 @@
 using VDS.RDF;
 using VDS.RDF.Query;
+using Vox.CoreApi.Security;
 
 namespace Vox.CoreApi.Rdf;
 
 /// <summary>
 /// The triple store seam. Narrow on purpose: everything the application does to RDF
-/// goes through these four operations, which makes it possible to state and test the
-/// rule that the Core API is the only writer.
+/// goes through these operations, which makes it possible to state and test the rule
+/// that the Core API is the only writer.
+///
+/// Every read takes a <see cref="GraphScope"/>. There is no overload without one, so
+/// a caller cannot forget to apply authorization: the compiler asks for the scope.
+/// The scope is applied as SPARQL protocol `default-graph-uri` parameters, which means
+/// the endpoint assembles a dataset from exactly those graphs and the store's union
+/// default graph is never consulted.
 /// </summary>
 public interface IRdfStore
 {
     Task<SparqlResultSet> SelectAsync(
-        string queryName, SparqlParameters parameters, CancellationToken cancellationToken = default);
+        string queryName, SparqlParameters parameters, GraphScope scope,
+        CancellationToken cancellationToken = default);
 
     Task<IGraph> ConstructAsync(
-        string queryName, SparqlParameters parameters, CancellationToken cancellationToken = default);
+        string queryName, SparqlParameters parameters, GraphScope scope,
+        CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Inserts a validated graph. Implementations must reject a graph that has not
@@ -23,7 +32,8 @@ public interface IRdfStore
     /// </summary>
     Task InsertAsync(IGraph graph, Uri? namedGraph = null, CancellationToken cancellationToken = default);
 
-    Task<bool> AskAsync(string sparqlAsk, SparqlParameters parameters, CancellationToken cancellationToken = default);
+    Task<bool> AskAsync(string sparqlAsk, SparqlParameters parameters, GraphScope scope,
+        CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Returns the triples that describe one resource inside one named graph.
@@ -35,6 +45,46 @@ public interface IRdfStore
     /// to carry.
     /// </summary>
     Task<IGraph> DescribeAsync(Uri subject, Uri namedGraph, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Replaces all triples about a subject inside one named graph. Used to correct a
+    /// resource without rewriting the whole collection.
+    /// </summary>
+    /// <summary>
+    /// Removes every term occurrence derived from one page inside one named graph.
+    ///
+    /// Re-extracting a page must replace what that page contributed, not add a second
+    /// copy of it. Without this, extracting the same article twice doubles every
+    /// term's mention count — the concepts stay single because their IRIs are derived
+    /// from the term, but the occurrences would accumulate.
+    /// </summary>
+    Task DeleteOccurrencesFromPageAsync(Uri page, Uri namedGraph,
+        CancellationToken cancellationToken = default);
+
+    Task ReplaceSubjectAsync(Uri subject, IGraph replacement, Uri namedGraph,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Removes every triple with this subject inside one named graph.
+    ///
+    /// Scoped to the graph, so it cannot reach another collection even if a caller
+    /// supplies a subject IRI from one. Triples that merely *point at* the subject are
+    /// left alone: a caller that wants those gone has to say so, because silently
+    /// removing inbound references would delete parts of resources the caller did not
+    /// name.
+    /// </summary>
+    Task DeleteSubjectAsync(Uri subject, Uri namedGraph, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Removes a concept and everything that exists only to describe it: its
+    /// occurrences and its mappings.
+    ///
+    /// A plain subject delete would leave orphans -- occurrence and mapping resources
+    /// whose subject no longer exists -- which SHACL would not catch, because an
+    /// orphan violates no shape, and which would then surface in exports as dangling
+    /// references. Deleting a concept means deleting what was said about it.
+    /// </summary>
+    Task DeleteConceptAsync(Uri concept, Uri namedGraph, CancellationToken cancellationToken = default);
 
     Task<StoreHealth> CheckHealthAsync(CancellationToken cancellationToken = default);
 }

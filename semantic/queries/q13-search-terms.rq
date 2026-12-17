@@ -1,0 +1,85 @@
+# q13 — Term search, filtering and mapping state for the dashboard.
+#
+# Purpose: the dashboard's main list. It extends q01 with the three things a reviewer
+# actually needs: a text search, a filter on whether a term has been linked to an
+# external entity, and the mapping itself so the list can show what a term is linked
+# to without a second request per row.
+#
+# The filters are applied here rather than in the API, for two reasons. The store is
+# the only thing that knows the whole collection, so filtering in C# would mean
+# fetching every term on every keystroke; and the course requirement is that SPARQL
+# drives real features, not that it fetches rows for C# to sift.
+#
+# Parameters:
+#   ?scheme  IRI of the collection.
+#   ?lang    BCP 47 tag for the preferred label.
+#   ?q       Search text, already lower-cased by the caller. "" matches everything.
+#   ?status  One of "any", "mapped", "unmapped", "confirmed", "rejected".
+#
+#   All four are bound through parameterized injection. ?q in particular is user text
+#   and is bound as a literal, never concatenated into the query string.
+#
+# Expected on seed data with ?scheme = id:web-knowledge, ?lang = "en", ?q = "",
+# ?status = "any": 8 rows, one per concept.
+#
+# Note on diacritics: matching folds case but not diacritics, because SPARQL 1.1 has
+# no normalization function. The API lower-cases and the Romanian labels are stored
+# with proper diacritics, so a user typing "baza" does not match "bază". This is a
+# recorded limitation, not an oversight -- see docs/requirements-matrix.md.
+
+PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+PREFIX vox:  <https://example.org/vox/vocab#>
+
+SELECT ?concept ?label ?labelLang ?fallback
+       (COUNT(DISTINCT ?occ) AS ?mentions)
+       (SAMPLE(?target) AS ?mappingTarget)
+       (SAMPLE(?statusValue) AS ?mappingStatus)
+WHERE {
+  ?concept a skos:Concept ;
+           skos:inScheme ?scheme .
+
+  OPTIONAL {
+    ?concept skos:prefLabel ?preferred .
+    FILTER(LANGMATCHES(LANG(?preferred), ?lang))
+  }
+  OPTIONAL { ?concept skos:prefLabel ?any . }
+
+  BIND(COALESCE(?preferred, ?any) AS ?label)
+  BIND(LANG(?label) AS ?labelLang)
+  BIND(!BOUND(?preferred) AS ?fallback)
+  FILTER(BOUND(?label))
+
+  OPTIONAL { ?occ vox:denotes ?concept }
+
+  # The term's mapping, if it has one. A rejected mapping is still a mapping record:
+  # it is how the system remembers that this candidate was already refused.
+  OPTIONAL {
+    ?mapping a vox:ConceptMapping ;
+             vox:mappingSubject ?concept ;
+             vox:mappingTarget  ?target ;
+             vox:mappingStatus  ?statusValue .
+  }
+
+  # Text search over every label the concept carries, not only the displayed one, so
+  # searching in Romanian finds a term whose shown label fell back to English.
+  FILTER(?q = "" || EXISTS {
+    ?concept skos:prefLabel|skos:altLabel ?searchable .
+    FILTER(CONTAINS(LCASE(STR(?searchable)), ?q))
+  })
+
+  FILTER(
+    ?status = "any"
+    || (?status = "mapped"    && EXISTS { ?m vox:mappingSubject ?concept ;
+                                             vox:mappingStatus ?s .
+                                          FILTER(?s IN (vox:Confirmed, vox:Manual)) })
+    || (?status = "unmapped"  && NOT EXISTS { ?m vox:mappingSubject ?concept ;
+                                                 vox:mappingStatus ?s .
+                                              FILTER(?s IN (vox:Confirmed, vox:Manual)) })
+    || (?status = "confirmed" && EXISTS { ?m vox:mappingSubject ?concept ;
+                                             vox:mappingStatus vox:Confirmed })
+    || (?status = "rejected"  && EXISTS { ?m vox:mappingSubject ?concept ;
+                                             vox:mappingStatus vox:Rejected })
+  )
+}
+GROUP BY ?concept ?label ?labelLang ?fallback
+ORDER BY DESC(?mentions) ?label

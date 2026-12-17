@@ -1,0 +1,24 @@
+# q11 — The collections a user owns, and the named graph that holds each.
+#
+# Purpose: authorization. This is the only query that runs before a scope is known,
+# and it is itself scoped — to the catalog graph alone, which holds nothing but
+# ownership edges. Its result becomes the `default-graph-uri` set of every subsequent
+# query in the request, so the dataset a user's query runs against *is* the set of
+# graphs they own.
+#
+# Parameters: ?owner (IRI of the pseudonymous user resource).
+#
+# Expected on seed data with ?owner = the resource for "demo-alice":
+#   1 row — id:web-knowledge in graph .../graph/collection/web-knowledge.
+#   With any other owner: 0 rows, and therefore an empty scope.
+
+PREFIX vox:     <https://example.org/vox/vocab#>
+PREFIX dcterms: <http://purl.org/dc/terms/>
+
+SELECT ?collection ?graph ?created
+WHERE {
+  ?collection vox:inGraph     ?graph ;
+              dcterms:creator ?owner .
+  OPTIONAL { ?collection dcterms:created ?created }
+}
+ORDER BY DESC(?created)

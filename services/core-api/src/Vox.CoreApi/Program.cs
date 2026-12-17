@@ -3,7 +3,11 @@ using Microsoft.AspNetCore.Mvc;
 using VDS.RDF;
 using VDS.RDF.Writing;
 using Vox.CoreApi.Configuration;
+using Vox.CoreApi.Endpoints;
 using Vox.CoreApi.External;
+using Vox.CoreApi.Extraction;
+using Vox.CoreApi.Linking;
+using Vox.CoreApi.Security;
 using Vox.CoreApi.Models;
 using Vox.CoreApi.Rdf;
 using Vox.CoreApi.Semantic;
@@ -16,12 +20,12 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddOptions<VoxOptions>()
     .Bind(builder.Configuration.GetSection(VoxOptions.SectionName))
-    .Validate(options => !options.Validate().Any(),
+    .Validate(options => !options.Validate(builder.Environment.IsDevelopment()).Any(),
         "Invalid Vox configuration; see logs for the specific problems.")
     .ValidateOnStart();
 
 var voxOptions = builder.Configuration.GetSection(VoxOptions.SectionName).Get<VoxOptions>() ?? new VoxOptions();
-var configurationErrors = voxOptions.Validate().ToList();
+var configurationErrors = voxOptions.Validate(builder.Environment.IsDevelopment()).ToList();
 if (configurationErrors.Count > 0)
 {
     // Fail at startup with a readable message rather than at the first request with a
@@ -46,6 +50,12 @@ builder.Services.AddSingleton(voxOptions.External);
 builder.Services.AddSingleton(new VoxVocabulary(voxOptions.BaseUri));
 builder.Services.AddMemoryCache();
 
+// Makes the [Required]/[MinLength]/[MaxLength] annotations on the request contracts
+// actually enforced. Without this they are documentation: a request missing a required
+// field reached the RDF writer and failed there with a 500 and no usable message,
+// instead of being refused as the 400 the contract promises.
+builder.Services.AddValidation();
+
 builder.Services.AddSingleton(provider => new SparqlQueryLibrary(
     Path.Combine(semanticRoot, "queries"),
     provider.GetRequiredService<VoxVocabulary>()));
@@ -56,6 +66,70 @@ builder.Services.AddSingleton(provider => new ShaclValidator(
 
 builder.Services.AddSingleton<IRdfStore, FusekiRdfStore>();
 builder.Services.AddSingleton<VocabularyWriteService>();
+
+// Authentication and authorization.
+//
+// These are two different things and the distinction is the point of this phase:
+//   - Authentication (here) establishes *who* the caller is, by checking a signature
+//     over a token this server issued after verifying a password.
+//   - Authorization (CollectionCatalog + GraphScope) decides *what* that identity may
+//     read, by naming the graphs it owns on the SPARQL protocol request.
+//
+// P2 had the second without the first. Isolation was real -- a request could not read
+// a graph it did not name -- but the identity it isolated on was whatever the caller
+// typed into a header, so it was not access control.
+builder.Services.AddSingleton(voxOptions.Nlp);
+builder.Services.AddSingleton(voxOptions.Auth);
+builder.Services.AddSingleton<PasswordHasher>();
+builder.Services.AddSingleton<TokenService>();
+builder.Services.AddSingleton<AccountStore>();
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddSingleton<CollectionCatalog>();
+builder.Services.AddScoped<RequestUser>();
+
+builder.Services
+    .AddAuthentication(Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        options.TokenValidationParameters = new TokenService(voxOptions.Auth).ValidationParameters;
+
+        // Tokens are bearer credentials. Over plain HTTP anyone on the path can take
+        // one and use it, so require HTTPS outside development, where the API is
+        // reached on localhost.
+        options.RequireHttpsMetadata = !builder.Environment.IsDevelopment();
+    });
+
+// Every endpoint requires a token unless it opts out with AllowAnonymous. A default
+// that denies means a new endpoint is private until someone decides otherwise, rather
+// than public until someone remembers.
+builder.Services.AddAuthorization(options =>
+    options.FallbackPolicy = new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder()
+        .RequireAuthenticatedUser()
+        .Build());
+
+// Extraction. The HTML parser is a singleton because its AngleSharp context is
+// expensive to build and safe to share: it holds no per-request state.
+builder.Services.AddSingleton<HtmlDocumentParser>();
+builder.Services.AddSingleton<ExtractionService>();
+
+// Entity linking. The disambiguation service holds no state of its own; the caching
+// and the HTTP clients live in the adapters it composes.
+builder.Services.AddSingleton<DisambiguationService>();
+builder.Services.AddSingleton<MappingService>();
+
+builder.Services.AddHttpClient<NlpClient>(client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(voxOptions.Nlp.TimeoutSeconds);
+});
+
+// The browser clients -- the extension and the dashboard -- are on other origins, so
+// they need CORS. Only the methods and headers the API actually uses are allowed, and
+// credentials are not: the token travels in the Authorization header, never in a
+// cookie, so there is nothing for a cross-site request to replay.
+builder.Services.AddCors(cors => cors.AddPolicy("extension", policy => policy
+    .SetIsOriginAllowed(_ => true)
+    .WithMethods("GET", "POST", "PATCH", "DELETE", "OPTIONS")
+    .WithHeaders("Content-Type", "Authorization")));
 
 // External adapters get their own HttpClient with the configured timeout and a
 // descriptive, personal-data-free User-Agent. Public endpoints ask automated clients
@@ -103,6 +177,22 @@ app.UseExceptionHandler(errorApp => errorApp.Run(async context =>
                 "Collection not found", notFound.Message, Array.Empty<object>()));
             return;
 
+        case NlpUnavailableException nlp:
+            context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+            await context.Response.WriteAsJsonAsync(new ValidationProblem(
+                "Analysis unavailable", nlp.Message, Array.Empty<object>()));
+            return;
+
+        // A body that is not JSON, or that cannot bind, is the caller's mistake.
+        // It reached the default branch and was reported as a server error.
+        case BadHttpRequestException badRequest:
+            context.Response.StatusCode = StatusCodes.Status400BadRequest;
+            await context.Response.WriteAsJsonAsync(new ValidationProblem(
+                "Malformed request",
+                "The request body could not be read as JSON matching this endpoint's contract.",
+                Array.Empty<object>()));
+            return;
+
         case ArgumentException argument:
             context.Response.StatusCode = StatusCodes.Status400BadRequest;
             await context.Response.WriteAsJsonAsync(new ValidationProblem(
@@ -117,246 +207,34 @@ app.UseExceptionHandler(errorApp => errorApp.Run(async context =>
     }
 }));
 
+app.UseCors("extension");
+
+// Order matters: authentication fills in the caller's claims, authorization then
+// enforces the fallback policy against them.
+app.UseAuthentication();
+app.UseAuthorization();
+
+// The capture endpoint receives whole pages; the default 30 MB form limit is not
+// what bounds this, ExtractionRequest.MaxHtmlLength is, and it reports why.
 if (app.Environment.IsDevelopment())
     app.MapOpenApi();
 
 // ---------------------------------------------------------------------------
-// Endpoints — P1 surface only. The full contract lives in contracts/openapi.yaml.
+// Endpoints — grouped by concern. The full contract lives in contracts/openapi.yaml.
 // ---------------------------------------------------------------------------
 
-app.MapGet("/health", async (IRdfStore store, SparqlQueryLibrary queries, CancellationToken ct) =>
-{
-    var storeHealth = await store.CheckHealthAsync(ct);
-    var body = new
-    {
-        status = storeHealth.Reachable ? "healthy" : "degraded",
-        tripleStore = new
-        {
-            reachable = storeHealth.Reachable,
-            tripleCount = storeHealth.TripleCount,
-            error = storeHealth.Error,
-        },
-        sparqlQueries = queries.Names.Order().ToArray(),
-    };
-
-    return storeHealth.Reachable ? Results.Ok(body) : Results.Json(body, statusCode: 503);
-})
-.WithName("GetHealth")
-.WithSummary("Liveness of the API and reachability of the triple store.");
-
-app.MapPost("/api/v1/collections", async (
-    [FromBody] CreateCollectionRequest request,
-    VocabularyWriteService writer,
-    CancellationToken ct) =>
-{
-    var created = await writer.CreateCollectionAsync(request, ct);
-    return Results.Created($"/api/v1/collections/{created.Id}", created);
-})
-.WithName("CreateCollection")
-.WithSummary("Creates a collection as a SKOS concept scheme in its own named graph.");
-
-app.MapPost("/api/v1/collections/{collectionId}/concepts", async (
-    string collectionId,
-    [FromBody] CreateConceptRequest request,
-    VocabularyWriteService writer,
-    CancellationToken ct) =>
-{
-    if (request.PrefLabels.Count == 0)
-        return Results.BadRequest(new ValidationProblem(
-            "Invalid request", "At least one prefLabel is required.", Array.Empty<object>()));
-
-    var created = await writer.CreateConceptAsync(collectionId, request, ct);
-    return Results.Created($"/api/v1/terms/{created.Id}", created);
-})
-.WithName("CreateConcept")
-.WithSummary("Adds a SKOS concept to a collection, after SHACL validation.");
-
-app.MapGet("/api/v1/collections/{collectionId}/terms", async (
-    string collectionId,
-    string? lang,
-    IRdfStore store,
-    VoxVocabulary vocabulary,
-    CancellationToken ct) =>
-{
-    var language = lang ?? "en";
-    if (!LanguageTags.IsSupported(language))
-        return Results.BadRequest(new ValidationProblem(
-            "Unsupported language",
-            $"Supported languages are: {string.Join(", ", LanguageTags.Supported.Order())}.",
-            Array.Empty<object>()));
-
-    var parameters = SparqlParameters.Empty
-        .WithUri("scheme", vocabulary.Id(collectionId))
-        .WithLanguage("lang", language);
-
-    var results = await store.SelectAsync("q01-collection-terms", parameters, ct);
-
-    var rows = results.Results.Select(row => new TermRow(
-        ConceptUri: row["concept"].ToString(),
-        Label: Literal(row, "label"),
-        LabelLanguage: row["label"] is ILiteralNode literal ? literal.Language : "",
-        UsedFallback: Literal(row, "fallback") is "true",
-        Mentions: int.TryParse(Literal(row, "mentions"), out var mentions) ? mentions : 0)).ToList();
-
-    return Results.Ok(rows);
-})
-.WithName("GetCollectionTerms")
-.WithSummary("Terms of a collection, labelled in the requested language with explicit fallback.");
-
-app.MapGet("/api/v1/collections/{collectionId}/unmapped", async (
-    string collectionId, string? lang, IRdfStore store, VoxVocabulary vocabulary, CancellationToken ct) =>
-{
-    var parameters = SparqlParameters.Empty
-        .WithUri("scheme", vocabulary.Id(collectionId))
-        .WithLanguage("lang", lang ?? "en");
-
-    var results = await store.SelectAsync("q03-unmapped-concepts", parameters, ct);
-
-    return Results.Ok(results.Results.Select(row => new UnmappedConceptRow(
-        row["concept"].ToString(),
-        Literal(row, "label"),
-        int.TryParse(Literal(row, "pendingCandidates"), out var n) ? n : 0)).ToList());
-})
-.WithName("GetUnmappedConcepts")
-.WithSummary("Concepts with no confirmed or manual mapping: the review queue.");
-
-app.MapGet("/api/v1/collections/{collectionId}/translation-gaps", async (
-    string collectionId, IRdfStore store, VoxVocabulary vocabulary, CancellationToken ct) =>
-{
-    var parameters = SparqlParameters.Empty.WithUri("scheme", vocabulary.Id(collectionId));
-    var results = await store.SelectAsync("q08-translation-gaps", parameters, ct);
-
-    return Results.Ok(results.Results.Select(row => new TranslationGapRow(
-        row["concept"].ToString(),
-        row.TryGetBoundValue("enLabel", out var en) ? Value(en) : null,
-        row.TryGetBoundValue("roLabel", out var ro) ? Value(ro) : null,
-        Literal(row, "hasEn") is "true",
-        Literal(row, "hasRo") is "true",
-        Literal(row, "missingLanguage"))).ToList());
-})
-.WithName("GetTranslationGaps")
-.WithSummary("Multilingual coverage of a collection, including concepts missing a label.");
-
-app.MapGet("/api/v1/collections/{collectionId}/provenance", async (
-    string collectionId, IRdfStore store, VoxVocabulary vocabulary, CancellationToken ct) =>
-{
-    var parameters = SparqlParameters.Empty.WithUri("scheme", vocabulary.Id(collectionId));
-    var results = await store.SelectAsync("q09-external-provenance", parameters, ct);
-
-    return Results.Ok(results.Results.Select(row => new ProvenanceRow(
-        row["concept"].ToString(),
-        Literal(row, "conceptLabel"),
-        row["target"].ToString(),
-        row.TryGetBoundValue("sourceLabel", out var sl) ? Value(sl) : null,
-        row.TryGetBoundValue("sourceLicense", out var lic) ? lic.ToString() : null,
-        row["status"].ToString(),
-        row.TryGetBoundValue("score", out var sc) && decimal.TryParse(Value(sc),
-            System.Globalization.NumberStyles.Any,
-            System.Globalization.CultureInfo.InvariantCulture, out var score) ? score : null,
-        Literal(row, "method"),
-        row.TryGetBoundValue("explanation", out var ex) ? Value(ex) : null,
-        DateTimeOffset.TryParse(Literal(row, "generatedAt"), out var at) ? at : default,
-        row.TryGetBoundValue("skosRelation", out var rel) ? rel.ToString() : null)).ToList());
-})
-.WithName("GetProvenance")
-.WithSummary("External mappings of a collection with their full provenance trail.");
-
-app.MapGet("/api/v1/collections/{collectionId}/export", async (
-    string collectionId,
-    string? format,
-    IRdfStore store,
-    VoxVocabulary vocabulary,
-    CancellationToken ct) =>
-{
-    var parameters = SparqlParameters.Empty.WithUri("scheme", vocabulary.Id(collectionId));
-    var graph = await store.ConstructAsync("q10-export-collection", parameters, ct);
-
-    var requested = (format ?? "turtle").ToLowerInvariant();
-
-    // JSON-LD is written by an IStoreWriter rather than an IRdfWriter, because the
-    // format describes a dataset. The single graph is wrapped in a store for it.
-    if (requested is "jsonld" or "json-ld")
-    {
-        var dataset = new TripleStore();
-        dataset.Add(graph);
-        return Results.Text(VDS.RDF.Writing.StringWriter.Write(dataset, new JsonLdWriter()),
-            "application/ld+json");
-    }
-
-    (IRdfWriter Writer, string ContentType) serializer = requested switch
-    {
-        "turtle" or "ttl" => (new CompressingTurtleWriter(), "text/turtle"),
-        "ntriples" or "nt" => (new NTriplesWriter(), "application/n-triples"),
-        "rdfxml" or "xml" => (new RdfXmlWriter(), "application/rdf+xml"),
-        _ => (new CompressingTurtleWriter(), "text/turtle"),
-    };
-
-    var payload = VDS.RDF.Writing.StringWriter.Write(graph, serializer.Writer);
-    return Results.Text(payload, serializer.ContentType);
-})
-.WithName("ExportCollection")
-.WithSummary("CONSTRUCT export of a collection as Turtle, JSON-LD, N-Triples or RDF/XML.");
-
-app.MapGet("/api/v1/candidates", async (
-    string term,
-    string? lang,
-    WikidataAdapter wikidata,
-    DBpediaAdapter dbpedia,
-    CancellationToken ct) =>
-{
-    if (string.IsNullOrWhiteSpace(term))
-        return Results.BadRequest(new ValidationProblem(
-            "Invalid request", "A term is required.", Array.Empty<object>()));
-
-    var language = lang ?? "en";
-    if (!LanguageTags.IsSupported(language))
-        return Results.BadRequest(new ValidationProblem(
-            "Unsupported language",
-            $"Supported languages are: {string.Join(", ", LanguageTags.Supported.Order())}.",
-            Array.Empty<object>()));
-
-    // Both sources are queried concurrently; one being down must not hide the other.
-    var wikidataTask = wikidata.FindCandidatesAsync(term, language, 5, ct);
-    var dbpediaTask = dbpedia.FindCandidatesAsync(term, language, 5, ct);
-    await Task.WhenAll(wikidataTask, dbpediaTask);
-
-    var sources = new[] { await wikidataTask, await dbpediaTask };
-
-    return Results.Ok(new
-    {
-        term,
-        language,
-        // Availability is reported per source so the UI can say "DBpedia is
-        // unavailable" instead of silently showing fewer candidates.
-        sources = sources.Select(s => new
-        {
-            name = s.SourceName,
-            available = s.SourceAvailable,
-            error = s.Error,
-            fromCache = s.FromCache,
-            elapsedMs = s.ElapsedMilliseconds,
-            candidateCount = s.Candidates.Count,
-        }),
-        candidates = sources
-            .SelectMany(s => s.Candidates)
-            .OrderByDescending(c => c.Score)
-            .Take(10),
-    });
-})
-.WithName("GetCandidates")
-.WithSummary("Candidate entities for a term from Wikidata and DBpedia, with per-source availability.");
+app.MapAuthEndpoints();
+app.MapOperationsEndpoints();
+app.MapCollectionEndpoints();
+app.MapExtractionEndpoints();
+app.MapLinkingEndpoints();
+app.MapTermEndpoints();
 
 app.Run();
 
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
-
-static string Literal(VDS.RDF.Query.ISparqlResult row, string variable) =>
-    row.TryGetBoundValue(variable, out var node) ? Value(node) : string.Empty;
-
-static string Value(INode node) =>
-    node is ILiteralNode literal ? literal.Value : node.ToString();
 
 /// <summary>
 /// Locates the semantic/ directory by walking up from the content root. Lets the API

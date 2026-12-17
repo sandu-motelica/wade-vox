@@ -57,14 +57,47 @@ jobs:
       - name: Every SPARQL query parses and returns its documented row count
         run: python tests/integration/check_queries.py
 
-      - name: OpenAPI contract is valid
+      - name: OpenAPI contract is valid and has no duplicate keys
         run: |
           python - <<'PY'
+          import sys, yaml
           from openapi_spec_validator import validate
           from openapi_spec_validator.readers import read_from_filename
+
+          # YAML lets a duplicate key win silently. A second entry for one path
+          # replaced the first here once, dropping POST /collections/{id}/terms from
+          # the contract with no error anywhere -- the spec stayed valid, it just no
+          # longer described an endpoint that exists.
+          class StrictLoader(yaml.SafeLoader):
+              pass
+
+          def no_duplicates(loader, node, deep=False):
+              seen, mapping = set(), {}
+              for key_node, value_node in node.value:
+                  key = loader.construct_object(key_node, deep=deep)
+                  if key in seen:
+                      raise yaml.constructor.ConstructorError(
+                          None, None, f"duplicate key {key!r}", key_node.start_mark)
+                  seen.add(key)
+                  mapping[key] = loader.construct_object(value_node, deep=deep)
+              return mapping
+
+          StrictLoader.add_constructor(
+              yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, no_duplicates)
+
+          with open('contracts/openapi.yaml', encoding='utf-8') as handle:
+              try:
+                  yaml.load(handle, StrictLoader)
+              except yaml.constructor.ConstructorError as exc:
+                  print(f'Duplicate key in the OpenAPI document: {exc}')
+                  sys.exit(1)
+
           spec, _ = read_from_filename('contracts/openapi.yaml')
           validate(spec)
-          print('OpenAPI 3.1 spec is valid')
+          operations = sum(
+              len([m for m in ops if m in ('get', 'post', 'put', 'patch', 'delete')])
+              for ops in spec['paths'].values())
+          print(f'OpenAPI 3.1 valid: {len(spec["paths"])} paths, {operations} operations')
           PY
 
   core-api:
@@ -125,6 +158,142 @@ jobs:
         if: always()
         run: docker rm -f vox-fuseki-ci || true
 
+  nlp:
+    name: NLP service (language detection, term extraction)
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install the service and its models
+        run: |
+          pip install -r services/nlp/requirements.txt
+          pip install -r services/nlp/requirements-dev.txt
+          python -m spacy download en_core_web_sm
+          python -m spacy download ro_core_news_sm
+
+      - name: Test
+        working-directory: services/nlp
+        run: python -m pytest -q
+
+      # The models are what make Romanian work. If an image ever ships without
+      # ro_core_news_sm, extraction silently falls back to no Romanian at all, so the
+      # build should fail here rather than in front of a user.
+      - name: Both language models load, with entity recognition
+        run: |
+          python - <<'PY'
+          import spacy
+          for model in ("en_core_web_sm", "ro_core_news_sm"):
+              # Loaded exactly as the service loads it. NER is enabled since P3 --
+              # single-mention entities like "DBpedia" are what the Wikidata and
+              # DBpedia linking consumes, and nothing frequency-based surfaces them.
+              nlp = spacy.load(model)
+              assert "ner" in nlp.pipe_names, f"{model} has no NER component"
+              print(f"{model}: ok ({', '.join(nlp.pipe_names)})")
+          PY
+
+      # The gold set is the only thing standing between a tuning change and a silent
+      # quality regression, so a gold term that no longer occurs in its fixture must
+      # fail the build rather than quietly lower the recall denominator.
+      - name: The annotated evaluation set is internally consistent
+        run: python tests/integration/evaluate_extraction.py --audit-only
+
+  extension:
+    name: Chrome extension (manifest and no inline script)
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: The manifest is valid MV3 and asks for no more than it needs
+        run: |
+          python - <<'PY'
+          import json, sys
+          manifest = json.load(open("apps/extension/manifest.json"))
+          failures = []
+
+          if manifest.get("manifest_version") != 3:
+              failures.append("not Manifest V3")
+
+          # activeTab grants access only for the tab the user clicked on, and only then.
+          # A broad host permission would be standing access to every site they visit.
+          allowed = {"activeTab", "scripting", "storage"}
+          extra = set(manifest.get("permissions", [])) - allowed
+          if extra:
+              failures.append(f"unexpected permissions: {sorted(extra)}")
+
+          for host in manifest.get("host_permissions", []):
+              if "://*" in host or host.endswith("://*/*"):
+                  failures.append(f"host permission is too broad: {host}")
+
+          csp = manifest.get("content_security_policy", {}).get("extension_pages", "")
+          if "script-src 'self'" not in csp:
+              failures.append(f"CSP does not restrict scripts to 'self': {csp!r}")
+
+          if failures:
+              print("FAILURES:"); [print(" -", f) for f in failures]; sys.exit(1)
+          print("manifest ok")
+          PY
+
+      # The popup renders text taken from arbitrary web pages. Everything is built with
+      # DOM methods and textContent; one innerHTML assignment would be an injection
+      # path from any page the user extracts from.
+      - name: Nothing is ever assigned to innerHTML, and popup.html has no inline handler
+        run: |
+          # Assignment only. Reading innerHTML is how the page is captured in the first
+          # place; it is writing it that would turn page text into markup.
+          if grep -rnE "\.(inner|outer)HTML[[:space:]]*=[^=]" apps/extension/src; then
+            echo "Found a markup assignment in the extension."
+            exit 1
+          fi
+
+          # Inline handlers are checked in the markup, where they would actually run.
+          if grep -nE "<[^>]+[[:space:]]on[a-z]+[[:space:]]*=" apps/extension/popup.html; then
+            echo "Found an inline event handler in popup.html."
+            exit 1
+          fi
+          echo "No markup assignments, no inline handlers."
+
+      # The extension signs in with a password and keeps only the token. Persisting
+      # the password so it could re-authenticate silently would put a reusable
+      # credential in extension storage, which is a worse trade than asking the user
+      # to sign in again when the token expires.
+      - name: The extension never persists a password
+        run: |
+          if grep -rnE "storage\.local\.set\([^)]*password" apps/extension/src; then
+            echo "The extension writes a password to storage."
+            exit 1
+          fi
+          echo "No password is persisted."
+
+  web:
+    name: Dashboard (type check and production build)
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+
+      - name: Install
+        working-directory: apps/web
+        run: npm ci
+
+      # `npm run build` type-checks first, so this fails on a type error as well as a
+      # bundling one. The dashboard holds the only TypeScript in the project and
+      # nothing else would catch a contract drift between it and the API's shapes.
+      - name: Type check and build
+        working-directory: apps/web
+        run: npm run build
+
   compose:
     name: docker compose builds and comes up
     runs-on: ubuntu-latest
@@ -137,6 +306,14 @@ jobs:
           docker compose config --quiet
           echo "compose config is valid"
 
+      # A per-run key, never the placeholder from .env.example. A CI run that works
+      # with a key anyone can read would not prove the real configuration works.
+      - name: Use a freshly generated signing key
+        run: |
+          key=$(openssl rand -base64 48)
+          sed -i "s|^VOX_AUTH_SIGNING_KEY=.*|VOX_AUTH_SIGNING_KEY=${key}|" .env
+          grep -q "^VOX_AUTH_SIGNING_KEY=.\{40,\}" .env
+
       - name: Build the images
         run: docker compose build
 
@@ -144,6 +321,46 @@ jobs:
         run: |
           docker compose up -d fuseki
           bash scripts/load-semantic-assets.sh http://127.0.0.1:3030/vox
+
+      - name: The whole stack reports healthy
+        run: |
+          docker compose up -d
+          for _ in $(seq 1 60); do
+            status=$(curl -sf http://127.0.0.1:8081/health | python -c \
+              "import json,sys; print(json.load(sys.stdin)['status'])" 2>/dev/null || true)
+            if [ "$status" = "healthy" ]; then
+              echo "Stack is healthy"
+              curl -s http://127.0.0.1:8081/health
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "The stack did not become healthy"
+          docker compose logs --tail 50
+          exit 1
+
+      # The API must refuse to start without a signing key. A default key in a
+      # repository would let anyone who has read it mint a token for any account --
+      # worse than no authentication, because it looks like security. This asserts the
+      # refusal rather than trusting that no default was ever added back.
+      - name: The security gate — the API refuses to start with no signing key
+        run: |
+          docker compose stop core-api
+          if VOX_AUTH_SIGNING_KEY="" docker compose up -d core-api 2>/dev/null; then
+            sleep 10
+            if curl -sf http://127.0.0.1:8081/health > /dev/null; then
+              echo "The API started without a signing key. It must not."
+              exit 1
+            fi
+          fi
+          echo "Refused to start, as intended."
+          docker compose logs core-api --tail 5 | grep -qi "SigningKey" \
+            && echo "and said why." || echo "(no reason in the log tail)"
+          docker compose up -d core-api
+          for _ in $(seq 1 40); do
+            curl -sf http://127.0.0.1:8081/health > /dev/null && break
+            sleep 3
+          done
 
       - name: The persistence gate — data survives container recreation
         run: |
@@ -163,6 +380,54 @@ jobs:
             echo "RDF did not survive container recreation."; exit 1
           fi
           echo "Persistence gate passed: $after triples survived."
+
+      # The contract is only worth having if it describes the running system. This is
+      # the check that caught a documented endpoint silently missing from the spec.
+      - name: Every documented path is routed by the running API
+        run: |
+          pip install openapi-spec-validator
+          python - <<'PY'
+          import json, sys, urllib.request, urllib.error
+          from openapi_spec_validator.readers import read_from_filename
+
+          spec, _ = read_from_filename('contracts/openapi.yaml')
+          base, headers = 'http://127.0.0.1:8081', {'X-Vox-User': 'ci-spec-check'}
+
+          request = urllib.request.Request(
+              f'{base}/api/v1/collections', method='POST',
+              data=json.dumps({'titleEn': 'CI spec check'}).encode(),
+              headers={**headers, 'Content-Type': 'application/json'})
+          collection_id = json.load(urllib.request.urlopen(request))['id']
+
+          missing = []
+          for path, operations in spec['paths'].items():
+              probe = path.replace('{collectionId}', collection_id)
+              for method in operations:
+                  if method not in ('get', 'post'):
+                      continue
+                  url = base + probe + ('?term=graph' if probe.endswith('candidates') else '')
+                  try:
+                      probe_request = urllib.request.Request(
+                          url, method=method.upper(), headers=dict(headers))
+                      if method == 'post':
+                          probe_request.add_header('Content-Type', 'application/json')
+                          probe_request.data = b'{}'
+                      urllib.request.urlopen(probe_request, timeout=40).read()
+                      status = 200
+                  except urllib.error.HTTPError as exc:
+                      status = exc.code
+                  # 404 on a documented route means no endpoint answers it at all.
+                  # Any other status means it is routed, which is what is being checked.
+                  if status == 404:
+                      missing.append(f'{method.upper()} {path}')
+                  print(f'  {method.upper():<5} {path} -> {status}')
+
+          if missing:
+              print('\nDocumented but not routed:')
+              [print(' -', entry) for entry in missing]
+              sys.exit(1)
+          print('\nEvery documented path is routed.')
+          PY
 
       - name: Stop
         if: always()

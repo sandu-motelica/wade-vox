@@ -1,0 +1,104 @@
+using Vox.CoreApi.Configuration;
+using Vox.CoreApi.Linking;
+using Vox.CoreApi.Models;
+using Xunit;
+
+namespace Vox.CoreApi.Tests;
+
+/// <summary>
+/// The context-aware part of the ranking, tested without the network.
+///
+/// The adapters are covered separately against the live endpoints. What is pinned
+/// here is the thing that decides between two candidates the sources rate equally:
+/// on label alone, "Java" the island and "Java" the language are indistinguishable,
+/// and the ranking has to be decided by the page's own vocabulary or it is decided by
+/// whichever source answered first.
+/// </summary>
+public sealed class DisambiguationTests
+{
+    private static CandidateRow Candidate(string label, string? description, decimal score = 1.0m,
+        string source = "Wikidata") =>
+        new($"http://example.org/{label.Replace(' ', '_')}", label, description, source, score, "test");
+
+    [Fact]
+    public void The_weights_sum_to_one()
+    {
+        // Otherwise a score is not comparable to another score, and the 0..1 range the
+        // SHACL shape enforces on a stored mapping would be a coincidence.
+        Assert.Equal(1.0m, DisambiguationService.Weights.Values.Sum());
+    }
+
+    [Fact]
+    public void Context_separates_two_candidates_the_source_rates_equally()
+    {
+        var context = new HashSet<string>
+        {
+            "compiler", "bytecode", "virtual", "machine", "programming", "runtime",
+        };
+
+        var language = DisambiguationService.ContextOverlap(
+            Candidate("Java", "object-oriented programming language running on a virtual machine"), context);
+        var island = DisambiguationService.ContextOverlap(
+            Candidate("Java", "island of Indonesia, the world's most populous island"), context);
+
+        Assert.True(language > island,
+            $"the programming language scored {language} and the island {island}.");
+    }
+
+    [Fact]
+    public void A_candidate_with_no_description_cannot_earn_context_credit()
+    {
+        var context = new HashSet<string> { "compiler", "bytecode" };
+
+        // It is not punished elsewhere for being undescribed -- descriptionPresent is
+        // its own signal -- but it cannot be credited for agreement it never expressed.
+        Assert.Equal(0m, DisambiguationService.ContextOverlap(Candidate("Java", null), context));
+    }
+
+    [Fact]
+    public void An_empty_context_gives_every_candidate_the_same_zero()
+    {
+        var empty = new HashSet<string>();
+
+        // A term looked up on its own has no context to be aware of. Inventing a score
+        // here would make the first collection a user creates rank differently from
+        // the same term in a full one, for no reason they could see.
+        Assert.Equal(0m, DisambiguationService.ContextOverlap(
+            Candidate("Java", "programming language"), empty));
+    }
+
+    [Fact]
+    public void Matching_folds_case_and_romanian_diacritics()
+    {
+        // The store holds "bază de date" and a page may well write "baza de date".
+        // Treating those as different words would make context awareness useless in
+        // Romanian, which is half the point of the feature.
+        var context = new HashSet<string> { "baza", "date", "interogare" };
+
+        var overlap = DisambiguationService.ContextOverlap(
+            Candidate("SQL", "limbaj pentru interogarea unei baze de date"), context);
+
+        Assert.True(overlap > 0m, "diacritic-folded Romanian context did not match.");
+    }
+
+    [Fact]
+    public void A_short_word_is_not_a_context_match()
+    {
+        // "de", "a", "the", "of" occur in every description in both languages. Letting
+        // them count would give every candidate the same overlap.
+        var context = new HashSet<string> { "the", "of", "de", "la" };
+
+        Assert.Equal(0m, DisambiguationService.ContextOverlap(
+            Candidate("Java", "the island of Java"), context));
+    }
+
+    [Fact]
+    public void The_budget_is_configurable_and_has_a_usable_default()
+    {
+        var options = new ExternalSourceOptions();
+
+        // The default matters: DBpedia's public endpoint is often up but slow, and the
+        // adapters retry, so without a bound an interactive request can take 30 s.
+        Assert.InRange(options.RankingBudgetSeconds, 1, 30);
+    }
+}

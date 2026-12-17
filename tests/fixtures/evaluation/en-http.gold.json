@@ -1,0 +1,188 @@
+{
+  "fixture": "en-http.html",
+  "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Overview",
+  "language": "en",
+  "annotated": "2026-12-17",
+  "core": [
+    {
+      "term": "HTTP",
+      "variants": [
+        "http"
+      ]
+    },
+    {
+      "term": "protocol",
+      "variants": [
+        "protocols"
+      ]
+    },
+    {
+      "term": "resource",
+      "variants": [
+        "resources"
+      ]
+    },
+    {
+      "term": "HTML document",
+      "variants": [
+        "HTML documents"
+      ]
+    },
+    {
+      "term": "data exchange",
+      "variants": []
+    },
+    {
+      "term": "client-server protocol",
+      "variants": []
+    },
+    {
+      "term": "request",
+      "variants": [
+        "requests"
+      ]
+    },
+    {
+      "term": "response",
+      "variants": [
+        "responses"
+      ]
+    },
+    {
+      "term": "message",
+      "variants": [
+        "messages"
+      ]
+    },
+    {
+      "term": "Web browser",
+      "variants": [
+        "web browser",
+        "browser",
+        "browsers"
+      ]
+    },
+    {
+      "term": "client",
+      "variants": [
+        "clients"
+      ]
+    },
+    {
+      "term": "server",
+      "variants": [
+        "servers"
+      ]
+    },
+    {
+      "term": "layout instruction",
+      "variants": [
+        "layout instructions"
+      ]
+    },
+    {
+      "term": "application layer protocol",
+      "variants": []
+    },
+    {
+      "term": "transport protocol",
+      "variants": []
+    },
+    {
+      "term": "hypertext document",
+      "variants": [
+        "hypertext documents"
+      ]
+    },
+    {
+      "term": "user-agent",
+      "variants": [
+        "user agent",
+        "user-agents"
+      ]
+    },
+    {
+      "term": "proxy",
+      "variants": [
+        "proxies"
+      ]
+    },
+    {
+      "term": "search engine index",
+      "variants": []
+    },
+    {
+      "term": "gateway",
+      "variants": [
+        "gateways"
+      ]
+    },
+    {
+      "term": "cache",
+      "variants": [
+        "caches"
+      ]
+    },
+    {
+      "term": "transport layer",
+      "variants": [
+        "transport layers"
+      ]
+    },
+    {
+      "term": "application layer",
+      "variants": []
+    },
+    {
+      "term": "Web page",
+      "variants": [
+        "Web pages",
+        "web pages"
+      ]
+    },
+    {
+      "term": "extensibility",
+      "variants": []
+    },
+    {
+      "term": "router",
+      "variants": [
+        "routers"
+      ]
+    },
+    {
+      "term": "modem",
+      "variants": [
+        "modems"
+      ]
+    },
+    {
+      "term": "HTML form",
+      "variants": [
+        "HTML form results"
+      ]
+    }
+  ],
+  "named_entities": [
+    {
+      "term": "HTML",
+      "variants": []
+    },
+    {
+      "term": "TCP",
+      "variants": []
+    },
+    {
+      "term": "TLS",
+      "variants": [
+        "TLS-encrypted"
+      ]
+    },
+    {
+      "term": "Web",
+      "variants": [
+        "the Web"
+      ]
+    }
+  ]
+}

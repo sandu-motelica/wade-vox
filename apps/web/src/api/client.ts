@@ -1,0 +1,183 @@
+import {
+  ApiError,
+  type CandidateRanking,
+  type CollectionSummary,
+  type CreatedCollection,
+  type LabelInput,
+  type ProblemDetail,
+  type SearchResult,
+  type TokenPair,
+} from "./types";
+
+/**
+ * The one place that talks to the Core API.
+ *
+ * The token is held in memory and mirrored into sessionStorage, not localStorage.
+ * sessionStorage is cleared when the tab closes and is not shared between tabs, so a
+ * token left on a shared machine does not outlive the session. Neither is proof
+ * against a script running on this origin -- nothing in the browser is -- which is
+ * why the API's CORS policy does not allow credentials and the token never travels
+ * in a cookie.
+ */
+const TOKEN_KEY = "vox.token";
+const IDENTIFIER_KEY = "vox.identifier";
+
+let token: string | null = sessionStorage.getItem(TOKEN_KEY);
+let identifier: string | null = sessionStorage.getItem(IDENTIFIER_KEY);
+
+export function currentIdentifier(): string | null {
+  return identifier;
+}
+
+export function isSignedIn(): boolean {
+  return token !== null;
+}
+
+function remember(pair: TokenPair): void {
+  token = pair.accessToken;
+  identifier = pair.identifier;
+  sessionStorage.setItem(TOKEN_KEY, pair.accessToken);
+  sessionStorage.setItem(IDENTIFIER_KEY, pair.identifier);
+}
+
+export function signOut(): void {
+  token = null;
+  identifier = null;
+  sessionStorage.removeItem(TOKEN_KEY);
+  sessionStorage.removeItem(IDENTIFIER_KEY);
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const headers = new Headers(init.headers);
+  if (init.body !== undefined) headers.set("Content-Type", "application/json");
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+
+  const response = await fetch(path, { ...init, headers });
+
+  if (response.status === 401 && token) {
+    // The token expired or was revoked. Clearing it here means every screen
+    // immediately falls back to the sign-in form, instead of each one separately
+    // discovering that its request failed.
+    signOut();
+    throw new ApiError(401, "Session expired", "Please sign in again.");
+  }
+
+  if (!response.ok) {
+    let problem: ProblemDetail | null = null;
+    try {
+      problem = (await response.json()) as ProblemDetail;
+    } catch {
+      // A non-JSON error body is still an error; it just cannot be quoted.
+    }
+    throw new ApiError(
+      response.status,
+      problem?.title ?? `Request failed (${response.status})`,
+      problem?.detail ?? "The server did not explain the failure.",
+    );
+  }
+
+  if (response.status === 204) return undefined as T;
+  return (await response.json()) as T;
+}
+
+// -- authentication ---------------------------------------------------------
+
+export async function register(id: string, password: string): Promise<void> {
+  const pair = await request<TokenPair>("/api/v1/auth/register", {
+    method: "POST",
+    body: JSON.stringify({ identifier: id, password }),
+  });
+  remember(pair);
+}
+
+export async function signIn(id: string, password: string): Promise<void> {
+  const pair = await request<TokenPair>("/api/v1/auth/login", {
+    method: "POST",
+    body: JSON.stringify({ identifier: id, password }),
+  });
+  remember(pair);
+}
+
+// -- collections ------------------------------------------------------------
+
+export function listCollections(): Promise<CollectionSummary[]> {
+  return request<CollectionSummary[]>("/api/v1/collections");
+}
+
+export function createCollection(
+  titleEn: string,
+  titleRo: string,
+  descriptionEn: string,
+): Promise<CreatedCollection> {
+  return request<CreatedCollection>("/api/v1/collections", {
+    method: "POST",
+    body: JSON.stringify({ titleEn, titleRo, descriptionEn }),
+  });
+}
+
+// -- terms ------------------------------------------------------------------
+
+export function searchTerms(
+  collectionId: string,
+  options: { q?: string; lang?: string; status?: string } = {},
+): Promise<SearchResult> {
+  const query = new URLSearchParams({
+    q: options.q ?? "",
+    lang: options.lang ?? "en",
+    status: options.status ?? "any",
+  });
+  return request<SearchResult>(`/api/v1/collections/${collectionId}/search?${query}`);
+}
+
+export function editConcept(
+  collectionId: string,
+  conceptId: string,
+  prefLabels: LabelInput[],
+  definitions: LabelInput[],
+): Promise<unknown> {
+  return request(`/api/v1/collections/${collectionId}/concepts/${conceptId}`, {
+    method: "PATCH",
+    body: JSON.stringify({ prefLabels, definitions }),
+  });
+}
+
+export function deleteConcept(collectionId: string, conceptId: string): Promise<void> {
+  return request<void>(`/api/v1/collections/${collectionId}/concepts/${conceptId}`, {
+    method: "DELETE",
+  });
+}
+
+// -- entity linking ---------------------------------------------------------
+
+export function rankCandidates(
+  collectionId: string,
+  conceptId: string,
+  lang: string,
+): Promise<CandidateRanking> {
+  return request<CandidateRanking>(
+    `/api/v1/collections/${collectionId}/concepts/${conceptId}/candidates?lang=${lang}&limit=8`,
+  );
+}
+
+export function decideMapping(
+  collectionId: string,
+  conceptId: string,
+  decision: {
+    targetUri: string;
+    status: "confirmed" | "rejected" | "manual";
+    source?: string;
+    score?: number;
+    labels?: LabelInput[];
+    definitions?: LabelInput[];
+  },
+): Promise<unknown> {
+  return request(`/api/v1/collections/${collectionId}/concepts/${conceptId}/mappings`, {
+    method: "POST",
+    body: JSON.stringify(decision),
+  });
+}
+
+/** Turns a concept IRI into the local name the API's paths use. */
+export function localName(uri: string): string {
+  return uri.slice(uri.lastIndexOf("/") + 1);
+}

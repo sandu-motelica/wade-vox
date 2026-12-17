@@ -13,6 +13,8 @@
 #   The scheme, its 8 concepts with labels, definitions and SKOS relations, the pages
 #   they came from, and only the confirmed external mappings. No vox:Interaction,
 #   no vox:TopicPreference and no schema:Person triple appears in the output.
+#
+# A collection with no concepts exports as the scheme alone, never as nothing.
 
 PREFIX skos:    <http://www.w3.org/2004/02/skos/core#>
 PREFIX vox:     <https://example.org/vox/vocab#>
@@ -35,6 +37,16 @@ CONSTRUCT {
            skos:related ?related ;
            ?matchRelation ?matchTarget .
 
+  ?mapping a vox:ConceptMapping ;
+           vox:mappingSubject ?concept ;
+           vox:mappingTarget  ?matchTarget ;
+           vox:mappingStatus  ?mappingStatus ;
+           vox:mappingSource  ?mappingSource ;
+           vox:mappingMethod  ?mappingMethod ;
+           vox:mappingScore   ?mappingScore ;
+           prov:generatedAtTime ?mappingTime ;
+           prov:wasAttributedTo ?mappingAgent .
+
   ?occurrence a vox:TermOccurrence ;
               vox:denotes ?concept ;
               vox:surfaceForm ?surfaceForm ;
@@ -51,22 +63,47 @@ WHERE {
           dcterms:created ?schemeCreated .
   OPTIONAL { ?scheme dcterms:license ?schemeLicense }
 
-  ?concept a skos:Concept ;
-           skos:inScheme ?scheme ;
-           skos:prefLabel ?prefLabel .
+  # Optional, so that a collection with no concepts still exports as itself -- its
+  # title, creation date and licence -- instead of as an empty document. An empty
+  # document is indistinguishable from "no such collection", which is a different
+  # and false statement about a vocabulary somebody has just created.
+  OPTIONAL {
+    ?concept a skos:Concept ;
+             skos:inScheme ?scheme ;
+             skos:prefLabel ?prefLabel .
 
-  OPTIONAL { ?concept skos:altLabel ?altLabel }
-  OPTIONAL { ?concept skos:definition ?definition }
-  OPTIONAL { ?concept skos:broader ?broader }
-  OPTIONAL { ?concept skos:related ?related }
+    OPTIONAL { ?concept skos:altLabel ?altLabel }
+    OPTIONAL { ?concept skos:definition ?definition }
+    OPTIONAL { ?concept skos:broader ?broader }
+    OPTIONAL { ?concept skos:related ?related }
+  }
 
-  # Only confirmed mappings leave the system.
+  # Only mappings a person stood behind leave the system: one they confirmed, and one
+  # they entered by hand. A vox:Candidate is a proposal nobody has looked at, and a
+  # vox:Rejected is one somebody refused -- publishing either would put the system's
+  # guesses into a vocabulary that reads as though a human agreed with them.
+  #
+  # Manual belongs here with Confirmed. It was previously excluded, which silently
+  # dropped the mappings a user had corrected by hand -- the most deliberate ones in
+  # the collection -- from every export.
   OPTIONAL {
     ?concept ?matchRelation ?matchTarget .
     FILTER(?matchRelation IN (skos:exactMatch, skos:closeMatch))
-    ?confirmed vox:mappingSubject ?concept ;
-               vox:mappingTarget  ?matchTarget ;
-               vox:mappingStatus  vox:Confirmed .
+
+    ?mapping vox:mappingSubject ?concept ;
+             vox:mappingTarget  ?matchTarget ;
+             vox:mappingStatus  ?mappingStatus ;
+             vox:mappingSource  ?mappingSource ;
+             vox:mappingMethod  ?mappingMethod ;
+             prov:generatedAtTime ?mappingTime .
+    FILTER(?mappingStatus IN (vox:Confirmed, vox:Manual))
+
+    # Provenance travels with the alignment. Without it an export asserts that this
+    # term is that entity and gives a reader no way to ask who decided so, when, by
+    # what method, or how confident the ranking was -- which is the difference between
+    # a vocabulary and an opinion.
+    OPTIONAL { ?mapping vox:mappingScore ?mappingScore }
+    OPTIONAL { ?mapping prov:wasAttributedTo ?mappingAgent }
   }
 
   OPTIONAL {

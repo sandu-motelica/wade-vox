@@ -22,7 +22,7 @@ C4Container
   Rel(student, web, "Reviews and manages")
   Rel(ext, core, "HTTPS REST")
   Rel(web, core, "HTTPS REST")
-  Rel(core, nlp, "POST /internal/v1/extract", "HTTP, internal network")
+  Rel(core, nlp, "POST /api/v1/extract", "HTTP, internal network")
   Rel(core, rec, "POST /internal/v1/recommendations", "HTTP, internal network")
   Rel(core, fuseki, "SPARQL Query and Update", "HTTP, internal network")
   Rel(rec, fuseki, "SPARQL Query only", "HTTP, internal network")
@@ -49,13 +49,72 @@ no user concept and no write access, so a bug there cannot corrupt the vocabular
 and in deployment it is reachable only on the internal Docker network. The SPARQL
 Update endpoint is never exposed through the reverse proxy.
 
-## Current state (end of P1)
+## Current state (end of P2)
 
 | Container | State |
 |---|---|
 | Triple store | Implemented, persistent, SHACL-validated, 10 queries |
-| Core API | Implemented for the P1 surface: collections, concepts, terms, gaps, provenance, export, candidates, health |
-| NLP service | Not started (P2) |
-| Browser extension | Not started (P2) |
-| Dashboard | Not started (P2+) |
+| Core API | Implemented for the P2 surface: collections (list and create), concepts, extraction, saving extracted terms, terms, gaps, provenance, export, candidates, health. Every read is graph-scoped |
+| NLP service | **Running** (P2): FastAPI + spaCy 3.8.7, `en_core_web_sm` and `ro_core_news_sm` baked into the image. No published port, no credentials, no store address |
+| Browser extension | **Implemented** (P2): Chrome Manifest V3, `activeTab` capture of the page or the selection, term review with scores and contexts, save |
+| Dashboard | Not started (P3+). The review interface for P2 is the extension popup; the dashboard adds mapping review and the graph view |
 | Recommendation service | Not started (P4); its SPARQL query `q07` already exists and is tested |
+
+## Authorization boundary
+
+Added in P2, and worth stating at container level because it constrains every
+container above.
+
+Each collection lives in its own RDF named graph. The Core API restricts a request's
+reads to the graphs the caller owns by naming them as the SPARQL protocol's
+`default-graph-uri` parameters — so the dataset a query runs against *is* the set of
+graphs that caller may read. The store's union default graph, which merges every
+user's data, is never used for authorization.
+
+The NLP service is unchanged by this because it never sees the graph at all: it
+receives text blocks and returns terms. The recommendation service, when it arrives in
+P4, will be given the query endpoint and a scope, never the update endpoint.
+
+### Authentication is not isolation (P3)
+
+These two are easy to conflate and P2 had only the second, so it is worth stating the
+difference plainly.
+
+| | What it answers | How | Added |
+|---|---|---|---|
+| **Authentication** | *Who is calling?* | A bearer token this API signed, issued after verifying a password with PBKDF2-HMAC-SHA256 | P3 |
+| **Authorization / isolation** | *What may that identity read?* | Named-graph scoping via `default-graph-uri` | P1, unchanged |
+
+Through P2 the caller sent a pseudonym in an `X-Vox-User` header that the server
+believed on sight. Isolation was genuine — a request could not reach a graph it had
+not been granted, and no query relied on the union default graph — but it was **not
+access control**, because the identity it isolated on was unverified. Anyone could
+claim to be anyone.
+
+P3 supplies the missing half and the header is no longer read. What did *not* change
+is the authorization mechanism: the same scoping decides what a request sees, and the
+same 404-for-everything-you-cannot-see rule applies. That is the point of having built
+it in that order — swapping identification for authentication touched the middleware
+and the claims lookup, not a single endpoint's authorization logic.
+
+### Where credentials live
+
+Accounts are stored in a dedicated named graph, `…/graph/accounts`, with its own
+SHACL shape (`voxsh:AccountShape`). That graph is never part of any caller's read
+scope, and it cannot become one: a scope is built from the collections a user owns,
+so there is no request that names it and no user-influenced query that reads it.
+
+A second shape, `voxsh:NoCredentialsOnAPersonShape`, refuses a password hash on a
+`schema:Person` — the resource that *does* live in a readable graph. The separation is
+therefore enforced by the model, not only by the code that writes it.
+
+```
+graph/accounts          vox:Account  →  hash, salt, iterations, vox:ownedBy
+   (never readable)                                    │
+                                                       ↓
+graph/catalog           schema:Person ─ owns ─→ collections
+   (scope resolution)                              │
+                                                   ↓
+graph/collection-…      skos:ConceptScheme, concepts, occurrences, mappings
+   (the user's scope)
+```

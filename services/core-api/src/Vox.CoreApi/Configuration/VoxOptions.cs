@@ -23,7 +23,11 @@ public sealed class VoxOptions
 
     public ExternalSourceOptions External { get; set; } = new();
 
-    public IEnumerable<string> Validate()
+    public NlpOptions Nlp { get; set; } = new();
+
+    public AuthOptions Auth { get; set; } = new();
+
+    public IEnumerable<string> Validate(bool isDevelopment = false)
     {
         if (!Uri.TryCreate(BaseUri, UriKind.Absolute, out var baseUri))
             yield return $"Vox:BaseUri '{BaseUri}' is not an absolute URI.";
@@ -36,6 +40,19 @@ public sealed class VoxOptions
             yield return "Vox:MaxHtmlBytes must be positive.";
 
         foreach (var error in Fuseki.Validate()) yield return error;
+
+        // NlpOptions throws rather than yielding, so its failure is reported in the
+        // same list as the others instead of escaping as an unhandled exception.
+        var nlpError = TryValidateNlp();
+        if (nlpError is not null) yield return nlpError;
+
+        foreach (var error in Auth.Validate(isDevelopment)) yield return error;
+    }
+
+    private string? TryValidateNlp()
+    {
+        try { Nlp.Validate(); return null; }
+        catch (InvalidOperationException exception) { return exception.Message; }
     }
 }
 
@@ -54,7 +71,7 @@ public sealed class FusekiOptions
 
     public int TimeoutSeconds { get; set; } = 30;
 
-    public IEnumerable<string> Validate()
+    public IEnumerable<string> Validate(bool isDevelopment = false)
     {
         foreach (var (name, value) in new[]
                  {
@@ -86,5 +103,85 @@ public sealed class ExternalSourceOptions
 
     public int TimeoutSeconds { get; set; } = 10;
 
+    /// <summary>
+    /// Total time the candidate ranking will wait for all external sources together.
+    ///
+    /// Separate from <see cref="TimeoutSeconds"/>, which bounds one HTTP call. An
+    /// adapter that retries three times turns a 10-second timeout into a 30-second
+    /// wait, which is fine for a background job and unusable for a person looking at a
+    /// list. Past this deadline the ranking is returned with the slow source marked
+    /// unavailable, because a partial answer now is worth more than a complete one
+    /// after half a minute.
+    /// </summary>
+    public int RankingBudgetSeconds { get; set; } = 8;
+
     public int CacheTtlMinutes { get; set; } = 1440;
+}
+
+/// <summary>
+/// Where the NLP service lives.
+///
+/// Note what is absent: no credentials, and no store URL. The NLP service is given
+/// text and returns terms; it has no identity and nothing to write to.
+/// </summary>
+public sealed class NlpOptions
+{
+    public string BaseUrl { get; set; } = "http://nlp:8000";
+    public int TimeoutSeconds { get; set; } = 60;
+
+    public void Validate()
+    {
+        if (!Uri.TryCreate(BaseUrl, UriKind.Absolute, out _))
+            throw new InvalidOperationException(
+                $"Vox:Nlp:BaseUrl is not a valid absolute URL: '{BaseUrl}'.");
+
+        if (TimeoutSeconds is < 1 or > 600)
+            throw new InvalidOperationException(
+                $"Vox:Nlp:TimeoutSeconds must be between 1 and 600; got {TimeoutSeconds}.");
+    }
+}
+
+/// <summary>
+/// Authentication settings.
+///
+/// The signing key is a secret. It is read from configuration -- in deployment, from
+/// the environment -- and there is no usable default: a shipped default signing key
+/// would let anyone who has read the repository mint tokens for any account, which is
+/// worse than having no authentication at all, because it looks like security.
+/// </summary>
+public sealed class AuthOptions
+{
+    /// <summary>HMAC-SHA256 key. At least 32 bytes.</summary>
+    public string SigningKey { get; set; } = string.Empty;
+
+    public string Issuer { get; set; } = "vox-core-api";
+
+    public string Audience { get; set; } = "vox-clients";
+
+    public int TokenLifetimeMinutes { get; set; } = 720;
+
+    /// <summary>Minimum password length accepted at registration.</summary>
+    public int MinimumPasswordLength { get; set; } = 12;
+
+    public IEnumerable<string> Validate(bool isDevelopment)
+    {
+        if (string.IsNullOrWhiteSpace(SigningKey))
+        {
+            yield return isDevelopment
+                ? "Vox:Auth:SigningKey is not set. Set VOX_AUTH_SIGNING_KEY (see .env.example)."
+                : "Vox:Auth:SigningKey is not set. Refusing to start without it.";
+            yield break;
+        }
+
+        // 32 bytes is the HMAC-SHA256 block requirement; a shorter key is silently
+        // padded by some libraries, which hides a weak secret behind a working system.
+        if (System.Text.Encoding.UTF8.GetByteCount(SigningKey) < 32)
+            yield return "Vox:Auth:SigningKey must be at least 32 bytes.";
+
+        if (TokenLifetimeMinutes is < 1 or > 10_080)
+            yield return "Vox:Auth:TokenLifetimeMinutes must be between 1 and 10080 (one week).";
+
+        if (MinimumPasswordLength < 8)
+            yield return "Vox:Auth:MinimumPasswordLength must be at least 8.";
+    }
 }

@@ -1,0 +1,143 @@
+/*
+ * One stylesheet, no framework. The dashboard has four screens and a framework
+ * would be more code than the application.
+ *
+ * Colours are chosen for contrast: every text/background pair here meets WCAG AA at
+ * its size, because a review tool whose confidence scores are unreadable in grey on
+ * grey is not a review tool.
+ */
+
+:root {
+  --ink: #16191d;
+  --ink-soft: #4a5260;
+  --line: #d9dee6;
+  --surface: #ffffff;
+  --canvas: #f5f7fa;
+  --accent: #1e4fa3;
+  --accent-soft: #e8eefb;
+  --good: #1d6b3f;
+  --good-soft: #e4f3ea;
+  --bad: #9c2a2a;
+  --bad-soft: #fbeaea;
+  --warn: #8a5a00;
+  --warn-soft: #fcf2dd;
+  --radius: 8px;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color: var(--ink);
+  background: var(--canvas);
+}
+
+h1, h2, h3 { line-height: 1.25; margin: 0 0 .5rem; }
+h1 { font-size: 1.5rem; }
+h2 { font-size: 1.15rem; }
+h3 { font-size: 1rem; }
+
+a { color: var(--accent); }
+
+button {
+  font: inherit;
+  padding: .45rem .85rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+}
+button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+button:disabled { opacity: .5; cursor: not-allowed; }
+button:focus-visible, input:focus-visible, select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+button.primary:hover:not(:disabled) { background: #17407f; color: #fff; }
+button.confirm { background: var(--good-soft); border-color: var(--good); color: var(--good); }
+button.reject  { background: var(--bad-soft);  border-color: var(--bad);  color: var(--bad); }
+button.danger  { border-color: var(--bad); color: var(--bad); }
+button.small   { padding: .25rem .55rem; font-size: .85rem; }
+
+input, select, textarea {
+  font: inherit;
+  padding: .4rem .55rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.app-header {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: .75rem 1.25rem;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+.app-header .brand { font-weight: 650; letter-spacing: .01em; }
+.app-header .spacer { flex: 1; }
+.app-header .who { color: var(--ink-soft); font-size: .9rem; }
+
+main { max-width: 1060px; margin: 0 auto; padding: 1.5rem 1.25rem 4rem; }
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 1rem 1.15rem;
+  margin-bottom: 1rem;
+}
+
+.row { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; }
+.stack { display: flex; flex-direction: column; gap: .6rem; }
+.muted { color: var(--ink-soft); }
+.small { font-size: .875rem; }
+
+.notice { padding: .7rem .9rem; border-radius: var(--radius); margin-bottom: 1rem; }
+.notice.error { background: var(--bad-soft); border: 1px solid var(--bad); color: var(--bad); }
+.notice.info  { background: var(--accent-soft); border: 1px solid var(--accent); color: var(--accent); }
+.notice.warn  { background: var(--warn-soft); border: 1px solid var(--warn); color: var(--warn); }
+
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: .5rem .6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-soft); }
+tbody tr:hover { background: var(--canvas); }
+
+.badge {
+  display: inline-block;
+  padding: .1rem .45rem;
+  border-radius: 999px;
+  font-size: .75rem;
+  font-weight: 600;
+  border: 1px solid transparent;
+}
+.badge.confirmed { background: var(--good-soft); color: var(--good); border-color: var(--good); }
+.badge.rejected  { background: var(--bad-soft);  color: var(--bad);  border-color: var(--bad); }
+.badge.manual    { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+.badge.none      { background: var(--canvas); color: var(--ink-soft); border-color: var(--line); }
+.badge.fallback  { background: var(--warn-soft); color: var(--warn); border-color: var(--warn); }
+
+/* The score breakdown. Each weighted part is drawn to scale, so a reviewer can see
+   which signal carried a candidate rather than reading a single number. */
+.parts { display: grid; grid-template-columns: 9.5rem 1fr 3.2rem; gap: .25rem .6rem; align-items: center; }
+.parts .name { font-size: .8rem; color: var(--ink-soft); }
+.parts .bar { height: .5rem; background: var(--canvas); border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
+.parts .bar > span { display: block; height: 100%; background: var(--accent); }
+.parts .value { font-size: .8rem; text-align: right; font-variant-numeric: tabular-nums; }
+
+.candidate { border: 1px solid var(--line); border-radius: var(--radius); padding: .8rem .9rem; }
+.candidate.top { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent-soft); }
+.candidate .score { font-size: 1.1rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+
+.empty { padding: 2rem 1rem; text-align: center; color: var(--ink-soft); }
+
+@media (max-width: 680px) {
+  .parts { grid-template-columns: 7rem 1fr 2.8rem; }
+  main { padding: 1rem .75rem 3rem; }
+}

@@ -34,3 +34,10 @@ Thumbs.db
 .idea/
 .vs/
 *.log
+
+# Local Python environments used for the NLP service and the semantic tooling.
+.venv-nlp/
+.venv-tools/
+/dist/
+/apps/web/node_modules/
+/apps/web/dist/

@@ -7,11 +7,17 @@ namespace Vox.CoreApi.Models;
 // malformed request with a clear 400, SHACL guarantees the graph stays well-formed
 // even if a future code path forgets to validate the request.
 
+/// <summary>
+/// A new collection. The owner is deliberately absent: it is taken from the
+/// identity the request arrived with, never from the body. A body-supplied owner
+/// would let any caller create a collection in someone else's name and then read it
+/// back by claiming that name, because ownership is what the read scope is built
+/// from.
+/// </summary>
 public sealed record CreateCollectionRequest(
     [property: Required, MinLength(1), MaxLength(200)] string TitleEn,
     [property: MaxLength(200)] string? TitleRo,
-    [property: MaxLength(1000)] string? Description,
-    [property: Required, MinLength(1), MaxLength(100)] string OwnerIdentifier);
+    [property: MaxLength(1000)] string? Description);
 
 public sealed record CollectionResponse(
     string Id,

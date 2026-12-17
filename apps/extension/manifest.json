@@ -1,0 +1,33 @@
+{
+  "manifest_version": 3,
+  "name": "VoX — Web Vocabulary Extractor",
+  "version": "0.2.0",
+  "description": "Extract a personal, multilingual vocabulary from the pages you read, linked to Wikidata and DBpedia.",
+  "minimum_chrome_version": "116",
+
+  "permissions": ["activeTab", "scripting", "storage"],
+
+  "host_permissions": ["http://127.0.0.1:8081/*"],
+
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Extract vocabulary from this page",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png",
+      "128": "icons/icon-128.png"
+    }
+  },
+
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "128": "icons/icon-128.png"
+  },
+
+  "background": { "service_worker": "src/background.js", "type": "module" },
+
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'none'; base-uri 'none'"
+  }
+}

@@ -1,0 +1,28 @@
+# q12 — the credential record for one identifier.
+#
+# Purpose: the only query used during login. It runs against the accounts graph and
+# nothing else, and it is the one query in the library that must never be given a
+# user-supplied scope: a caller who could choose the graph could point it at their
+# own collection and present a resource they control as an account.
+#
+# The hash, salt and iteration count leave the store together, are compared in
+# constant time, and are never written into a response or a log.
+#
+# Parameters: ?identifier (string literal).
+#
+# Expected on seed data: 0 rows. The seed holds no accounts, by design -- a shipped
+# credential is a backdoor, even in a teaching project.
+
+PREFIX vox:    <https://example.org/vox/vocab#>
+PREFIX schema: <https://schema.org/>
+
+SELECT ?account ?owner ?hash ?salt ?iterations
+WHERE {
+  ?account a vox:Account ;
+           schema:identifier ?identifier ;
+           vox:passwordHash   ?hash ;
+           vox:passwordSalt   ?salt ;
+           vox:hashIterations ?iterations ;
+           vox:ownedBy        ?owner .
+}
+LIMIT 1

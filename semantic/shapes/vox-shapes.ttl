@@ -370,3 +370,97 @@ voxsh:InteractionShape
         sh:datatype xsd:dateTime ;
         sh:message "An interaction must record when it happened, so behaviour can be time-decayed."@en ;
     ] .
+
+# --------------------------------------------------------------------------
+# Account shape (P3)
+#
+# Validates credential records before they are written. The shape is as strict as
+# it is because this is the one place in the system where getting it wrong is a
+# breach rather than a bug: an account with no hash, or with an email on it, must
+# never reach the store.
+# --------------------------------------------------------------------------
+
+voxsh:AccountShape
+    a sh:NodeShape ;
+    sh:targetClass vox:Account ;
+    rdfs:label "Account shape"@en ;
+
+    sh:property [
+        sh:path schema:identifier ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:string ;
+        sh:minLength 3 ;
+        sh:maxLength 100 ;
+        sh:pattern "^[A-Za-z0-9][A-Za-z0-9._-]*$" ;
+        sh:message "An account identifier is 3-100 characters of letters, digits, dot, dash or underscore."@en ;
+    ] ;
+
+    sh:property [
+        sh:path vox:passwordHash ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:string ;
+        sh:minLength 32 ;
+        sh:message "An account must carry exactly one password hash."@en ;
+    ] ;
+
+    sh:property [
+        sh:path vox:passwordSalt ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:string ;
+        sh:minLength 16 ;
+        sh:message "An account must carry exactly one salt."@en ;
+    ] ;
+
+    sh:property [
+        sh:path vox:hashIterations ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:integer ;
+        sh:minInclusive 100000 ;
+        sh:message "The iteration count must be recorded and must be at least 100000."@en ;
+    ] ;
+
+    sh:property [
+        sh:path vox:ownedBy ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:nodeKind sh:IRI ;
+        sh:message "An account must point at exactly one owner resource."@en ;
+    ] ;
+
+    # Personal data is refused here exactly as it is on a person.
+    sh:property [
+        sh:path schema:email ;
+        sh:maxCount 0 ;
+        sh:message "Email addresses must not be stored."@en ;
+    ] ;
+    sh:property [
+        sh:path schema:telephone ;
+        sh:maxCount 0 ;
+        sh:message "Telephone numbers must not be stored."@en ;
+    ] ;
+    sh:property [
+        sh:path schema:name ;
+        sh:maxCount 0 ;
+        sh:message "A real name must not be stored; the identifier is a pseudonym."@en ;
+    ] .
+
+# A password hash must never appear on anything but an account -- in particular not
+# on the schema:Person that owns vocabularies, which lives in a graph users can read.
+voxsh:NoCredentialsOnAPersonShape
+    a sh:NodeShape ;
+    sh:targetClass schema:Person ;
+    rdfs:label "Credentials never belong to a person resource"@en ;
+    sh:property [
+        sh:path vox:passwordHash ;
+        sh:maxCount 0 ;
+        sh:message "A password hash must not be attached to a person resource."@en ;
+    ] ;
+    sh:property [
+        sh:path vox:passwordSalt ;
+        sh:maxCount 0 ;
+        sh:message "A salt must not be attached to a person resource."@en ;
+    ] .

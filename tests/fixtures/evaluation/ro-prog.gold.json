@@ -1,0 +1,37 @@
+{
+  "fixture": "ro-prog.html",
+  "url": "https://ro.wikipedia.org/wiki/Limbaj_de_programare",
+  "language": "ro",
+  "annotated": "2026-12-17",
+  "core": [
+    {"term": "limbaj de programare", "variants": ["limbajul de programare", "limbaje de programare", "Limbaj de programare"]},
+    {"term": "limbaj formal", "variants": []},
+    {"term": "limbaj mașină", "variants": ["limbajul mașină", "limbaj masina"]},
+    {"term": "instrucțiune", "variants": ["instrucțiuni", "instrucțiunile", "instrucțiunea", "instructiune"]},
+    {"term": "reguli sintactice", "variants": ["regulă sintactică"]},
+    {"term": "programator", "variants": ["programatorul", "programatorului"]},
+    {"term": "calculator", "variants": ["calculatorul"]},
+    {"term": "computer", "variants": ["computerul"]},
+    {"term": "program", "variants": ["programul", "programe", "programelor", "programele"]},
+    {"term": "programare", "variants": ["programarea", "programării"]},
+    {"term": "compilare", "variants": ["compilarea", "compilării"]},
+    {"term": "interpretare", "variants": ["interpretarea", "interpretării"]},
+    {"term": "compilator", "variants": ["compilatorul", "compilatoare", "compilatoarele"]},
+    {"term": "interpretor", "variants": ["interpretorul", "interpretoare", "interpretoarele"]},
+    {"term": "program-sursă", "variants": ["programul-sursă", "program sursa"]},
+    {"term": "cod sursă", "variants": ["codul sursă", "cod sursa"]},
+    {"term": "bytecode", "variants": []},
+    {"term": "mașină virtuală", "variants": ["o mașină virtuală", "masina virtuala"]},
+    {"term": "just-in-time", "variants": []},
+    {"term": "date", "variants": ["datele"]},
+    {"term": "acțiune", "variants": ["acțiuni", "acțiunile", "actiuni"]},
+    {"term": "limbaj binar", "variants": []}
+  ],
+  "named_entities": [
+    {"term": "Pascal", "variants": []},
+    {"term": "Fortran", "variants": []},
+    {"term": "BASIC", "variants": []},
+    {"term": "PHP", "variants": []},
+    {"term": "SQL", "variants": []}
+  ]
+}

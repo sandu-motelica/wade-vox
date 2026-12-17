@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using Vox.CoreApi.Configuration;
 using Vox.CoreApi.Rdf;
+using Vox.CoreApi.Security;
 using Vox.CoreApi.Semantic;
 using Xunit;
 
@@ -18,12 +19,16 @@ public sealed class FusekiFixture : IAsyncLifetime
 {
     public const string BaseUri = "https://example.org/vox/";
 
+    /// <summary>The endpoint under test, so a test can demonstrate the unscoped hazard.</summary>
+    public string QueryUrl { get; private set; } = "http://127.0.0.1:3030/vox/query";
+
     public bool Available { get; private set; }
     public string? SkipReason { get; private set; }
     public FusekiRdfStore Store { get; private set; } = null!;
     public ShaclValidator Validator { get; private set; } = null!;
     public VoxVocabulary Vocabulary { get; private set; } = null!;
     public VocabularyWriteService Writer { get; private set; } = null!;
+    public CollectionCatalog Catalog { get; private set; } = null!;
 
     public async Task InitializeAsync()
     {
@@ -31,6 +36,8 @@ public sealed class FusekiFixture : IAsyncLifetime
                        ?? "http://127.0.0.1:3030/vox/query";
         var updateUrl = Environment.GetEnvironmentVariable("VOX_TEST_FUSEKI_UPDATE")
                         ?? "http://127.0.0.1:3030/vox/update";
+
+        QueryUrl = queryUrl;
 
         var options = new FusekiOptions
         {
@@ -46,7 +53,8 @@ public sealed class FusekiFixture : IAsyncLifetime
             NullLogger<ShaclValidator>.Instance);
 
         Store = new FusekiRdfStore(queries, Vocabulary, options, NullLogger<FusekiRdfStore>.Instance);
-        Writer = new VocabularyWriteService(Store, Validator, Vocabulary,
+        Catalog = new CollectionCatalog(Store, Vocabulary, NullLogger<CollectionCatalog>.Instance);
+        Writer = new VocabularyWriteService(Store, Validator, Vocabulary, Catalog,
             NullLogger<VocabularyWriteService>.Instance);
 
         var health = await Store.CheckHealthAsync();

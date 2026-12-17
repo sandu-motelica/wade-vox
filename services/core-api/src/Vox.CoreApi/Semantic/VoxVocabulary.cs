@@ -26,6 +26,9 @@ public static class Ns
 
     /// <summary>The namespace under which VoX mints instance identifiers.</summary>
     public static string Id(string baseUri) => $"{baseUri}id/";
+
+    /// <summary>The namespace of named graphs. Graphs are addressed, so they are IRIs.</summary>
+    public static string Graph(string baseUri) => $"{baseUri}graph/";
 }
 
 /// <summary>
@@ -41,10 +44,20 @@ public sealed class VoxVocabulary
         _baseUri = baseUri.EndsWith('/') ? baseUri : baseUri + "/";
         VocabNamespace = Ns.Vox(_baseUri);
         IdNamespace = Ns.Id(_baseUri);
+        GraphNamespace = Ns.Graph(_baseUri);
     }
 
     public string VocabNamespace { get; }
     public string IdNamespace { get; }
+    public string GraphNamespace { get; }
+
+    /// <summary>
+    /// The named graph that holds one collection and everything in it. One graph per
+    /// collection is what makes authorization a dataset-level property rather than a
+    /// filter someone has to remember to write.
+    /// </summary>
+    public Uri GraphForCollection(string collectionLocalName) =>
+        new($"{GraphNamespace}collection/{collectionLocalName}");
 
     public Uri Vocab(string term) => new($"{VocabNamespace}{term}");
     public Uri Id(string localName) => new($"{IdNamespace}{localName}");
@@ -75,6 +88,18 @@ public sealed class VoxVocabulary
     public Uri SourceDBpedia   => Vocab("DBpedia");
     public Uri SourceSchemaOrg => Vocab("SchemaOrg");
     public Uri SourceLocal     => Vocab("LocalTaxonomy");
+
+    // --- vox: terms added in P2 ---------------------------------------------------
+    /// <summary>Links a catalogued collection to the named graph that holds it.</summary>
+    public Uri InGraph         => Vocab("inGraph");
+
+    // Accounts. Named here so that no part of the application has to spell a
+    // credential IRI inline, and so that a search for "PasswordHash" finds every use.
+    public Uri Account => Vocab("Account");
+    public Uri PasswordHash => Vocab("passwordHash");
+    public Uri PasswordSalt => Vocab("passwordSalt");
+    public Uri HashIterations => Vocab("hashIterations");
+    public Uri OwnedBy => Vocab("ownedBy");
 
     /// <summary>Registers readable prefixes on a graph before serialization.</summary>
     public void ApplyPrefixes(IGraph graph)

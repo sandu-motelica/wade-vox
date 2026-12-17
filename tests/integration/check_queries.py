@@ -28,6 +28,10 @@ EXPECT = {
     "q08-translation-gaps.rq":          ({"scheme": URIRef(ID+"web-knowledge")}, 8),
     "q09-external-provenance.rq":       ({"scheme": URIRef(ID+"web-knowledge")}, 5),
     "q10-export-collection.rq":         ({"scheme": URIRef(ID+"web-knowledge")}, None),
+    "q13-search-terms.rq":              ({"scheme": URIRef(ID+"web-knowledge"), "lang": Literal("en"),
+                                          "q": Literal(""), "status": Literal("any")}, 8),
+    # The seed deliberately holds no accounts: a shipped credential is a backdoor.
+    "q12-account-by-identifier.rq":     ({"identifier": Literal("nobody")}, 0),
 }
 
 qdir = ROOT / "semantic" / "queries"

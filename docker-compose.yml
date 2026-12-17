@@ -49,8 +49,16 @@ services:
       - Vox__External__UserAgent=${EXTERNAL_USER_AGENT:-VoX-WADe-StudentProject/0.1}
       - Vox__External__TimeoutSeconds=${EXTERNAL_HTTP_TIMEOUT_SECONDS:-10}
       - Vox__MaxHtmlBytes=${VOX_MAX_HTML_BYTES:-1048576}
+      # No default. The API refuses to start without a signing key, which is the
+      # intended behaviour: a default key in a compose file is a key that ships.
+      - Vox__Auth__SigningKey=${VOX_AUTH_SIGNING_KEY}
+      - Vox__Auth__TokenLifetimeMinutes=${VOX_AUTH_TOKEN_LIFETIME_MINUTES:-720}
+      - Vox__Nlp__BaseUrl=http://nlp:8000
+      - Vox__Nlp__TimeoutSeconds=${NLP_TIMEOUT_SECONDS:-60}
     depends_on:
       fuseki:
+        condition: service_healthy
+      nlp:
         condition: service_healthy
     ports:
       # Host port is configurable: 8080 is taken or reserved on many machines.
@@ -63,6 +71,28 @@ services:
       timeout: 5s
       retries: 10
       start_period: 15s
+    restart: unless-stopped
+
+  nlp:
+    build:
+      # Repository root, so the Dockerfile can copy services/nlp/app.
+      context: .
+      dockerfile: services/nlp/Dockerfile
+    container_name: vox-nlp
+    environment:
+      - VOX_LOG_LEVEL=${NLP_LOG_LEVEL:-INFO}
+    # No ports mapping and no store credentials: the NLP service is reachable only
+    # from inside vox-internal, and has nothing to write to. That is what keeps
+    # "the Core API is the only writer" true by construction rather than by rule.
+    networks:
+      - vox-internal
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health',timeout=4).status==200 else 1)\" || exit 1"]
+      interval: 15s
+      timeout: 8s
+      retries: 10
+      # spaCy loads two models on the first health check; it needs the head start.
+      start_period: 45s
     restart: unless-stopped
 
 volumes:

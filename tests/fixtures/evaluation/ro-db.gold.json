@@ -1,0 +1,37 @@
+{
+  "fixture": "ro-db.html",
+  "url": "https://ro.wikipedia.org/wiki/Baz%C4%83_de_date",
+  "language": "ro",
+  "annotated": "2026-12-17",
+  "core": [
+    {"term": "bază de date", "variants": ["baza de date", "baze de date", "bazele de date", "Bază de date", "Baze de date", "bazelor de date"]},
+    {"term": "bancă de date", "variants": ["banca de date", "banca de date"]},
+    {"term": "bază de date relațională", "variants": ["baza de date relațională", "bază de date relatională"]},
+    {"term": "sistem de gestiune a bazelor de date", "variants": ["sistemelor de gestiune a bazelor de date", "sisteme de gestiune a bazelor de date"]},
+    {"term": "stocare", "variants": ["stocarea"]},
+    {"term": "dispozitiv de stocare", "variants": ["un dispozitiv de stocare"]},
+    {"term": "informație", "variants": ["informații", "informațiile", "informatii"]},
+    {"term": "date", "variants": ["datele", "datelor"]},
+    {"term": "fișier", "variants": ["fișiere", "fisiere", "fișierele"]},
+    {"term": "tabel", "variants": ["tabele", "tabelele"]},
+    {"term": "indecși", "variants": ["index", "indecsi"]},
+    {"term": "procedură stocată", "variants": ["proceduri stocate"]},
+    {"term": "declanșator", "variants": ["declanșatori", "declansatori"]},
+    {"term": "utilizator", "variants": ["utilizatori", "utilizatorii", "utilizatorilor"]},
+    {"term": "tip de date", "variants": ["tipuri de date"]},
+    {"term": "securitate", "variants": ["securitatea", "mecanisme de securitate"]},
+    {"term": "tranzacție", "variants": ["tranzacții", "tranzacțiilor", "gestiunea tranzacțiilor"]},
+    {"term": "model ierarhic", "variants": ["modelul ierarhic"]},
+    {"term": "model orientat pe obiecte", "variants": ["modelul orientat pe obiecte"]},
+    {"term": "model XML", "variants": ["modelul XML"]},
+    {"term": "bază de date XML", "variants": ["baze de date XML", "Bazele de date XML"]},
+    {"term": "bază de date NoSQL", "variants": ["baze de date NoSQL"]},
+    {"term": "aplicație", "variants": ["aplicației", "aplicatie"]},
+    {"term": "document", "variants": ["documente", "orientate spre documente"]}
+  ],
+  "named_entities": [
+    {"term": "XML", "variants": []},
+    {"term": "NoSQL", "variants": []},
+    {"term": "Internet", "variants": []}
+  ]
+}

@@ -19,12 +19,12 @@ Source: <https://profs.info.uaic.ro/sabin.buraga/teach/courses/wade/projects/ind
 
 | ID | Official requirement (paraphrased) | Implementation | Status | Evidence |
 |---|---|---|---|---|
-| V01 | Web-browser tool, for instance a browser extension | Chromium Manifest V3 extension (`apps/extension/`) | NOT DONE | Planned P2 |
-| V02 | Extracts vocabulary from an HTML document | AngleSharp HTML parsing + spaCy NLP over extracted text | NOT DONE | Planned P2 |
-| V03 | Vocabularies are multilingual | SKOS language-tagged labels (EN/RO), at most one `skos:prefLabel` per language enforced by SHACL; label resolution with explicit fallback | PARTIAL | `q02` returns the same concept denoted in EN and RO (`docs/test-evidence/P1-integration-run.md` §4); diacritics round-trip through write and read (test `Romanian_diacritics_survive_a_write_and_read_round_trip`, evidence §5); `q08` reports coverage gaps. Extraction from real pages is P2 |
-| V04 | Each term is associated with a knowledge model: taxonomy, schema.org, DBpedia and/or Wikidata | `vox:ConceptMapping` with target IRI, source, method, score, status, explanation and provenance; SKOS relation materialised only on confirmation | PARTIAL | Live lookup via `GET /api/v1/candidates` returns verified Wikidata entities with scores and explanations (`docs/spike/P1-external-sources.md`); `q09` shows the provenance trail (evidence §4). **No endpoint yet for a user to confirm or reject** — that is P3 |
-| V05 | At least one prototype application focused on a specific domain | Domain: Learning & Research | PARTIAL | Domain fixed in `VoX_Implementation_Plan.md` §1; seed data is a research-domain concept scheme |
-| V06 | Internationalization aspects taken into consideration | Language tags throughout RDF, explicit fallback rather than silent substitution, closed language list validated before query time, Unicode preserved | PARTIAL | `q01` returns `usedFallback` per row (evidence §4); unsupported tag returns 400, not an empty result (evidence §7); UI i18n is P2+ |
+| V01 | Web-browser tool, for instance a browser extension | Chromium Manifest V3 extension (`apps/extension/`): `activeTab` capture of the page or the current selection, term review with scores, explanations and source contexts, save into a collection | PARTIAL | Manifest, service worker, capture script and popup are implemented and exercised end to end against the running API (docs/test-evidence/P2-verification-run.md §5, screenshots in `docs/test-evidence/P2-screenshots/`). CI gates the manifest's permissions and CSP and forbids markup assignment. P3 added sign-in: the popup exchanges an identifier and password for a bearer token and stores no password (`apps/extension/src/api.js`). `scripts/build-extension.sh` produces the unpacked folder (10 files, 59 KB) and `docs/user-guide/extension-installation.md` documents the procedure. **Still not loaded as a packed extension in a browser** — `chrome://extensions` is closed to automation |
+| V02 | Extracts vocabulary from an HTML document | AngleSharp parsing with no requester registered (inert, no network), boilerplate and form removal, then spaCy over the extracted blocks | DONE | Five real public pages, EN and RO, 2.3%–7.6% of HTML kept as text (docs/test-evidence/P2-verification-run.md §1); 23 `HtmlParsingTests`, most asserting that scripts, navigation, forms, ads, cookie banners, hidden text and citation markers are *absent*; `Parsing_makes_no_network_request` (docs/test-evidence/P2-verification-run.md §4) |
+| V03 | Vocabularies are multilingual | SKOS language-tagged labels (EN/RO), at most one `skos:prefLabel` per language enforced by SHACL; label resolution with explicit fallback; per-language NLP models | DONE | Extraction now runs in both languages on real pages, with Romanian-specific handling for enclitic definite articles, cedilla/comma-below diacritics and the capitalisation that defeats the lemmatizer (docs/test-evidence/P2-verification-run.md §3); 32 language tests; `q02` returns one concept denoted in EN and RO; `q08` reports coverage gaps |
+| V04 | Each term is associated with a knowledge model: taxonomy, schema.org, DBpedia and/or Wikidata | `vox:ConceptMapping` with target IRI, source, method, score, status, explanation and provenance; SKOS relation materialised only on confirmation or manual entry | DONE | Context-aware ranking over live Wikidata and DBpedia with per-signal explainable scores (`GET …/concepts/{id}/candidates`); confirm, reject and manual correction (`POST …/mappings`), each written with `prov:generatedAtTime`, `prov:wasAttributedTo` and `vox:mappingMethod`. Observed ranking and exported provenance in docs/test-evidence/P3-verification-run.md §3; 17 `TermManagementTests` and 7 `DisambiguationTests`. A rejection is stored, not deleted, so a refused candidate is not re-proposed; only confirmed and manual mappings are exported |
+| V05 | At least one prototype application focused on a specific domain | Domain: Learning & Research | PARTIAL | Domain fixed in `VoX_Implementation_Plan.md` §1; seed data is a research-domain concept scheme. P3 added the dashboard (`apps/web/`, React + TypeScript + Vite): sign-in, collection management, term search/filter/edit/delete and the candidate-review workflow. It type-checks and builds, and every endpoint it calls is covered by HTTP tests. **The running UI has not been screenshotted**, because Chrome in this environment cannot reach the stack's network namespace — see docs/test-evidence/P3-verification-run.md |
+| V06 | Internationalization aspects taken into consideration | Language tags throughout RDF, explicit fallback rather than silent substitution, closed language list validated before query time, Unicode preserved; detection treats a page's `lang` as a hint, not the truth | PARTIAL | `q01` returns `usedFallback` per row; unsupported tag returns 400, not an empty result; a page declaring `lang="en"` with Romanian text is analysed as Romanian, and both verdicts are reported (docs/test-evidence/P2-verification-run.md §3). P3 stores the knowledge source's own labels and definitions on confirmation, in whatever languages it supplies, so a Romanian reader gets the Romanian label Wikidata knows. **Both client interfaces are still English-only** — UI i18n remains outstanding. Term search folds case but not diacritics (SPARQL 1.1 has no normalization function): `baza` does not match `bază`, recorded in `q13-search-terms.rq` and the user guide |
 
 ## B. Requirements taken from the official requirements & deliverables page (G01–G11)
 
@@ -32,14 +32,14 @@ Source: <https://profs.info.uaic.ro/sabin.buraga/teach/courses/wade/web-projects
 
 | ID | Official requirement (paraphrased) | Implementation | Status | Evidence |
 |---|---|---|---|---|
-| G01 | (Micro-)service-based web application | Core API, NLP service, Recommendation service and Fuseki as separate containers on an internal network | PARTIAL | `docker-compose.yml` (Core API + Fuseki run and are healthy); `docs/architecture/c4-container.md`. NLP and recommendation services are P2 and P4 |
+| G01 | (Micro-)service-based web application | Core API, NLP service, Recommendation service and Fuseki as separate containers on an internal network | PARTIAL | Three containers run and report healthy (docs/test-evidence/P2-verification-run.md header); the NLP service publishes no port, holds no credentials and is not given the store's address, so "the Core API is the only writer" is structural. Recommendation service is P4 |
 | G02 | Mandatory micro-service giving content-based recommendations using tags, user profile and user behaviour | Dedicated `services/recommendation-api`, read-only SPARQL access | NOT DONE | Planned P4 |
 | G03 | All data managed by the application described in RDF, based on existing knowledge models | Fuseki/TDB2 is the only domain store, no SQL anywhere; SKOS, Schema.org, Dublin Core Terms and PROV-O reused, own `vox:` vocabulary only where no standard term exists | DONE (for the data that exists today) | Persistence gate: 414 triples survived container **destruction and recreation** (`docs/test-evidence/P1-integration-run.md` §8); write path in `VocabularyWriteService`; `docs/spike/P1-rdf-store.md` |
-| G04 | Queries must use SPARQL | Ten versioned, parameterized queries in files, executed by the Core API; property paths, aggregation and CONSTRUCT all used | DONE (for the features that exist today) | Every read endpoint is served by a query file; all ten execute against Fuseki (`Every_query_in_the_library_executes_against_the_store`) and against rdflib (`tests/integration/check_queries.py`); evidence §4 and §9 |
+| G04 | Queries must use SPARQL | Thirteen versioned, parameterized queries in files, executed by the Core API; property paths, aggregation, `EXISTS`/`NOT EXISTS` filtering and CONSTRUCT all used | DONE (for the features that exist today) | Every read endpoint is served by a query file; all thirteen execute against Fuseki (`Every_query_in_the_library_executes_against_the_store`) and against rdflib (`tests/integration/check_queries.py`). P3 added `q12` (account lookup) and `q13` (term search), the latter applying the dashboard's text search and status filter **inside SPARQL** rather than in application code |
 | G05 | Valid HTML output plus schema.org and RDFa constructs | Server-rendered public resource pages | NOT DONE | Planned P5 |
 | G06 | Each resource of interest exposed and shared via generated URL and/or QR code | Opaque, stable URIs under a configurable `VOX_BASE_URI`; export in four serializations | PARTIAL | `docs/architecture/uri-policy.md`, `VoxUri`; export endpoint works. Content negotiation on `/id/{type}/{id}` and QR are P5 |
-| G07 | REST and/or GraphQL API, documented with OpenAPI, with usage examples | REST + OpenAPI contract in `contracts/openapi.yaml` | PARTIAL | `contracts/openapi.yaml` covers P1 endpoints only |
-| G08 | Web engineering practice: documentation, TDD, modularity, bug reporting, source control | xUnit + Python checks + GitHub Actions CI in three jobs (semantic assets, Core API with a real triple store, compose build and persistence gate) | PARTIAL | `.github/workflows/ci.yml`; 50 tests. Wiki and issue tracking not yet published |
+| G07 | REST and/or GraphQL API, documented with OpenAPI, with usage examples | REST + OpenAPI contract in `contracts/openapi.yaml` | PARTIAL | Updated to 0.3.0-P3: **17 paths, 33 schemas**, HTTP bearer security scheme, and 400/401/404/409/422/503 documented with examples. Validated by `openapi-spec-validator`, and — new in P3 — by `ContractTests`, which reads the routes from the **running application** and asserts the two match in both directions. That test exists because a working P2 endpoint was silently absent from the contract after a duplicate YAML key overwrote it. Covers the implemented surface only; graph, recommendation and profile endpoints are P4–P5 |
+| G08 | Web engineering practice: documentation, TDD, modularity, bug reporting, source control | xUnit + pytest + GitHub Actions CI in five jobs (semantic assets, Core API against a real triple store, NLP service with both spaCy models, extension manifest and injection gates, compose build with a persistence gate and a stack health gate) | PARTIAL | `.github/workflows/ci.yml`; **230 tests, all passing, none skipped** (170 Core API + 60 NLP; docs/test-evidence/P3-verification-run.md §5). Extraction quality is measured against a hand-annotated gold set rather than asserted. Sixteen defects found and fixed during P3 are listed with how each surfaced (§6). Wiki and issue tracking not yet published |
 | G09 | Open-source code licence and Creative Commons content terms | MIT for code, CC BY 4.0 for project-originated data, third-party licences recorded | DONE | `LICENSE`, `DATA-LICENSE.md`, `THIRD-PARTY-NOTICES.md` |
 | G10 | Fully implemented and deployed solution | VPS + Docker Compose + HTTPS reverse proxy | NOT DONE | Planned P7 |
 | G11 | Team work: 2 members, each stating their most important contributions | Wiki page "Team Contributions" | NOT DONE | Planned; must be written by the members themselves, not generated |
@@ -136,3 +136,207 @@ genuine bugs rather than typos:
 - Every new resource type needs a SHACL shape before it has a write path.
 - Extraction must store short quotations only; the 500-character ceiling on
   `vox:context` is a licensing and privacy control, not a formatting choice.
+
+## G. Phase P2 summary
+
+Scope: the browser extension, real HTML parsing, the NLP service, the extraction API,
+the review interface, and verified isolation between users.
+
+**Status of the 17 tracked requirements after P2: 5 DONE, 8 PARTIAL, 4 NOT DONE.**
+P1 ended at 3 DONE, 8 PARTIAL, 6 NOT DONE.
+
+| Moved this phase | From | To | Why |
+|---|---|---|---|
+| V02 extract vocabulary from HTML | NOT DONE | **DONE** | Real pages in two languages, 23 parser tests, measurements recorded |
+| V03 multilingual vocabularies | PARTIAL | **DONE** | Both languages run end to end with language-specific handling |
+| V01 browser tool | NOT DONE | **PARTIAL** | Implemented and exercised, but not yet loaded as a packed extension |
+| G01 microservices | PARTIAL | PARTIAL | NLP service added; recommendation service is P4 |
+| G07 OpenAPI | PARTIAL | PARTIAL | Extended to the P2 surface, still not the whole plan |
+| G08 engineering practice | PARTIAL | PARTIAL | CI grew from 3 jobs to 5; 50 tests to 145 |
+
+### The P2 gate
+
+Isolation between users was the gate for this phase, because the plan's whole
+authorization model rests on it and the store is configured with a union default graph
+that would quietly merge every user's data.
+
+Verified live, not only in tests: the same `COUNT` returns 995 unscoped, 174 scoped to
+one collection, and 0 scoped to a graph the caller does not own; a second user asking
+for the first user's collection by its exact identifier gets `404` on every read
+endpoint and on the write endpoint; an absent header is `401`, never a default user.
+`IRdfStore` exposes no read method without a `GraphScope`, so the compiler asks for it
+at every call site. Evidence: `docs/test-evidence/P2-verification-run.md` §2, and
+`GraphIsolationTests` (12 tests).
+
+### Decisions taken during P2
+
+| Decision | Reason |
+|---|---|
+| Extraction is two round trips, not one: analyse returns a proposal and stores nothing; a second call stores what the user kept | Nothing a page contains should become vocabulary without a person choosing it. Same principle as mappings staying candidates until confirmed |
+| HTML is parsed in the Core API, not the extension | The rules for what counts as content must apply however a page arrives, and the parse must happen somewhere inert |
+| AngleSharp is configured with **no requester** | A captured page cannot make the server fetch anything, which closes server-side request forgery through a capture |
+| Ownership lives in a dedicated catalog graph | Resolving which graphs a user may query must not itself query every graph |
+| A hand-written language detector instead of a library | General packages do badly on short, heading-heavy web text and handle diacritics inconsistently — and diacritics are the signal that identifies Romanian |
+| A page's `lang` attribute is a hint, not the truth | Mislabelled pages are common; trusting the declaration routes Romanian through the English model, which lemmatizes it into nonsense |
+| Occurrence IRIs are derived from concept, page and context | Re-extracting a page must correct the collection, not double it |
+| `X-Vox-User` identification with no proof, labelled as such everywhere | Authorization can be built, tested and demonstrated now; replacing it with real tokens changes one middleware rather than every endpoint |
+
+### Defects found and fixed during P2
+
+| # | Defect | How it was found | Fix |
+|---|---|---|---|
+| 1 | `CreateCollectionRequest.ownerIdentifier` let a caller claim another user's identity — and since ownership drives read scope, read their data | Reviewing the contract after adding authorization | Owner comes from the authenticated caller; the field was removed from the contract |
+| 2 | `DescribeAsync` silently returned nothing: a graph named via `default-graph-uri` is the request's *default* graph, not a named one, so its `GRAPH <g>` clause matched nothing. Every save then failed SHACL with a message about concept schemes, pointing at the wrong thing | A save that should have succeeded failed | Dropped the `GRAPH` clause and relied on the scope; `DescribeScopingTests` pins it. No library query used a `GRAPH` clause, so none was affected |
+| 3 | The WebPage assertions used `schema:inLanguage` and `dcterms:date`; the shape requires `dcterms:language` and `prov:generatedAtTime` | The same failing save | Corrected; regression test added |
+| 4 | Surface forms rebuilt by joining filtered tokens dropped the characters between them (`graphdata model`) | Reading real extraction output | Read the surface back from the document by character offset |
+| 5 | Noun chunks and token runs both matched the same phrase, so frequencies doubled | A term showed f=6 for 3 occurrences | Deduplicate by character span |
+| 6 | Romanian inflected forms did not merge (`Graf`/`Graful`/`Grafurile`) | Real Romanian page | Fold the enclitic definite article in the matching key only |
+| 7 | `ele`/`elor` in that fold removed the plural marker too, so `bazele` became `baz` and never matched `baze` | Printing the fold table while writing the evidence | Removed both; the article there is `le`/`lor`. Nine pairs pinned by test |
+| 8 | Capitalised Romanian nouns kept their inflection because the lemmatizer no-ops on them (`Baze de date` vs `baze de date`) | Printing spaCy's own tags | A capitalised token borrows the lemma the model gave the same lower-case form elsewhere in that document |
+| 9 | Example code in articles produced high-ranking nonsense terms (`foaf`, `mbox`) | Real SPARQL article | Code blocks are skipped |
+| 10 | Citation markers glued to words became terms (`limbajul D[4`) | Real Romanian page | Citation elements removed, and short bracketed numerals stripped from text |
+| 11 | Saving the same page twice doubled every mention count | The provenance query in the evidence run returned each context twice | Occurrence IRIs derived from their content; a save replaces what that page contributed |
+| 12 | The extension's status dot was red before configuration, because `/health` was sent an identifier the server does not require | Using the popup | Health is requested anonymously |
+| 14 | `POST /collections/{id}/terms` was written into the OpenAPI document under a second copy of a path key that already existed, so YAML silently kept only the `get` and the save endpoint vanished from the contract — while the document stayed valid | Probing every documented path against the running API | Operations merged under one key; CI now rejects duplicate keys and fails if a documented path is not routed |
+| 13 | A request body missing a required field returned 500 from the RDF writer, and an empty title returned 201 and stored a titleless collection. The DataAnnotations on the contracts were enforced by nothing | Checking the OpenAPI document against the running API | `AddValidation()` registered, so the existing annotations are enforced; `RequestValidationTests` pins the constraints |
+
+### What P3 must not break
+
+- No read path may call the store without a `GraphScope`. There is no unscoped overload; keep it that way.
+- The union default graph must never be used for authorization.
+- `DescribeAsync` and any scoped query must not reintroduce a `GRAPH` clause.
+- Extraction must keep storing nothing until a person chooses the terms.
+- The NLP service must keep receiving text, never a URL, and must never be given the
+  store's address or credentials.
+- The HTML parser must keep its requester unregistered.
+- Nothing in the extension may assign to `innerHTML`; CI fails the build if it does.
+- Every endpoint added in P3 must appear in `contracts/openapi.yaml` under a path key
+  that does not already exist, and must be routed — CI checks both.
+
+---
+
+## H. Phase P3 summary
+
+Scope: the five requested preconditions, then real authentication, the web dashboard,
+collection and vocabulary management, term editing/search/filter/deletion, Wikidata
+and DBpedia integration, context-aware disambiguation, explainable candidate ranking,
+manual confirmation/rejection/correction, multilingual labels and provenance, and
+persistent RDF with SHACL validation.
+
+**Status of the 17 tracked requirements after P3: 6 DONE, 7 PARTIAL, 4 NOT DONE.**
+P2 ended at 5 DONE, 8 PARTIAL, 4 NOT DONE.
+
+**Exactly one requirement changed status this phase.** The four NOT DONE are unchanged
+— G02 (recommendation service), G05 (RDFa pages), G10 (deployment) and G11 (team
+contributions) all belong to later phases and none was in P3's scope. Most of P3's
+work went into deepening requirements that were already PARTIAL or DONE, which does
+not move a count.
+
+| Requirement | From | To | Why |
+|---|---|---|---|
+| V04 terms linked to a knowledge model | PARTIAL | **DONE** | Live ranking with explainable scores, plus confirm/reject/correct written with full provenance |
+
+Strengthened without changing status:
+
+| Requirement | Status | What P3 added |
+|---|---|---|
+| G04 SPARQL drives features | DONE | `q13` applies the dashboard's search and status filters **inside SPARQL**, not in C# |
+| G03 RDF is the source of truth | DONE | Extended to credentials: accounts are RDF in their own graph with their own SHACL shape — still no SQL anywhere |
+| V01 browser tool | PARTIAL | Authenticates properly now; still not loaded in a real browser |
+| V05 prototype application | PARTIAL | Dashboard implemented, type-checked and built; the running UI is not yet screenshotted |
+| V06 internationalization | PARTIAL | Source labels and definitions stored per language; both UIs remain English-only |
+| G07 OpenAPI | PARTIAL | 10 paths → 17, 23 schemas → 33, now checked against the running routes |
+| G08 engineering practice | PARTIAL | 145 tests → 230; extraction quality now measured, not asserted |
+
+### The P3 gate
+
+Authentication was the gate, because P2 shipped isolation without it and the two are
+easy to mistake for one another.
+
+- **Isolation** (P1, unchanged) decides what an identity may read, by naming the
+  caller's graphs as `default-graph-uri`. It was real in P2.
+- **Authentication** (P3) proves the caller *is* that identity.
+
+Isolation without authentication is a genuine property — users cannot reach each
+other's graphs by accident or by a forgotten `FILTER` — but it is **not access
+control**, because anyone could claim to be anyone. The `X-Vox-User` header is no
+longer read anywhere in the codebase.
+
+Verified by 17 `AuthenticationTests` written against forgery rather than happy paths:
+a token signed with another key, an expired token, a token for another audience, an
+`alg: none` token and a malformed token are each rejected; a wrong password and an
+unknown identifier return byte-identical bodies and take the same time; no response
+carries a hash, a salt or a password; and an account is unreachable through the widest
+read the API offers.
+
+### Decisions taken during P3
+
+| Decision | Reason |
+|---|---|
+| Credentials are RDF in a dedicated accounts graph, not a side table | "RDF is the source of truth" is a project non-negotiable, and an exception for the one kind of data that must never leak would be the wrong exception. The graph is never in any caller's read scope, and a second SHACL shape refuses a hash on a `schema:Person` |
+| PBKDF2-HMAC-SHA256 at 600,000 iterations, stored per account | Argon2id is the better choice and is not in the base library; this is the strongest option without a dependency. Storing the count per account lets it be raised later without invalidating anyone |
+| `Vox:Auth:SigningKey` has no default and the API refuses to start without it | A default signing key in a repository lets anyone who has read it mint a token for any account — worse than no authentication, because it looks like security |
+| A rejected mapping is written, not deleted | Deleting it loses the fact that a person said no, so the same wrong candidate is proposed again on the next run, forever |
+| A manual mapping carries no confidence score | There is no model confidence behind an IRI a person typed. The SHACL model refuses one, so provenance cannot claim a machine produced it |
+| Only confirmed and manual mappings are exported | A candidate nobody reviewed, or one somebody refused, would read in an export as though a person had agreed with it |
+| The whole candidate ranking has one deadline, separate from the per-call timeout | DBpedia's public endpoint is often up but slow; three 10-second retries made an interactive request take 31.5 s. A partial answer now beats a complete one after half a minute |
+| Token in `sessionStorage` and the `Authorization` header, never a cookie | Closing the tab ends the session, and with no cookie there is nothing for a cross-site request to replay — so the API needs no CSRF defence and its CORS policy forbids credentials |
+| The dashboard's dev server proxies `/api` | With a same-origin API the token never crosses a preflight, and a CORS misconfiguration cannot quietly become the thing that makes the app work |
+| The entity-detection weight was swept against the gold set, and the sweep is recorded in the source | A tuning constant with no recorded measurement behind it becomes a number nobody dares change |
+
+### Defects found and fixed during P3
+
+Sixteen, listed with how each surfaced in `docs/test-evidence/P3-verification-run.md`
+§6. Four were found by the new HTTP tests on their first run (503, 400, `Accept`
+negotiation, empty-collection export); five by measuring extraction against the
+annotated gold set; five by running the real thing against the live knowledge bases.
+
+Three are worth repeating here because no test of the existing code could have caught
+them — the code did exactly what it was written to do, and the intent was wrong:
+
+- `q10-export-collection.rq` published only `vox:Confirmed`, so every **manually
+  corrected** mapping was silently dropped from every export.
+- The same query exported **no mapping provenance at all** — the alignment without the
+  record of who decided it, when, or how.
+- Candidate ranking took **31.5 seconds** whenever DBpedia was slow.
+
+### Known limitations after P3
+
+- **The dashboard has not been screenshotted running.** Chrome in this environment
+  cannot reach the stack's network namespace — the Core API is unreachable from it
+  too, so this is not specific to the dashboard. It type-checks, builds, and every
+  endpoint it calls is covered by HTTP tests against the real API.
+- **Term search folds case but not diacritics.** SPARQL 1.1 has no normalization
+  function, so `baza` does not match `bază`. Recorded in `q13-search-terms.rq` and in
+  the user guide.
+- **The evaluation set has one annotator**, who is the same agent that wrote the
+  extractor. The figures are a regression baseline, not a measure of absolute quality.
+  `ANNOTATION-GUIDE.md` says so.
+- **Entity coverage is 0.310 overall** (English 0.190). Raising the entity weight
+  improves it at a measured cost to English precision; the trade-off table is in
+  `services/nlp/app/scoring.py`.
+- **Both user interfaces are English-only.** The *data* is multilingual throughout; the
+  chrome around it is not.
+- **Pre-P3 collections are claimable.** Owner IRIs are derived from the identifier, so
+  whoever first registers an identifier that was used as a P2 header inherits its
+  collections. That header was never authentication, so nothing is weakened — but it
+  is a migration consequence worth stating rather than discovering.
+- **No password reset and no token revocation.** A lost password cannot be recovered
+  (there is no address to send it to, by design) and a stolen token is valid until it
+  expires.
+
+### What P4 must not break
+
+Everything in "What P3 must not break" still holds, plus:
+
+- The accounts graph must never enter a caller's read scope. It is not in one today by
+  construction, not by a check — keep it that way.
+- No endpoint may return a password hash, a salt, or an iteration count.
+- Login must keep answering identically for a wrong password and an unknown
+  identifier, and must keep taking the same time for both.
+- A rejected mapping must stay recorded and stay out of exports.
+- A manual mapping must never acquire a machine confidence score.
+- An edit must keep a term's occurrences and mappings; a delete must keep cascading to
+  them.
+- External knowledge sources must keep failing loudly: `available: false` with a
+  reason, never silently fewer candidates.

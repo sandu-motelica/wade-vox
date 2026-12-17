@@ -4,6 +4,7 @@ using VDS.RDF.Query;
 using VDS.RDF.Storage;
 using VDS.RDF.Update;
 using Vox.CoreApi.Configuration;
+using Vox.CoreApi.Security;
 using Vox.CoreApi.Semantic;
 
 namespace Vox.CoreApi.Rdf;
@@ -35,8 +36,22 @@ public sealed class FusekiRdfStore : IRdfStore
         _logger = logger;
     }
 
-    private SparqlQueryClient QueryClient() =>
-        new(CreateHttpClient(), new Uri(_options.QueryUrl));
+    /// <summary>
+    /// A query client whose dataset is exactly the scope's graphs.
+    ///
+    /// dotNetRDF turns <see cref="SparqlQueryClient.DefaultGraphs"/> into
+    /// `default-graph-uri` parameters, so the endpoint builds the dataset from those
+    /// graphs alone. Verified against the running store: the same COUNT query returns
+    /// 387 unscoped, 206 scoped to one collection and 0 scoped to a graph the caller
+    /// does not own.
+    /// </summary>
+    private SparqlQueryClient QueryClient(GraphScope scope)
+    {
+        var client = new SparqlQueryClient(CreateHttpClient(), new Uri(_options.QueryUrl));
+        foreach (var graph in scope.Graphs)
+            client.DefaultGraphs.Add(graph.AbsoluteUri);
+        return client;
+    }
 
     private SparqlUpdateClient UpdateClient() =>
         new(CreateHttpClient(), new Uri(_options.UpdateUrl));
@@ -45,27 +60,48 @@ public sealed class FusekiRdfStore : IRdfStore
         new() { Timeout = TimeSpan.FromSeconds(_options.TimeoutSeconds) };
 
     public async Task<SparqlResultSet> SelectAsync(
-        string queryName, SparqlParameters parameters, CancellationToken cancellationToken = default)
+        string queryName, SparqlParameters parameters, GraphScope scope,
+        CancellationToken cancellationToken = default)
     {
+        // A user who owns nothing gets no rows, without a request reaching the store.
+        // Sending an empty default-graph-uri set would let the endpoint fall back to
+        // its own default graph, which here is the union of everything.
+        if (scope.IsEmpty)
+        {
+            _logger.LogInformation(
+                "SPARQL SELECT {QueryName} skipped: empty graph scope", queryName);
+            return new SparqlResultSet(new List<ISparqlResult>());
+        }
+
         var command = parameters.Apply(_queries.Get(queryName));
         var stopwatch = Stopwatch.StartNew();
 
-        var results = await QueryClient().QueryWithResultSetAsync(command.ToString(), cancellationToken);
+        var results = await QueryClient(scope).QueryWithResultSetAsync(command.ToString(), cancellationToken);
 
         _logger.LogInformation(
-            "SPARQL SELECT {QueryName} returned {RowCount} rows in {ElapsedMs} ms",
-            queryName, results.Count, stopwatch.ElapsedMilliseconds);
+            "SPARQL SELECT {QueryName} over {GraphCount} graph(s) returned {RowCount} rows in {ElapsedMs} ms",
+            queryName, scope.Graphs.Count, results.Count, stopwatch.ElapsedMilliseconds);
 
         return results;
     }
 
     public async Task<IGraph> ConstructAsync(
-        string queryName, SparqlParameters parameters, CancellationToken cancellationToken = default)
+        string queryName, SparqlParameters parameters, GraphScope scope,
+        CancellationToken cancellationToken = default)
     {
+        if (scope.IsEmpty)
+        {
+            _logger.LogInformation(
+                "SPARQL CONSTRUCT {QueryName} skipped: empty graph scope", queryName);
+            var empty = new Graph { BaseUri = new Uri(_vocabulary.IdNamespace) };
+            _vocabulary.ApplyPrefixes(empty);
+            return empty;
+        }
+
         var command = parameters.Apply(_queries.Get(queryName));
         var stopwatch = Stopwatch.StartNew();
 
-        var graph = await QueryClient().QueryWithResultGraphAsync(command.ToString(), cancellationToken);
+        var graph = await QueryClient(scope).QueryWithResultGraphAsync(command.ToString(), cancellationToken);
         _vocabulary.ApplyPrefixes(graph);
 
         // dotNetRDF sets the result graph's base to the endpoint it queried, which
@@ -110,10 +146,13 @@ public sealed class FusekiRdfStore : IRdfStore
     }
 
     public async Task<bool> AskAsync(
-        string sparqlAsk, SparqlParameters parameters, CancellationToken cancellationToken = default)
+        string sparqlAsk, SparqlParameters parameters, GraphScope scope,
+        CancellationToken cancellationToken = default)
     {
+        if (scope.IsEmpty) return false;
+
         var command = parameters.Apply(_vocabulary.SparqlPrefixes + sparqlAsk);
-        var results = await QueryClient().QueryWithResultSetAsync(command.ToString(), cancellationToken);
+        var results = await QueryClient(scope).QueryWithResultSetAsync(command.ToString(), cancellationToken);
         return results.Result;
     }
 
@@ -122,21 +161,125 @@ public sealed class FusekiRdfStore : IRdfStore
     {
         // CONSTRUCT rather than DESCRIBE: DESCRIBE's result is implementation defined,
         // and the write path needs exactly the subject's own outgoing triples.
-        var command = new SparqlParameterizedString(
-            "CONSTRUCT { @subject ?p ?o } WHERE { GRAPH @graph { @subject ?p ?o } }");
+        // No GRAPH clause. The scope below already restricts the dataset to this one
+        // graph by making it the request's default graph -- and a graph named through
+        // `default-graph-uri` is *not* also a named graph in that dataset, so a
+        // `GRAPH <g>` pattern would match nothing at all. The two ways of addressing a
+        // graph are mutually exclusive, and using both silently returned zero triples.
+        var command = new SparqlParameterizedString("CONSTRUCT { @subject ?p ?o } WHERE { @subject ?p ?o }");
         command.SetUri("subject", subject);
-        command.SetUri("graph", namedGraph);
 
-        var graph = await QueryClient().QueryWithResultGraphAsync(command.ToString(), cancellationToken);
+        var graph = await QueryClient(GraphScope.Of(namedGraph))
+            .QueryWithResultGraphAsync(command.ToString(), cancellationToken);
         _vocabulary.ApplyPrefixes(graph);
         return graph;
+    }
+
+    public async Task DeleteOccurrencesFromPageAsync(
+        Uri page, Uri namedGraph, CancellationToken cancellationToken = default)
+    {
+        // Scoped three ways: to the graph, to occurrences, and to this page. It cannot
+        // reach another collection's graph, another page's occurrences, or the page
+        // resource itself — which other occurrences still point at.
+        var command = new SparqlParameterizedString("""
+            WITH @graph
+            DELETE { ?occurrence ?p ?o }
+            WHERE {
+              ?occurrence a @occurrenceType ;
+                          @occursIn @page ;
+                          ?p ?o .
+            }
+            """);
+        command.SetUri("graph", namedGraph);
+        command.SetUri("page", page);
+        command.SetUri("occurrenceType", _vocabulary.TermOccurrence);
+        command.SetUri("occursIn", _vocabulary.OccursIn);
+
+        await UpdateClient().UpdateAsync(command.ToString(), cancellationToken);
+
+        _logger.LogInformation(
+            "Removed prior occurrences derived from {Page} in {Graph}", page, namedGraph);
+    }
+
+    public async Task DeleteSubjectAsync(
+        Uri subject, Uri namedGraph, CancellationToken cancellationToken = default)
+    {
+        var command = new SparqlParameterizedString("""
+            WITH @graph
+            DELETE { @subject ?p ?o }
+            WHERE  { @subject ?p ?o }
+            """);
+        command.SetUri("graph", namedGraph);
+        command.SetUri("subject", subject);
+
+        await UpdateClient().UpdateAsync(command.ToString(), cancellationToken);
+    }
+
+    public async Task DeleteConceptAsync(
+        Uri concept, Uri namedGraph, CancellationToken cancellationToken = default)
+    {
+        // One update, so a crash between steps cannot leave a concept gone and its
+        // occurrences behind. The three DELETE patterns are matched independently --
+        // a concept with no mappings still has its occurrences removed -- which is why
+        // each WHERE block is its own OPTIONAL-free sub-select rather than one join.
+        var command = new SparqlParameterizedString("""
+            WITH @graph
+            DELETE {
+              @concept ?cp ?co .
+              ?occurrence ?op ?oo .
+              ?mapping ?mp ?mo .
+            }
+            WHERE {
+              { @concept ?cp ?co }
+              UNION
+              { ?occurrence a @occurrenceType ; @denotes @concept ; ?op ?oo }
+              UNION
+              { ?mapping a @mappingType ; @mappingSubject @concept ; ?mp ?mo }
+            }
+            """);
+        command.SetUri("graph", namedGraph);
+        command.SetUri("concept", concept);
+        command.SetUri("occurrenceType", _vocabulary.TermOccurrence);
+        command.SetUri("denotes", _vocabulary.Denotes);
+        command.SetUri("mappingType", _vocabulary.ConceptMapping);
+        command.SetUri("mappingSubject", _vocabulary.MappingSubject);
+
+        await UpdateClient().UpdateAsync(command.ToString(), cancellationToken);
+
+        _logger.LogInformation(
+            "Deleted concept {Concept} with its occurrences and mappings from {Graph}",
+            concept, namedGraph);
+    }
+
+    public async Task ReplaceSubjectAsync(
+        Uri subject, IGraph replacement, Uri namedGraph, CancellationToken cancellationToken = default)
+    {
+        var writer = new VDS.RDF.Writing.NTriplesWriter();
+        var body = VDS.RDF.Writing.StringWriter.Write(replacement, writer);
+
+        // DELETE then INSERT in one update, so the subject is never briefly absent.
+        var delete = new SparqlParameterizedString(
+            "WITH @graph DELETE { @subject ?p ?o } WHERE { @subject ?p ?o }");
+        delete.SetUri("graph", namedGraph);
+        delete.SetUri("subject", subject);
+
+        var command = $"{delete};\nINSERT DATA {{ GRAPH <{namedGraph.AbsoluteUri}> {{\n{body}\n}} }}";
+
+        await UpdateClient().UpdateAsync(command, cancellationToken);
+
+        _logger.LogInformation(
+            "Replaced {TripleCount} triples for {Subject} in {Graph}",
+            replacement.Triples.Count, subject, namedGraph);
     }
 
     public async Task<StoreHealth> CheckHealthAsync(CancellationToken cancellationToken = default)
     {
         try
         {
-            var results = await QueryClient().QueryWithResultSetAsync(
+            // Health is a property of the store, not of any user's data, so this one
+            // query is deliberately unscoped. It returns a count, never any content.
+            var client = new SparqlQueryClient(CreateHttpClient(), new Uri(_options.QueryUrl));
+            var results = await client.QueryWithResultSetAsync(
                 "SELECT (COUNT(*) AS ?count) WHERE { ?s ?p ?o }", cancellationToken);
 
             var count = results.Results.FirstOrDefault()?["count"] is ILiteralNode literal

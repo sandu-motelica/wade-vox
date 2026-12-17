@@ -42,3 +42,24 @@ Recorded in `apps/*/package.json`; notices regenerated before release.
 
 VoX sends a descriptive User-Agent, applies client-side rate limiting, caches
 responses, and degrades gracefully when these endpoints are unavailable.
+
+## Captured web content held in this repository
+
+Two directories contain text fetched from public web pages, kept so that extraction
+runs against real HTML rather than invented fixtures. The content is **not** authored
+by this project and remains under its original licence.
+
+| Location | Source pages | Licence |
+|---|---|---|
+| `tests/fixtures/evaluation/*.html` | `en.wikipedia.org/wiki/Knowledge_graph`, `ro.wikipedia.org/wiki/Bază_de_date`, `ro.wikipedia.org/wiki/Limbaj_de_programare` | Wikipedia text, Creative Commons BY-SA — version as stated in each page's footer |
+| `tests/fixtures/evaluation/en-http.html` | `developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Overview` | MDN Web Docs content, Creative Commons BY-SA — version as stated on the page |
+| `apps/extension/dev/captures/*.html` | the three Wikipedia pages above | as above |
+
+Each evaluation fixture records its source URL in the matching `*.gold.json`, so a
+reader can check any quoted sentence against the page it came from. The fixtures hold
+lead sections only, reduced to plain paragraphs.
+
+These files are development and test inputs. They are not redistributed by the
+published extension, are not served by the API, and are not part of the vocabulary
+data the project licenses under CC BY 4.0 — see `DATA-LICENSE.md` for what that
+covers.

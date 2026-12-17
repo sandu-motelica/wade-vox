@@ -268,3 +268,71 @@ vox:AcceptedMapping   a vox:InteractionType ; rdfs:label "accepted mapping"@en .
 vox:RejectedMapping   a vox:InteractionType ; rdfs:label "rejected mapping"@en .
 vox:LikedRecommendation a vox:InteractionType ; rdfs:label "liked recommendation"@en .
 vox:DismissedRecommendation a vox:InteractionType ; rdfs:label "dismissed recommendation"@en .
+
+
+#################################################################
+#    Authorization index (P2)
+#################################################################
+
+vox:inGraph a owl:ObjectProperty ;
+    rdfs:label "in graph"@en , "în graf"@ro ;
+    rdfs:comment """Links a collection to the named graph that holds it.
+
+This property exists only in the catalog graph, which is the ownership index the
+Core API consults before every read. It is deliberately not part of a collection's
+own description: a collection must not be able to state which graph it lives in,
+because that is the fact authorization is decided on."""@en ;
+    rdfs:domain skos:ConceptScheme ;
+    rdfs:isDefinedBy vox: .
+
+# --------------------------------------------------------------------------
+# Accounts (P3)
+#
+# Credentials are modelled, but they are NOT domain data and never share a graph
+# with a vocabulary. They live in a dedicated accounts graph that no user's read
+# scope ever includes, which is why these terms exist here only to be validated,
+# never to be exported, queried by a feature, or linked to a concept.
+# --------------------------------------------------------------------------
+
+vox:Account a owl:Class ;
+    rdfs:label "account"@en , "cont"@ro ;
+    rdfs:comment """A credential record for one pseudonymous user.
+
+Deliberately not a subclass of schema:Person, and deliberately not stored in the
+same graph as one. A vox:Account carries only what is needed to verify a password;
+the schema:Person resource that owns vocabularies carries no credential."""@en .
+
+vox:passwordHash a owl:DatatypeProperty ;
+    rdfs:domain vox:Account ;
+    rdfs:range xsd:string ;
+    rdfs:label "password hash"@en ;
+    rdfs:comment """The PBKDF2-HMAC-SHA256 derived key, base64-encoded.
+
+A hash, never a password. The password itself is not stored, not logged and not
+recoverable, so a lost password is reset rather than retrieved."""@en .
+
+vox:passwordSalt a owl:DatatypeProperty ;
+    rdfs:domain vox:Account ;
+    rdfs:range xsd:string ;
+    rdfs:label "password salt"@en ;
+    rdfs:comment """A per-account random salt, base64-encoded.
+
+Per account, so that two users choosing the same password produce different
+hashes and a precomputed table is useless."""@en .
+
+vox:hashIterations a owl:DatatypeProperty ;
+    rdfs:domain vox:Account ;
+    rdfs:range xsd:integer ;
+    rdfs:label "hash iterations"@en ;
+    rdfs:comment """The PBKDF2 iteration count used for this account.
+
+Stored per account rather than assumed, so the cost can be raised for new accounts
+without invalidating existing ones."""@en .
+
+vox:ownedBy a owl:ObjectProperty ;
+    rdfs:domain vox:Account ;
+    rdfs:label "owned by"@en ;
+    rdfs:comment """Links an account to the schema:Person resource that owns its data.
+
+The link is one-way and lives in the accounts graph: from a vocabulary you cannot
+reach an account, which is the point."""@en .

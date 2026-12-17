@@ -21,6 +21,7 @@ public static class VoxUri
     public const string OccurrencePrefix = "occurrence";
     public const string MappingPrefix    = "mapping";
     public const string PagePrefix       = "page";
+    public const string AccountPrefix    = "account";
     public const string UserPrefix       = "user";
     public const string InteractionPrefix = "interaction";
     public const string PreferencePrefix = "preference";

@@ -1,0 +1,142 @@
+using VDS.RDF;
+using Vox.CoreApi.Rdf;
+using Vox.CoreApi.Semantic;
+
+namespace Vox.CoreApi.Security;
+
+/// <summary>
+/// Resolves which named graphs a user may read.
+///
+/// The ownership index lives in one dedicated graph, the **catalog**, separate from the
+/// collection graphs it describes. This solves an otherwise circular problem: to know
+/// which graphs a user owns we must query something, and querying the union of all
+/// graphs to find out is exactly the thing authorization must not do.
+///
+/// The catalog holds only ownership edges — collection IRI, owner IRI, creation time.
+/// It holds no labels, no terms and no contexts, so reading it reveals nothing about
+/// anyone's vocabulary beyond the existence of a collection.
+/// </summary>
+public sealed class CollectionCatalog
+{
+    private readonly IRdfStore _store;
+    private readonly VoxVocabulary _vocabulary;
+    private readonly ILogger<CollectionCatalog> _logger;
+
+    public CollectionCatalog(IRdfStore store, VoxVocabulary vocabulary, ILogger<CollectionCatalog> logger)
+    {
+        _store = store;
+        _vocabulary = vocabulary;
+        _logger = logger;
+    }
+
+    /// <summary>The single graph that holds the ownership index.</summary>
+    public Uri CatalogGraph => new($"{_vocabulary.GraphNamespace}catalog");
+
+    /// <summary>The scope containing only the catalog, used to query ownership itself.</summary>
+    public GraphScope CatalogScope => GraphScope.Of(CatalogGraph);
+
+    /// <summary>
+    /// The graphs this user may read: the graphs of the collections they own.
+    ///
+    /// Returns <see cref="GraphScope.Empty"/> for a user who owns nothing, which is a
+    /// normal state and not an error. Sharing a collection with another user is a P5
+    /// concern; when it arrives it adds rows to the catalog, and nothing else changes.
+    /// </summary>
+    public async Task<GraphScope> ScopeForAsync(VoxUser user, CancellationToken cancellationToken = default)
+    {
+        var ownerUri = OwnerUriFor(user);
+
+        var results = await _store.SelectAsync(
+            "q11-owned-collections",
+            SparqlParameters.Empty.WithUri("owner", ownerUri),
+            CatalogScope,
+            cancellationToken);
+
+        var graphs = results.Results
+            .Select(row => row.TryGetBoundValue("graph", out var node) && node is IUriNode graphNode
+                ? graphNode.Uri
+                : null)
+            .Where(uri => uri is not null)
+            .Select(uri => uri!)
+            .ToList();
+
+        _logger.LogInformation(
+            "Resolved scope for user {OwnerUri}: {GraphCount} graph(s)", ownerUri, graphs.Count);
+
+        return GraphScope.Of(graphs);
+    }
+
+    /// <summary>
+    /// The collections a user owns, with the graph and creation time of each.
+    ///
+    /// Shares the one query with <see cref="ScopeForAsync"/>: the listing a user sees
+    /// and the graphs they may read are the same fact, and deriving them separately
+    /// is how the two drift apart.
+    /// </summary>
+    public async Task<IReadOnlyList<CatalogEntry>> ListForAsync(
+        VoxUser user, CancellationToken cancellationToken = default)
+    {
+        var results = await _store.SelectAsync(
+            "q11-owned-collections",
+            SparqlParameters.Empty.WithUri("owner", OwnerUriFor(user)),
+            CatalogScope,
+            cancellationToken);
+
+        return results.Results.Select(row => new CatalogEntry(
+            Uri: row["collection"].ToString(),
+            Graph: row["graph"].ToString(),
+            Created: row.TryGetBoundValue("created", out var c) && c is ILiteralNode literal
+                ? literal.Value
+                : null)).ToList();
+    }
+
+    /// <summary>The opaque resource IRI for a pseudonymous identifier.</summary>
+    public Uri OwnerUriFor(VoxUser user) =>
+        _vocabulary.Id(VoxUri.Deterministic(VoxUri.UserPrefix, user.Identifier));
+
+    /// <summary>
+    /// Records that a user owns a collection. Called by the write path immediately
+    /// after a collection graph is created; until this row exists the owner cannot
+    /// read their own collection, which is the safe direction to fail in.
+    /// </summary>
+    public async Task RegisterAsync(
+        Uri collectionUri, Uri collectionGraph, Uri ownerUri, DateTimeOffset created,
+        CancellationToken cancellationToken = default)
+    {
+        var graph = new Graph();
+        _vocabulary.ApplyPrefixes(graph);
+
+        var collection = graph.CreateUriNode(collectionUri);
+
+        graph.Assert(collection, graph.CreateUriNode(_vocabulary.InGraph), graph.CreateUriNode(collectionGraph));
+        graph.Assert(collection, graph.CreateUriNode(new Uri(Ns.Dcterms + "creator")), graph.CreateUriNode(ownerUri));
+        graph.Assert(collection, graph.CreateUriNode(new Uri(Ns.Dcterms + "created")),
+            graph.CreateLiteralNode(created.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'"),
+                new Uri(Ns.Xsd + "dateTime")));
+
+        // The catalog is deliberately not SHACL-validated against the domain shapes:
+        // it is an index, not domain data, and the domain shapes would (correctly)
+        // complain that a bare collection IRI here has no title.
+        await _store.InsertAsync(graph, CatalogGraph, cancellationToken);
+
+        _logger.LogInformation(
+            "Catalogued collection {CollectionUri} in {Graph} for owner {OwnerUri}",
+            collectionUri, collectionGraph, ownerUri);
+    }
+
+    /// <summary>
+    /// The graph of one collection, if this user may read it. Returns null otherwise,
+    /// so a caller asking for someone else's collection gets the same answer as one
+    /// asking for a collection that does not exist.
+    /// </summary>
+    public async Task<Uri?> ResolveReadableGraphAsync(
+        VoxUser user, string collectionLocalName, CancellationToken cancellationToken = default)
+    {
+        var scope = await ScopeForAsync(user, cancellationToken);
+        var graph = _vocabulary.GraphForCollection(collectionLocalName);
+        return scope.Includes(graph) ? graph : null;
+    }
+}
+
+/// <summary>One row of the ownership index.</summary>
+public sealed record CatalogEntry(string Uri, string Graph, string? Created);

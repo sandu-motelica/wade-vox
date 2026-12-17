@@ -1,5 +1,6 @@
 using VDS.RDF;
 using Vox.CoreApi.Models;
+using Vox.CoreApi.Security;
 using Vox.CoreApi.Semantic;
 
 namespace Vox.CoreApi.Rdf;
@@ -20,30 +21,48 @@ public sealed class VocabularyWriteService
     private readonly IRdfStore _store;
     private readonly ShaclValidator _validator;
     private readonly VoxVocabulary _vocabulary;
+    private readonly CollectionCatalog _catalog;
     private readonly ILogger<VocabularyWriteService> _logger;
 
     public VocabularyWriteService(
         IRdfStore store,
         ShaclValidator validator,
         VoxVocabulary vocabulary,
+        CollectionCatalog catalog,
         ILogger<VocabularyWriteService> logger)
     {
         _store = store;
         _validator = validator;
         _vocabulary = vocabulary;
+        _catalog = catalog;
         _logger = logger;
     }
 
-    /// <summary>The named graph that holds one collection and everything in it.</summary>
+    /// <summary>
+    /// The named graph that holds one collection and everything in it.
+    ///
+    /// Delegates to the vocabulary so there is one definition of a collection's graph
+    /// IRI. Two definitions that agree today are two that can disagree tomorrow, and
+    /// here a disagreement means data written where authorization will not look.
+    /// </summary>
     public Uri GraphForCollection(string collectionLocalName) =>
-        new($"{_vocabulary.IdNamespace.Replace("/id/", "/graph/")}collection/{collectionLocalName}");
+        _vocabulary.GraphForCollection(collectionLocalName);
 
+    /// <summary>
+    /// Creates a collection owned by the authenticated caller.
+    ///
+    /// The owner is taken from <paramref name="owner"/> -- the identity the request
+    /// arrived with -- and never from the request body. A body-supplied owner would
+    /// let any caller create a collection in someone else's name, and, because
+    /// ownership is what the authorization scope is built from, read it back by
+    /// claiming that name afterwards.
+    /// </summary>
     public async Task<CollectionResponse> CreateCollectionAsync(
-        CreateCollectionRequest request, CancellationToken cancellationToken = default)
+        CreateCollectionRequest request, VoxUser owner, CancellationToken cancellationToken = default)
     {
         var localName = VoxUri.Mint(VoxUri.CollectionPrefix);
         var collectionUri = _vocabulary.Id(localName);
-        var ownerUri = _vocabulary.Id(VoxUri.Deterministic(VoxUri.UserPrefix, request.OwnerIdentifier));
+        var ownerUri = _catalog.OwnerUriFor(owner);
         var created = DateTimeOffset.UtcNow;
 
         var graph = new Graph();
@@ -51,7 +70,7 @@ public sealed class VocabularyWriteService
         var f = graph;
 
         var collection = f.CreateUriNode(collectionUri);
-        var owner = f.CreateUriNode(ownerUri);
+        var ownerNode = f.CreateUriNode(ownerUri);
 
         graph.Assert(collection, f.CreateUriNode(new Uri(Ns.Rdf + "type")),
             f.CreateUriNode(new Uri(Ns.Skos + "ConceptScheme")));
@@ -69,21 +88,31 @@ public sealed class VocabularyWriteService
         graph.Assert(collection, f.CreateUriNode(new Uri(Ns.Dcterms + "created")),
             f.CreateLiteralNode(created.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'"),
                 new Uri(Ns.Xsd + "dateTime")));
-        graph.Assert(collection, f.CreateUriNode(new Uri(Ns.Dcterms + "creator")), owner);
+        graph.Assert(collection, f.CreateUriNode(new Uri(Ns.Dcterms + "creator")), ownerNode);
         graph.Assert(collection, f.CreateUriNode(new Uri(Ns.Dcterms + "license")),
             f.CreateUriNode(new Uri("https://creativecommons.org/licenses/by/4.0/")));
 
         // The owner resource must exist and satisfy the Person shape, which forbids
         // personal data: only a pseudonymous identifier is stored.
-        graph.Assert(owner, f.CreateUriNode(new Uri(Ns.Rdf + "type")),
+        graph.Assert(ownerNode, f.CreateUriNode(new Uri(Ns.Rdf + "type")),
             f.CreateUriNode(new Uri(Ns.Schema + "Person")));
-        graph.Assert(owner, f.CreateUriNode(new Uri(Ns.Schema + "identifier")),
-            f.CreateLiteralNode(request.OwnerIdentifier));
+        graph.Assert(ownerNode, f.CreateUriNode(new Uri(Ns.Schema + "identifier")),
+            f.CreateLiteralNode(owner.Identifier));
 
         _validator.EnsureValid(graph);
-        await _store.InsertAsync(graph, GraphForCollection(localName), cancellationToken);
 
-        _logger.LogInformation("Created collection {CollectionUri}", collectionUri);
+        var collectionGraph = GraphForCollection(localName);
+        await _store.InsertAsync(graph, collectionGraph, cancellationToken);
+
+        // Only now is the collection reachable: until the catalog records ownership,
+        // the owner's scope does not include this graph and they cannot read it. That
+        // ordering is deliberate -- a failure here leaves a collection nobody can
+        // read, which is far safer than one everybody can.
+        await _catalog.RegisterAsync(collectionUri, collectionGraph, ownerUri, created, cancellationToken);
+
+        _logger.LogInformation(
+            "Created collection {CollectionUri} in {Graph} for {OwnerUri}",
+            collectionUri, collectionGraph, ownerUri);
 
         var titles = new Dictionary<string, string> { ["en"] = request.TitleEn };
         if (!string.IsNullOrWhiteSpace(request.TitleRo)) titles["ro"] = request.TitleRo!;

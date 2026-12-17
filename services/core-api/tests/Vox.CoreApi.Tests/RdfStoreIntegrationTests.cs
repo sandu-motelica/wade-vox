@@ -3,6 +3,7 @@ using VDS.RDF.Parsing;
 using VDS.RDF.Writing;
 using Vox.CoreApi.Models;
 using Vox.CoreApi.Rdf;
+using Vox.CoreApi.Security;
 using Xunit;
 
 namespace Vox.CoreApi.Tests;
@@ -20,6 +21,19 @@ public class RdfStoreIntegrationTests
 
     public RdfStoreIntegrationTests(FusekiFixture fuseki) => _fuseki = fuseki;
 
+    /// <summary>
+    /// The identity these tests write as. Collections are owned by it, so the scope
+    /// used to read them back is the one the application itself would resolve.
+    /// </summary>
+    private static readonly VoxUser TestOwner = new("test-owner");
+
+    /// <summary>The scope holding one collection, as the endpoints build it.</summary>
+    private GraphScope ScopeOf(string collectionId) =>
+        GraphScope.Of(_fuseki.Vocabulary.GraphForCollection(collectionId));
+
+    /// <summary>The graph holding the seed collection loaded by the load script.</summary>
+    private GraphScope SeedScope => ScopeOf("web-knowledge");
+
     [SkippableFact]
     public async Task A_collection_written_through_the_API_is_readable_through_SPARQL()
     {
@@ -28,8 +42,7 @@ public class RdfStoreIntegrationTests
         var collection = await _fuseki.Writer.CreateCollectionAsync(new CreateCollectionRequest(
             TitleEn: "Integration test collection",
             TitleRo: "Colecție de test",
-            Description: "Created by RdfStoreIntegrationTests.",
-            OwnerIdentifier: "test-owner"));
+            Description: "Created by RdfStoreIntegrationTests."), TestOwner);
 
         Assert.StartsWith("collection-", collection.Id);
 
@@ -43,7 +56,8 @@ public class RdfStoreIntegrationTests
         var rows = await _fuseki.Store.SelectAsync("q01-collection-terms",
             SparqlParameters.Empty
                 .WithUri("scheme", _fuseki.Vocabulary.Id(collection.Id))
-                .WithLanguage("lang", "ro"));
+                .WithLanguage("lang", "ro"),
+            ScopeOf(collection.Id));
 
         var labels = rows.Results
             .Select(r => r["label"] as ILiteralNode)
@@ -63,7 +77,7 @@ public class RdfStoreIntegrationTests
         const string romanianLabel = "Graf de cunoștințe";
 
         var collection = await _fuseki.Writer.CreateCollectionAsync(new CreateCollectionRequest(
-            "Diacritics test", null, null, "test-owner"));
+            "Diacritics test", null, null), TestOwner);
 
         await _fuseki.Writer.CreateConceptAsync(collection.Id, new CreateConceptRequest(
             PrefLabels: [new LabelInput("Knowledge Graph", "en"), new LabelInput(romanianLabel, "ro")],
@@ -72,7 +86,8 @@ public class RdfStoreIntegrationTests
         var rows = await _fuseki.Store.SelectAsync("q01-collection-terms",
             SparqlParameters.Empty
                 .WithUri("scheme", _fuseki.Vocabulary.Id(collection.Id))
-                .WithLanguage("lang", "ro"));
+                .WithLanguage("lang", "ro"),
+            ScopeOf(collection.Id));
 
         var label = rows.Results
             .Select(r => r["label"] as ILiteralNode)
@@ -89,7 +104,7 @@ public class RdfStoreIntegrationTests
         Skip.IfNot(_fuseki.Available, _fuseki.SkipReason);
 
         var collection = await _fuseki.Writer.CreateCollectionAsync(new CreateCollectionRequest(
-            "Rejection test", null, null, "test-owner"));
+            "Rejection test", null, null), TestOwner);
 
         // Two English prefLabels: rejected by the uniqueLang constraint.
         await Assert.ThrowsAsync<ShaclValidationException>(() =>
@@ -101,7 +116,8 @@ public class RdfStoreIntegrationTests
         var rows = await _fuseki.Store.SelectAsync("q01-collection-terms",
             SparqlParameters.Empty
                 .WithUri("scheme", _fuseki.Vocabulary.Id(collection.Id))
-                .WithLanguage("lang", "en"));
+                .WithLanguage("lang", "en"),
+            ScopeOf(collection.Id));
 
         Assert.Empty(rows.Results);
     }
@@ -141,12 +157,12 @@ public class RdfStoreIntegrationTests
 
         foreach (var (name, parameters) in selectQueries)
         {
-            var results = await _fuseki.Store.SelectAsync(name, parameters);
+            var results = await _fuseki.Store.SelectAsync(name, parameters, SeedScope);
             Assert.NotNull(results);
         }
 
         var exported = await _fuseki.Store.ConstructAsync("q10-export-collection",
-            SparqlParameters.Empty.WithUri("scheme", scheme));
+            SparqlParameters.Empty.WithUri("scheme", scheme), SeedScope);
         Assert.NotNull(exported);
     }
 
@@ -158,7 +174,8 @@ public class RdfStoreIntegrationTests
         // V03: one concept, denoted by an English surface form on an English page and
         // by a Romanian surface form on a Romanian page.
         var results = await _fuseki.Store.SelectAsync("q02-concept-sources",
-            SparqlParameters.Empty.WithUri("concept", _fuseki.Vocabulary.Id("semantic-web")));
+            SparqlParameters.Empty.WithUri("concept", _fuseki.Vocabulary.Id("semantic-web")),
+            SeedScope);
 
         Skip.If(results.Count == 0, "Seed data is not loaded; run scripts/load-semantic-assets.sh.");
 
@@ -178,7 +195,8 @@ public class RdfStoreIntegrationTests
         Skip.IfNot(_fuseki.Available, _fuseki.SkipReason);
 
         var exported = await _fuseki.Store.ConstructAsync("q10-export-collection",
-            SparqlParameters.Empty.WithUri("scheme", _fuseki.Vocabulary.Id("web-knowledge")));
+            SparqlParameters.Empty.WithUri("scheme", _fuseki.Vocabulary.Id("web-knowledge")),
+            SeedScope);
 
         Skip.If(exported.IsEmpty, "Seed data is not loaded; run scripts/load-semantic-assets.sh.");
 
@@ -200,7 +218,8 @@ public class RdfStoreIntegrationTests
         Skip.IfNot(_fuseki.Available, _fuseki.SkipReason);
 
         var exported = await _fuseki.Store.ConstructAsync("q10-export-collection",
-            SparqlParameters.Empty.WithUri("scheme", _fuseki.Vocabulary.Id("web-knowledge")));
+            SparqlParameters.Empty.WithUri("scheme", _fuseki.Vocabulary.Id("web-knowledge")),
+            SeedScope);
 
         Skip.If(exported.IsEmpty, "Seed data is not loaded; run scripts/load-semantic-assets.sh.");
 

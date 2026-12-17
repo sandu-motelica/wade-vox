@@ -19,15 +19,26 @@ a proposed match is a candidate until a person confirms it.
 
 ## Status
 
-**Phases P0 and P1 are complete.** The semantic foundation works end to end: RDF is
-stored persistently in Apache Jena Fuseki, SHACL validates every write, ten SPARQL
-queries drive real endpoints, and entity lookup against Wikidata and DBpedia is live.
+**Phases P0 to P3 are complete.** The semantic foundation works end to end: RDF is
+stored persistently in Apache Jena Fuseki, SHACL validates every write, thirteen
+SPARQL queries drive real endpoints, and entity linking against Wikidata and DBpedia
+is live and reviewable.
 
-The browser extension, the NLP service, the dashboard and the recommendation
-microservice are **not built yet** (phases P2–P4).
+What runs today: a Chrome MV3 extension that captures a page or a selection, a
+FastAPI/spaCy service that extracts multi-word terms in English and Romanian, a Core
+API with password authentication and per-user named-graph isolation, and a React
+dashboard for searching, editing and linking the vocabulary that comes out.
+
+The recommendation microservice, RDFa-rendered public pages and deployment are **not
+built yet** (phases P4–P7).
+
+**230 automated tests, all passing.** Extraction quality is measured against a
+hand-annotated evaluation set rather than asserted — see
+`tests/fixtures/evaluation/ANNOTATION-GUIDE.md` for what that measurement is and is
+not worth.
 
 See `docs/requirements-matrix.md` for the per-requirement status, and
-`docs/test-evidence/P1-integration-run.md` for the recorded transcript behind it.
+`docs/test-evidence/` for the recorded transcripts behind it.
 
 ## Running it
 
@@ -35,9 +46,27 @@ Requires Docker and Docker Compose.
 
 ```bash
 cp .env.example .env          # adjust CORE_API_HOST_PORT if 8080 is taken
+```
+
+Then set a signing key in `.env`. **The API refuses to start without one** — a default
+key committed to a repository would let anyone who has read it mint a token for any
+account, which is worse than having no authentication, because it looks like security.
+
+```bash
+openssl rand -base64 48       # paste as VOX_AUTH_SIGNING_KEY in .env
 docker compose up -d
 bash scripts/load-semantic-assets.sh
 ```
+
+The dashboard and the extension are separate:
+
+```bash
+cd apps/web && npm install && npm run dev     # http://127.0.0.1:5173
+bash scripts/build-extension.sh               # then Load unpacked from dist/extension
+```
+
+Guides: [`docs/user-guide/dashboard.md`](docs/user-guide/dashboard.md) and
+[`docs/user-guide/extension-installation.md`](docs/user-guide/extension-installation.md).
 
 Then:
 
@@ -70,13 +99,20 @@ python -m venv .venv-tools && ./.venv-tools/Scripts/pip install pyshacl==0.40.2
 semantic/      the heart of the project
   ontology/      the VoX vocabulary — only terms SKOS and friends do not already have
   shapes/        SHACL shapes, enforced before every write
-  queries/       ten versioned SPARQL queries, each with its expected result
+  queries/       thirteen versioned SPARQL queries, each with its expected result
   seed/          demo collection with verified Wikidata and DBpedia identifiers
 services/
   core-api/      ASP.NET Core 10 + dotNetRDF. The only writer to the graph
+  nlp/           FastAPI + spaCy. Receives text, returns terms; never sees the store
+apps/
+  extension/     Chrome MV3: captures the active page or the current selection
+  web/           React + TypeScript dashboard: search, edit, link, review
 infra/fuseki/    Apache Jena Fuseki 6.1.0 on TDB2, built from the official distribution
 contracts/       OpenAPI 3.1 description of what is actually implemented
-docs/            architecture, spike findings, requirements matrix, test evidence
+tests/
+  fixtures/evaluation/   hand-annotated gold set for extraction quality
+  integration/           query checks and the extraction evaluation harness
+docs/            architecture, user guides, requirements matrix, test evidence
 ```
 
 ## Design commitments

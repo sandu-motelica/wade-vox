@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>VoX popup — development preview</title>
+  <link rel="stylesheet" href="../popup.css">
+  <style>
+    /* The popup is 390px wide inside Chrome; the frame below reproduces that so the
+       preview shows the real layout rather than a stretched one. */
+    html, body.preview-host { width: auto; max-height: none; background: #f2f4f6; margin: 0; }
+    .preview-frame {
+      width: 390px; margin: 0 auto; background: var(--bg);
+      border: 1px solid #c9ced4; border-radius: 8px; overflow: hidden;
+      box-shadow: 0 2px 10px rgba(0,0,0,.08);
+    }
+    .preview-note {
+      width: 390px; margin: 10px auto 8px; font: 11px/1.4 system-ui, sans-serif;
+      color: #5c6670; text-align: center;
+    }
+  </style>
+</head>
+<body class="preview-host">
+  <p class="preview-note">
+    Development preview: the extension popup rendered in a tab.
+    Same popup.html, popup.css and popup.js the packaged extension uses,
+    talking to the running Core API. The Chrome extension APIs are stubbed below.
+  </p>
+  <div class="preview-frame" id="frame"></div>
+
+  <!-- Stubs for the three Chrome APIs the popup uses. Nothing else is faked: the
+       popup's own code, the network calls and the rendered results are real. -->
+  <script>
+    const CAPTURE_URL = new URLSearchParams(location.search).get('page')
+      || 'https://en.wikipedia.org/wiki/Knowledge_graph';
+    const CAPTURE_FILE = new URLSearchParams(location.search).get('file') || 'en-kg.html';
+
+    window.chrome = {
+      storage: {
+        local: {
+          async get(keys) {
+            const out = {};
+            for (const key of [].concat(keys)) {
+              const value = localStorage.getItem('vox.' + key);
+              if (value !== null) out[key] = value;
+            }
+            return out;
+          },
+          async set(items) {
+            for (const [key, value] of Object.entries(items)) {
+              localStorage.setItem('vox.' + key, value);
+            }
+          },
+        },
+      },
+      tabs: {
+        async query() { return [{ id: 1, url: CAPTURE_URL }]; },
+      },
+      runtime: {
+        lastError: null,
+        // Stands in for the service worker injecting capture.js: serves a real page
+        // previously fetched from the live web, so extraction runs on real HTML.
+        sendMessage(message, callback) {
+          fetch('captures/' + CAPTURE_FILE)
+            .then((r) => r.text())
+            .then((html) => callback({
+              ok: true,
+              result: {
+                html, url: CAPTURE_URL, title: null, language: null,
+                isSelection: false, selectionLength: 0,
+              },
+            }))
+            .catch((e) => callback({ ok: false, error: String(e) }));
+        },
+      },
+    };
+  </script>
+
+  <script type="module">
+    // Loads the real popup markup and the real popup script, so what is on screen is
+    // the shipped UI rather than a reproduction of it.
+    const markup = await fetch('../popup.html').then((r) => r.text());
+    const parsed = new DOMParser().parseFromString(markup, 'text/html');
+    document.getElementById('frame').append(...parsed.body.children);
+
+    await import('../src/popup.js');
+    document.dispatchEvent(new Event('DOMContentLoaded'));
+  </script>
+</body>
+</html>
