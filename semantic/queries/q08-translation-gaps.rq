@@ -1,0 +1,29 @@
+# q08 — Multilingual coverage: which concepts have both labels, and which are missing one.
+#
+# Purpose: the internationalization panel (V03/V06). Reports coverage honestly instead
+# of silently hiding concepts that exist in one language only.
+#
+# Parameters: ?scheme (IRI).
+#
+# Expected on seed data with ?scheme = id:web-knowledge:
+#   7 concepts with hasEn and hasRo both true; id:natural-language-processing with
+#   hasRo false and missingLanguage "ro".
+
+PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+
+SELECT ?concept ?enLabel ?roLabel ?hasEn ?hasRo ?missingLanguage
+WHERE {
+  ?concept a skos:Concept ;
+           skos:inScheme ?scheme .
+
+  OPTIONAL { ?concept skos:prefLabel ?enLabel . FILTER(LANGMATCHES(LANG(?enLabel), "en")) }
+  OPTIONAL { ?concept skos:prefLabel ?roLabel . FILTER(LANGMATCHES(LANG(?roLabel), "ro")) }
+
+  BIND(BOUND(?enLabel) AS ?hasEn)
+  BIND(BOUND(?roLabel) AS ?hasRo)
+  BIND(
+    IF(!BOUND(?enLabel) && !BOUND(?roLabel), "en,ro",
+    IF(!BOUND(?enLabel), "en",
+    IF(!BOUND(?roLabel), "ro", ""))) AS ?missingLanguage)
+}
+ORDER BY ?missingLanguage ?concept

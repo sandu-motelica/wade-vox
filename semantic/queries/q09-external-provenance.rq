@@ -1,0 +1,47 @@
+# q09 — Concepts linked to an external knowledge base, with full provenance.
+#
+# Purpose: the evidence query for V04. For every concept that carries an external
+# mapping it reports the target IRI, which knowledge base it came from, how it was
+# produced, how confident the system was, who reviewed it and when. Nothing about an
+# external entity is asserted without this trail.
+#
+# Parameters: ?scheme (IRI).
+#
+# Expected on seed data with ?scheme = id:web-knowledge:
+#   5 mappings — 3 Confirmed (Q54837, Q54872, dbr:Linked_data), 1 Candidate
+#   (Q33002955) and 1 Rejected (Q648625). Only the confirmed ones carry a SKOS
+#   mapping relation in ?skosRelation.
+
+PREFIX skos:    <http://www.w3.org/2004/02/skos/core#>
+PREFIX vox:     <https://example.org/vox/vocab#>
+PREFIX prov:    <http://www.w3.org/ns/prov#>
+PREFIX dcterms: <http://purl.org/dc/terms/>
+PREFIX rdfs:    <http://www.w3.org/2000/01/rdf-schema#>
+
+SELECT ?concept ?conceptLabel ?target ?sourceLabel ?sourceLicense ?status
+       ?score ?method ?explanation ?generatedAt ?skosRelation
+WHERE {
+  ?concept a skos:Concept ;
+           skos:inScheme ?scheme ;
+           skos:prefLabel ?conceptLabel .
+  FILTER(LANGMATCHES(LANG(?conceptLabel), "en"))
+
+  ?mapping vox:mappingSubject ?concept ;
+           vox:mappingTarget  ?target ;
+           vox:mappingSource  ?source ;
+           vox:mappingStatus  ?status ;
+           vox:mappingMethod  ?method ;
+           prov:generatedAtTime ?generatedAt .
+
+  OPTIONAL { ?mapping vox:mappingScore ?score }
+  OPTIONAL { ?mapping vox:mappingExplanation ?explanation }
+  OPTIONAL { ?source  rdfs:label ?sourceLabel }
+  OPTIONAL { ?source  dcterms:license ?sourceLicense }
+
+  # The SKOS relation exists only where a mapping was confirmed.
+  OPTIONAL {
+    ?concept ?skosRelation ?target .
+    FILTER(?skosRelation IN (skos:exactMatch, skos:closeMatch, skos:broadMatch, skos:narrowMatch))
+  }
+}
+ORDER BY ?conceptLabel ?status

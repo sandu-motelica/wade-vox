@@ -1,0 +1,321 @@
+# VoX demo seed data — "Web Knowledge" collection, Learning & Research domain.
+#
+# This file is project-originated demo data (CC BY 4.0, see DATA-LICENSE.md), with
+# two deliberate exceptions marked below: the external target IRIs of confirmed
+# mappings are real identifiers in Wikidata and DBpedia, verified against those
+# endpoints on 2026-12-17 (see docs/spike/P1-external-sources.md). No identifier in
+# this file is invented.
+#
+# The file also exercises the multilingual requirement: every concept carries an
+# English and a Romanian prefLabel, and Romanian diacritics are written with the
+# correct comma-below characters (ș U+0219, ț U+021B), not the cedilla look-alikes.
+
+@prefix vox:     <https://example.org/vox/vocab#> .
+@prefix id:      <https://example.org/vox/id/> .
+@prefix skos:    <http://www.w3.org/2004/02/skos/core#> .
+@prefix schema:  <https://schema.org/> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix prov:    <http://www.w3.org/ns/prov#> .
+@prefix xsd:     <http://www.w3.org/2001/XMLSchema#> .
+@prefix wd:      <http://www.wikidata.org/entity/> .
+@prefix dbr:     <http://dbpedia.org/resource/> .
+
+# --------------------------------------------------------------------------
+# Pseudonymous demo users. No personal data: identifiers only.
+# --------------------------------------------------------------------------
+
+id:user-alice
+    a schema:Person ;
+    schema:identifier "demo-alice" ;
+    vox:preferredLanguage "en" ;
+    vox:hasPreference id:pref-alice-semweb , id:pref-alice-nlp .
+
+id:pref-alice-semweb
+    a vox:TopicPreference ;
+    vox:preferredTopic id:semantic-web ;
+    vox:preferenceWeight 0.9 .
+
+id:pref-alice-nlp
+    a vox:TopicPreference ;
+    vox:preferredTopic id:natural-language-processing ;
+    vox:preferenceWeight 0.4 .
+
+id:user-bogdan
+    a schema:Person ;
+    schema:identifier "demo-bogdan" ;
+    vox:preferredLanguage "ro" ;
+    vox:hasPreference id:pref-bogdan-db .
+
+id:pref-bogdan-db
+    a vox:TopicPreference ;
+    vox:preferredTopic id:knowledge-graph ;
+    vox:preferenceWeight 0.8 .
+
+# --------------------------------------------------------------------------
+# Collection (SKOS concept scheme)
+# --------------------------------------------------------------------------
+
+id:web-knowledge
+    a skos:ConceptScheme ;
+    dcterms:title "Web Knowledge"@en , "Cunoștințe web"@ro ;
+    dcterms:description "Vocabulary built while reading Semantic Web documentation."@en ;
+    dcterms:created "2026-12-17T09:00:00Z"^^xsd:dateTime ;
+    dcterms:creator id:user-alice ;
+    dcterms:license <https://creativecommons.org/licenses/by/4.0/> ;
+    skos:hasTopConcept id:semantic-web .
+
+# --------------------------------------------------------------------------
+# Captured pages
+# --------------------------------------------------------------------------
+
+id:page-rdf-primer
+    a schema:WebPage ;
+    schema:url <https://www.w3.org/TR/rdf11-primer/> ;
+    schema:name "RDF 1.1 Primer"@en ;
+    dcterms:language "en" ;
+    prov:generatedAtTime "2026-12-17T09:05:00Z"^^xsd:dateTime .
+
+id:page-skos-primer
+    a schema:WebPage ;
+    schema:url <https://www.w3.org/TR/skos-primer/> ;
+    schema:name "SKOS Simple Knowledge Organization System Primer"@en ;
+    dcterms:language "en" ;
+    prov:generatedAtTime "2026-12-17T09:07:00Z"^^xsd:dateTime .
+
+id:page-web-semantic-ro
+    a schema:WebPage ;
+    schema:url <https://ro.wikipedia.org/wiki/Web_semantic> ;
+    schema:name "Web semantic"@ro ;
+    dcterms:language "ro" ;
+    prov:generatedAtTime "2026-12-17T09:12:00Z"^^xsd:dateTime .
+
+# --------------------------------------------------------------------------
+# Concepts
+# --------------------------------------------------------------------------
+
+id:semantic-web
+    a skos:Concept ;
+    skos:prefLabel "Semantic Web"@en , "Web semantic"@ro ;
+    skos:altLabel "Web of Data"@en , "Webul semantic"@ro ;
+    skos:definition "An extension of the Web in which information is given well-defined meaning so that machines can process it."@en ;
+    skos:inScheme id:web-knowledge ;
+    skos:narrower id:linked-data , id:knowledge-graph ;
+    skos:related id:ontology .
+
+id:linked-data
+    a skos:Concept ;
+    skos:prefLabel "Linked Data"@en , "Date interconectate"@ro ;
+    skos:definition "A set of practices for publishing structured data so that it can be interlinked across datasets."@en ;
+    skos:inScheme id:web-knowledge ;
+    skos:broader id:semantic-web ;
+    skos:related id:rdf .
+
+id:knowledge-graph
+    a skos:Concept ;
+    skos:prefLabel "Knowledge Graph"@en , "Graf de cunoștințe"@ro ;
+    skos:definition "An information repository structured as a graph of entities and the relationships between them."@en ;
+    skos:inScheme id:web-knowledge ;
+    skos:broader id:semantic-web .
+
+id:rdf
+    a skos:Concept ;
+    skos:prefLabel "Resource Description Framework"@en , "Cadrul de descriere a resurselor"@ro ;
+    skos:altLabel "RDF"@en , "RDF"@ro ;
+    skos:definition "A graph-based data model for describing resources as subject-predicate-object triples."@en ;
+    skos:inScheme id:web-knowledge ;
+    skos:related id:linked-data , id:sparql .
+
+id:sparql
+    a skos:Concept ;
+    skos:prefLabel "SPARQL"@en , "SPARQL"@ro ;
+    skos:definition "The query language and protocol for RDF data."@en ;
+    skos:inScheme id:web-knowledge ;
+    skos:related id:rdf .
+
+id:ontology
+    a skos:Concept ;
+    skos:prefLabel "Ontology"@en , "Ontologie"@ro ;
+    skos:definition "A formal specification of the concepts of a domain and of the relations between them."@en ;
+    skos:inScheme id:web-knowledge ;
+    skos:related id:semantic-web .
+
+# A concept deliberately left without a Romanian label, so that the
+# translation-gap query (q08) has something real to find.
+id:natural-language-processing
+    a skos:Concept ;
+    skos:prefLabel "Natural Language Processing"@en ;
+    skos:altLabel "NLP"@en ;
+    skos:inScheme id:web-knowledge .
+
+# A concept deliberately left without any accepted mapping, so that the
+# unmapped-concepts query (q03) has something real to find.
+id:thesaurus
+    a skos:Concept ;
+    skos:prefLabel "Thesaurus"@en , "Tezaur"@ro ;
+    skos:inScheme id:web-knowledge .
+
+# --------------------------------------------------------------------------
+# Term occurrences
+# --------------------------------------------------------------------------
+
+id:occ-1
+    a vox:TermOccurrence ;
+    vox:denotes id:semantic-web ;
+    vox:surfaceForm "Semantic Web"@en ;
+    vox:normalizedForm "semantic web" ;
+    vox:context "The Semantic Web is a Web of Data." ;
+    vox:occursIn id:page-rdf-primer ;
+    vox:extractionScore 0.92 ;
+    prov:wasDerivedFrom id:page-rdf-primer ;
+    prov:generatedAtTime "2026-12-17T09:05:30Z"^^xsd:dateTime .
+
+id:occ-2
+    a vox:TermOccurrence ;
+    vox:denotes id:rdf ;
+    vox:surfaceForm "RDF"@en ;
+    vox:normalizedForm "rdf" ;
+    vox:context "RDF is a standard model for data interchange on the Web." ;
+    vox:occursIn id:page-rdf-primer ;
+    vox:extractionScore 0.97 ;
+    prov:wasDerivedFrom id:page-rdf-primer ;
+    prov:generatedAtTime "2026-12-17T09:05:31Z"^^xsd:dateTime .
+
+id:occ-3
+    a vox:TermOccurrence ;
+    vox:denotes id:linked-data ;
+    vox:surfaceForm "Linked Data"@en ;
+    vox:normalizedForm "linked data" ;
+    vox:context "Linked Data lies at the heart of what the Semantic Web is all about." ;
+    vox:occursIn id:page-skos-primer ;
+    vox:extractionScore 0.81 ;
+    prov:wasDerivedFrom id:page-skos-primer ;
+    prov:generatedAtTime "2026-12-17T09:07:12Z"^^xsd:dateTime .
+
+# The same concept, denoted by a Romanian surface form on a Romanian page.
+# This pair is the concrete evidence for requirement V03.
+id:occ-4
+    a vox:TermOccurrence ;
+    vox:denotes id:semantic-web ;
+    vox:surfaceForm "Web semantic"@ro ;
+    vox:normalizedForm "web semantic" ;
+    vox:context "Webul semantic este o extensie a webului actual." ;
+    vox:occursIn id:page-web-semantic-ro ;
+    vox:extractionScore 0.88 ;
+    prov:wasDerivedFrom id:page-web-semantic-ro ;
+    prov:generatedAtTime "2026-12-17T09:12:20Z"^^xsd:dateTime .
+
+id:occ-5
+    a vox:TermOccurrence ;
+    vox:denotes id:knowledge-graph ;
+    vox:surfaceForm "graf de cunoștințe"@ro ;
+    vox:normalizedForm "graf de cunostinte" ;
+    vox:context "Un graf de cunoștințe leagă entități prin relații explicite." ;
+    vox:occursIn id:page-web-semantic-ro ;
+    vox:extractionScore 0.74 ;
+    prov:wasDerivedFrom id:page-web-semantic-ro ;
+    prov:generatedAtTime "2026-12-17T09:12:41Z"^^xsd:dateTime .
+
+# --------------------------------------------------------------------------
+# Concept mappings.
+# Target IRIs below were verified live against Wikidata and DBpedia on 2026-12-17.
+# --------------------------------------------------------------------------
+
+id:map-1
+    a vox:ConceptMapping ;
+    vox:mappingSubject id:semantic-web ;
+    vox:mappingTarget wd:Q54837 ;
+    vox:mappingSource vox:Wikidata ;
+    vox:mappingScore 0.95 ;
+    vox:mappingMethod "wikidata-search" ;
+    vox:mappingStatus vox:Confirmed ;
+    vox:mappingExplanation "Exact label match in English and a description mentioning the Web and machine-readable data."@en ;
+    prov:generatedAtTime "2026-12-17T09:06:00Z"^^xsd:dateTime .
+
+id:map-2
+    a vox:ConceptMapping ;
+    vox:mappingSubject id:rdf ;
+    vox:mappingTarget wd:Q54872 ;
+    vox:mappingSource vox:Wikidata ;
+    vox:mappingScore 0.93 ;
+    vox:mappingMethod "wikidata-search" ;
+    vox:mappingStatus vox:Confirmed ;
+    vox:mappingExplanation "Alias match on 'RDF' with a description naming it a W3C data model."@en ;
+    prov:generatedAtTime "2026-12-17T09:06:05Z"^^xsd:dateTime .
+
+id:map-3
+    a vox:ConceptMapping ;
+    vox:mappingSubject id:linked-data ;
+    vox:mappingTarget dbr:Linked_data ;
+    vox:mappingSource vox:DBpedia ;
+    vox:mappingScore 0.87 ;
+    vox:mappingMethod "dbpedia-sparql" ;
+    vox:mappingStatus vox:Confirmed ;
+    vox:mappingExplanation "Case-insensitive match on the English rdfs:label 'Linked data' of the DBpedia resource, typed dbo:AcademicSubject. closeMatch rather than exactMatch because the DBpedia resource is broader than the practice-set sense used here."@en ;
+    prov:generatedAtTime "2026-12-17T09:07:40Z"^^xsd:dateTime .
+
+# An unconfirmed candidate. Note it carries NO SKOS mapping relation on the concept:
+# a candidate is a proposal, not an assertion of identity.
+id:map-4
+    a vox:ConceptMapping ;
+    vox:mappingSubject id:knowledge-graph ;
+    vox:mappingTarget wd:Q33002955 ;
+    vox:mappingSource vox:Wikidata ;
+    vox:mappingScore 0.71 ;
+    vox:mappingMethod "wikidata-search" ;
+    vox:mappingStatus vox:Candidate ;
+    vox:mappingExplanation "Label match, but the search also returned 'Google Knowledge Graph' (Q648625) with a comparable score, so the choice needs review."@en ;
+    prov:generatedAtTime "2026-12-17T09:13:00Z"^^xsd:dateTime .
+
+# A rejected candidate, retained so the same wrong suggestion is not offered again.
+id:map-5
+    a vox:ConceptMapping ;
+    vox:mappingSubject id:knowledge-graph ;
+    vox:mappingTarget wd:Q648625 ;
+    vox:mappingSource vox:Wikidata ;
+    vox:mappingScore 0.68 ;
+    vox:mappingMethod "wikidata-search" ;
+    vox:mappingStatus vox:Rejected ;
+    vox:mappingExplanation "Alias match, but this entity is Google's product, not the general notion."@en ;
+    prov:generatedAtTime "2026-12-17T09:13:01Z"^^xsd:dateTime .
+
+# --------------------------------------------------------------------------
+# SKOS mapping relations materialised ONLY for confirmed mappings.
+# exactMatch is used where the external entity denotes the same notion;
+# closeMatch where the match is good but not an identity claim.
+# --------------------------------------------------------------------------
+
+id:semantic-web skos:exactMatch wd:Q54837 .
+id:rdf          skos:exactMatch wd:Q54872 .
+id:linked-data  skos:closeMatch dbr:Linked_data .
+
+# --------------------------------------------------------------------------
+# Interactions (behaviour signal for the recommender)
+# --------------------------------------------------------------------------
+
+id:int-1
+    a vox:Interaction ;
+    vox:interactionActor id:user-alice ;
+    vox:interactionTarget id:semantic-web ;
+    vox:interactionType vox:Saved ;
+    prov:generatedAtTime "2026-12-17T09:06:10Z"^^xsd:dateTime .
+
+id:int-2
+    a vox:Interaction ;
+    vox:interactionActor id:user-alice ;
+    vox:interactionTarget id:map-1 ;
+    vox:interactionType vox:AcceptedMapping ;
+    prov:generatedAtTime "2026-12-17T09:06:12Z"^^xsd:dateTime .
+
+id:int-3
+    a vox:Interaction ;
+    vox:interactionActor id:user-bogdan ;
+    vox:interactionTarget id:knowledge-graph ;
+    vox:interactionType vox:Viewed ;
+    prov:generatedAtTime "2026-12-17T09:14:00Z"^^xsd:dateTime .
+
+id:int-4
+    a vox:Interaction ;
+    vox:interactionActor id:user-bogdan ;
+    vox:interactionTarget id:map-5 ;
+    vox:interactionType vox:RejectedMapping ;
+    prov:generatedAtTime "2026-12-17T09:14:05Z"^^xsd:dateTime .

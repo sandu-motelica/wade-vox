@@ -1,0 +1,79 @@
+# q10 — CONSTRUCT export of a shared collection.
+#
+# Purpose: the export endpoint (Turtle / JSON-LD) and the public resource page. This
+# is a CONSTRUCT, not a SELECT: it emits a self-contained RDF graph that a third party
+# can consume without knowing VoX's internal structure.
+#
+# What is deliberately NOT exported: user identifiers, preferences, interactions and
+# rejected mappings. An export is a vocabulary, not a behavioural record.
+#
+# Parameters: ?scheme (IRI).
+#
+# Expected on seed data with ?scheme = id:web-knowledge:
+#   The scheme, its 8 concepts with labels, definitions and SKOS relations, the pages
+#   they came from, and only the confirmed external mappings. No vox:Interaction,
+#   no vox:TopicPreference and no schema:Person triple appears in the output.
+
+PREFIX skos:    <http://www.w3.org/2004/02/skos/core#>
+PREFIX vox:     <https://example.org/vox/vocab#>
+PREFIX schema:  <https://schema.org/>
+PREFIX dcterms: <http://purl.org/dc/terms/>
+PREFIX prov:    <http://www.w3.org/ns/prov#>
+
+CONSTRUCT {
+  ?scheme a skos:ConceptScheme ;
+          dcterms:title ?schemeTitle ;
+          dcterms:created ?schemeCreated ;
+          dcterms:license ?schemeLicense .
+
+  ?concept a skos:Concept ;
+           skos:inScheme ?scheme ;
+           skos:prefLabel ?prefLabel ;
+           skos:altLabel ?altLabel ;
+           skos:definition ?definition ;
+           skos:broader ?broader ;
+           skos:related ?related ;
+           ?matchRelation ?matchTarget .
+
+  ?occurrence a vox:TermOccurrence ;
+              vox:denotes ?concept ;
+              vox:surfaceForm ?surfaceForm ;
+              vox:occursIn ?page ;
+              prov:wasDerivedFrom ?page .
+
+  ?page a schema:WebPage ;
+        schema:url ?pageUrl ;
+        dcterms:language ?pageLanguage .
+}
+WHERE {
+  ?scheme a skos:ConceptScheme ;
+          dcterms:title ?schemeTitle ;
+          dcterms:created ?schemeCreated .
+  OPTIONAL { ?scheme dcterms:license ?schemeLicense }
+
+  ?concept a skos:Concept ;
+           skos:inScheme ?scheme ;
+           skos:prefLabel ?prefLabel .
+
+  OPTIONAL { ?concept skos:altLabel ?altLabel }
+  OPTIONAL { ?concept skos:definition ?definition }
+  OPTIONAL { ?concept skos:broader ?broader }
+  OPTIONAL { ?concept skos:related ?related }
+
+  # Only confirmed mappings leave the system.
+  OPTIONAL {
+    ?concept ?matchRelation ?matchTarget .
+    FILTER(?matchRelation IN (skos:exactMatch, skos:closeMatch))
+    ?confirmed vox:mappingSubject ?concept ;
+               vox:mappingTarget  ?matchTarget ;
+               vox:mappingStatus  vox:Confirmed .
+  }
+
+  OPTIONAL {
+    ?occurrence vox:denotes  ?concept ;
+                vox:surfaceForm ?surfaceForm ;
+                vox:occursIn ?page .
+    ?page schema:url ?pageUrl ;
+          dcterms:language ?pageLanguage .
+  }
+}

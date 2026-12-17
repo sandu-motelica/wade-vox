@@ -1,0 +1,35 @@
+# q02 — Sources and occurrences of one concept, with capture dates.
+#
+# Purpose: the Term Detail screen. Shows where a term was actually seen, in which
+# surface form and in which language, with the provenance chain intact.
+#
+# Parameters: ?concept (IRI).
+#
+# Expected on seed data with ?concept = id:semantic-web:
+#   2 rows — "Semantic Web"@en from the RDF Primer page, and "Web semantic"@ro from
+#   the Romanian Wikipedia page. This pair is the concrete evidence for V03.
+
+PREFIX skos:    <http://www.w3.org/2004/02/skos/core#>
+PREFIX vox:     <https://example.org/vox/vocab#>
+PREFIX schema:  <https://schema.org/>
+PREFIX dcterms: <http://purl.org/dc/terms/>
+PREFIX prov:    <http://www.w3.org/ns/prov#>
+
+SELECT ?occurrence ?surfaceForm ?surfaceLang ?context ?page ?pageUrl ?pageTitle
+       ?pageLanguage ?capturedAt ?score
+WHERE {
+  ?occurrence vox:denotes   ?concept ;
+              vox:surfaceForm ?surfaceForm ;
+              vox:occursIn  ?page .
+
+  ?page schema:url ?pageUrl ;
+        dcterms:language ?pageLanguage ;
+        prov:generatedAtTime ?capturedAt .
+
+  OPTIONAL { ?page       schema:name        ?pageTitle }
+  OPTIONAL { ?occurrence vox:context        ?context }
+  OPTIONAL { ?occurrence vox:extractionScore ?score }
+
+  BIND(LANG(?surfaceForm) AS ?surfaceLang)
+}
+ORDER BY ?capturedAt

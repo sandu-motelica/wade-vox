@@ -1,0 +1,34 @@
+# q04 — Concepts seen across the largest number of distinct documents.
+#
+# Purpose: the Overview screen, and the content signal of the recommender. Counts
+# DISTINCT pages, not occurrences, so a term repeated many times on one page does not
+# outrank a term that genuinely recurs across sources.
+#
+# Parameters: ?scheme (IRI), ?lang (BCP 47 tag).
+#
+# Expected on seed data with ?scheme = id:web-knowledge:
+#   id:semantic-web first with documentCount 2 (the English primer and the Romanian
+#   page); every other mentioned concept with documentCount 1.
+
+PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+PREFIX vox:  <https://example.org/vox/vocab#>
+
+SELECT ?concept ?label
+       (COUNT(DISTINCT ?page) AS ?documentCount)
+       (COUNT(DISTINCT ?occ) AS ?occurrenceCount)
+       (COUNT(DISTINCT ?surfaceLang) AS ?languageCount)
+WHERE {
+  ?concept a skos:Concept ;
+           skos:inScheme ?scheme ;
+           skos:prefLabel ?label .
+  FILTER(LANGMATCHES(LANG(?label), ?lang))
+
+  ?occ vox:denotes     ?concept ;
+       vox:occursIn    ?page ;
+       vox:surfaceForm ?surface .
+
+  BIND(LANG(?surface) AS ?surfaceLang)
+}
+GROUP BY ?concept ?label
+HAVING(COUNT(DISTINCT ?page) > 0)
+ORDER BY DESC(?documentCount) DESC(?occurrenceCount)

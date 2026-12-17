@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Vox.CoreApi/Vox.CoreApi.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Vox.CoreApi.Tests/Vox.CoreApi.Tests.csproj" />
+  </Folder>
+</Solution>

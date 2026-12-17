@@ -1,0 +1,42 @@
+# q05 — Semantic neighbours of a concept, including ancestors via property paths.
+#
+# Purpose: the Semantic Graph screen. Uses SPARQL 1.1 property paths (skos:broader+)
+# so that transitive ancestors are reachable without materialising them, and reports
+# how each neighbour is related.
+#
+# Parameters: ?concept (IRI), ?lang (BCP 47 tag).
+#
+# Expected on seed data with ?concept = id:linked-data:
+#   id:semantic-web as "broader" at depth 1 (direct) and also reachable transitively;
+#   id:rdf as "related"; id:knowledge-graph as "sibling" (shares the broader concept).
+
+PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+
+SELECT DISTINCT ?neighbour ?neighbourLabel ?relation
+WHERE {
+  {
+    ?concept skos:broader ?neighbour .
+    BIND("broader" AS ?relation)
+  } UNION {
+    ?concept skos:narrower ?neighbour .
+    BIND("narrower" AS ?relation)
+  } UNION {
+    ?concept skos:related|^skos:related ?neighbour .
+    BIND("related" AS ?relation)
+  } UNION {
+    # Transitive ancestors beyond the direct parent.
+    ?concept skos:broader/skos:broader+ ?neighbour .
+    BIND("ancestor" AS ?relation)
+  } UNION {
+    # Siblings: concepts sharing a direct broader concept.
+    ?concept skos:broader ?parent .
+    ?neighbour skos:broader ?parent .
+    FILTER(?neighbour != ?concept)
+    BIND("sibling" AS ?relation)
+  }
+
+  ?neighbour skos:prefLabel ?neighbourLabel .
+  FILTER(LANGMATCHES(LANG(?neighbourLabel), ?lang))
+  FILTER(?neighbour != ?concept)
+}
+ORDER BY ?relation ?neighbourLabel

@@ -1,0 +1,30 @@
+# q06 — Other concepts that appear in the same documents as a given concept.
+#
+# Purpose: the "people who read this also collected" content signal. This is a
+# co-occurrence measure computed in SPARQL over the real graph, not a heuristic
+# computed in application code.
+#
+# Parameters: ?concept (IRI), ?lang (BCP 47 tag).
+#
+# Expected on seed data with ?concept = id:semantic-web:
+#   id:rdf (shares the RDF Primer page) and id:knowledge-graph (shares the Romanian
+#   page), each with sharedDocuments 1.
+
+PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+PREFIX vox:  <https://example.org/vox/vocab#>
+
+SELECT ?other ?otherLabel (COUNT(DISTINCT ?page) AS ?sharedDocuments)
+WHERE {
+  ?occA vox:denotes  ?concept ;
+        vox:occursIn ?page .
+
+  ?occB vox:denotes  ?other ;
+        vox:occursIn ?page .
+
+  FILTER(?other != ?concept)
+
+  ?other skos:prefLabel ?otherLabel .
+  FILTER(LANGMATCHES(LANG(?otherLabel), ?lang))
+}
+GROUP BY ?other ?otherLabel
+ORDER BY DESC(?sharedDocuments) ?otherLabel

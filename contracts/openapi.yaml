@@ -1,0 +1,543 @@
+openapi: 3.1.0
+info:
+  title: VoX Core API
+  version: 0.1.0-P1
+  summary: Web Vocabulary Extractor — multilingual vocabularies from HTML, linked to knowledge models.
+  description: |
+    This document describes the endpoints implemented at the end of phase P1.
+
+    It is deliberately not the full contract from the implementation plan: the
+    extraction, mapping, graph, recommendation, profile and sharing endpoints are
+    added in P2–P5, as they are implemented. An endpoint appears here only once it
+    exists and is tested, so that this file can be trusted as a description of the
+    running system rather than of an intention.
+
+    **RDF is the source of truth.** Every resource in this API is a view over a graph
+    stored in Apache Jena Fuseki, and every read is served by a versioned SPARQL
+    query from `semantic/queries/`.
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+  contact:
+    name: VoX project repository
+    url: https://github.com/
+
+servers:
+  - url: http://localhost:8080
+    description: Local development (docker compose)
+
+tags:
+  - name: Collections
+    description: Vocabularies, modelled as SKOS concept schemes.
+  - name: Concepts
+    description: Terms in a collection, modelled as SKOS concepts.
+  - name: Linking
+    description: Candidate entities from external knowledge bases.
+  - name: Operations
+    description: Health and contract.
+
+paths:
+  /health:
+    get:
+      tags: [Operations]
+      operationId: getHealth
+      summary: Liveness of the API and reachability of the triple store.
+      responses:
+        '200':
+          description: The API is up and the triple store answered.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Health' }
+              example:
+                status: healthy
+                tripleStore: { reachable: true, tripleCount: 387, error: null }
+                sparqlQueries: [q01-collection-terms, q02-concept-sources]
+        '503':
+          description: The API is up but the triple store is unreachable.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Health' }
+
+  /api/v1/collections:
+    post:
+      tags: [Collections]
+      operationId: createCollection
+      summary: Creates a collection as a SKOS concept scheme in its own named graph.
+      description: |
+        The payload is turned into RDF, validated against `semantic/shapes/vox-shapes.ttl`,
+        and only then written. A payload that violates the semantic model returns 422 and
+        stores nothing.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateCollectionRequest' }
+            examples:
+              bilingual:
+                summary: A collection titled in both supported languages
+                value:
+                  titleEn: Web Knowledge
+                  titleRo: Cunoștințe web
+                  description: Vocabulary built while reading Semantic Web documentation.
+                  ownerIdentifier: demo-alice
+      responses:
+        '201':
+          description: Created.
+          headers:
+            Location:
+              schema: { type: string }
+              description: Path of the new collection.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Collection' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '422': { $ref: '#/components/responses/ShaclRejected' }
+
+  /api/v1/collections/{collectionId}/concepts:
+    post:
+      tags: [Concepts]
+      operationId: createConcept
+      summary: Adds a SKOS concept to a collection.
+      description: |
+        At most one `skos:prefLabel` per language is allowed; this is enforced by SHACL,
+        not only by the request schema, so the constraint holds for every write path.
+      parameters:
+        - $ref: '#/components/parameters/CollectionId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateConceptRequest' }
+            examples:
+              bilingual:
+                summary: One concept, labelled in English and Romanian
+                value:
+                  prefLabels:
+                    - { value: Knowledge Graph, language: en }
+                    - { value: Graf de cunoștințe, language: ro }
+                  altLabels:
+                    - { value: KG, language: en }
+                  definitions:
+                    - { value: An information repository structured as a graph of entities., language: en }
+              rejected:
+                summary: Rejected — two English prefLabels
+                value:
+                  prefLabels:
+                    - { value: Ontology, language: en }
+                    - { value: Ontologies, language: en }
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Concept' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ShaclRejected' }
+
+  /api/v1/collections/{collectionId}/terms:
+    get:
+      tags: [Collections]
+      operationId: getCollectionTerms
+      summary: Terms of a collection, labelled in the requested language.
+      description: |
+        Served by `semantic/queries/q01-collection-terms.rq`.
+
+        When a concept has no label in the requested language the query falls back to
+        another language and sets `usedFallback`, so the client can mark the value as a
+        fallback instead of silently presenting it as a translation.
+      parameters:
+        - $ref: '#/components/parameters/CollectionId'
+        - $ref: '#/components/parameters/Lang'
+      responses:
+        '200':
+          description: The terms of the collection.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/TermRow' }
+              example:
+                - conceptUri: https://example.org/vox/id/concept-6bcd
+                  label: Graf de cunoștințe
+                  labelLanguage: ro
+                  usedFallback: false
+                  mentions: 1
+                - conceptUri: https://example.org/vox/id/concept-71aa
+                  label: Natural Language Processing
+                  labelLanguage: en
+                  usedFallback: true
+                  mentions: 0
+        '400': { $ref: '#/components/responses/BadRequest' }
+
+  /api/v1/collections/{collectionId}/unmapped:
+    get:
+      tags: [Concepts]
+      operationId: getUnmappedConcepts
+      summary: Concepts with no confirmed or manual mapping — the review queue.
+      description: |
+        Served by `q03-unmapped-concepts.rq`. A concept with only candidate or rejected
+        mappings counts as unmapped, because a candidate is a proposal and not an
+        assertion of identity.
+      parameters:
+        - $ref: '#/components/parameters/CollectionId'
+        - $ref: '#/components/parameters/Lang'
+      responses:
+        '200':
+          description: Concepts awaiting review.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/UnmappedConcept' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+
+  /api/v1/collections/{collectionId}/translation-gaps:
+    get:
+      tags: [Collections]
+      operationId: getTranslationGaps
+      summary: Multilingual coverage, including concepts missing a label.
+      description: Served by `q08-translation-gaps.rq`. Evidence for requirements V03 and V06.
+      parameters:
+        - $ref: '#/components/parameters/CollectionId'
+      responses:
+        '200':
+          description: Per-concept language coverage.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/TranslationGap' }
+
+  /api/v1/collections/{collectionId}/provenance:
+    get:
+      tags: [Linking]
+      operationId: getProvenance
+      summary: External mappings with their full provenance trail.
+      description: |
+        Served by `q09-external-provenance.rq`. For every mapping it reports the target
+        IRI, the knowledge source and its licence, how the mapping was produced, the
+        confidence, the explanation shown to the user, when it was generated, and the
+        SKOS relation — which is present only for confirmed mappings.
+      parameters:
+        - $ref: '#/components/parameters/CollectionId'
+      responses:
+        '200':
+          description: Mappings and provenance.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Provenance' }
+
+  /api/v1/collections/{collectionId}/export:
+    get:
+      tags: [Collections]
+      operationId: exportCollection
+      summary: RDF export of a collection.
+      description: |
+        Served by the CONSTRUCT query `q10-export-collection.rq`.
+
+        The export deliberately omits user identifiers, preferences, interactions and
+        rejected mappings: an export is a vocabulary, not a behavioural record.
+      parameters:
+        - $ref: '#/components/parameters/CollectionId'
+        - name: format
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [turtle, ttl, jsonld, json-ld, ntriples, nt, rdfxml, xml]
+            default: turtle
+      responses:
+        '200':
+          description: The collection as RDF.
+          content:
+            text/turtle:
+              schema: { type: string }
+            application/ld+json:
+              schema: { type: object }
+            application/n-triples:
+              schema: { type: string }
+            application/rdf+xml:
+              schema: { type: string }
+
+  /api/v1/candidates:
+    get:
+      tags: [Linking]
+      operationId: getCandidates
+      summary: Candidate entities for a term from Wikidata and DBpedia.
+      description: |
+        Both sources are queried concurrently and **availability is reported per
+        source**. A source that times out is reported as `available: false` with the
+        reason; it is never presented as "no candidates found". This distinction is a
+        requirement, not a nicety: the public DBpedia endpoint is intermittent (see
+        `docs/spike/P1-external-sources.md`).
+
+        No candidate is ever accepted automatically. The returned scores and
+        explanations exist so that a person can choose.
+      parameters:
+        - name: term
+          in: query
+          required: true
+          schema: { type: string, minLength: 1 }
+          example: knowledge graph
+        - $ref: '#/components/parameters/Lang'
+      responses:
+        '200':
+          description: Candidates, with per-source availability.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CandidateResponse' }
+              example:
+                term: knowledge graph
+                language: en
+                sources:
+                  - { name: Wikidata, available: true,  error: null, fromCache: false, elapsedMs: 429,   candidateCount: 5 }
+                  - { name: DBpedia,  available: false, error: 'DBpedia SPARQL endpoint unavailable after 3 attempts.', fromCache: false, elapsedMs: 31557, candidateCount: 0 }
+                candidates:
+                  - uri: http://www.wikidata.org/entity/Q33002955
+                    label: knowledge graph
+                    description: information repository structured as a graph of entities and relationships
+                    source: Wikidata
+                    score: 0.9
+                    explanation: 'matched the entity label "knowledge graph"; lexical similarity 1.00'
+                  - uri: http://www.wikidata.org/entity/Q648625
+                    label: Google Knowledge Graph
+                    description: knowledge base used by Google to enhance its search engine's results
+                    source: Wikidata
+                    score: 0.625
+                    explanation: 'matched an alias of "Google Knowledge Graph"; lexical similarity 0.68'
+        '400': { $ref: '#/components/responses/BadRequest' }
+
+components:
+  parameters:
+    CollectionId:
+      name: collectionId
+      in: path
+      required: true
+      schema: { type: string }
+      description: Opaque local name of the collection, e.g. `collection-9f2c…`.
+      example: collection-c952c547329202d1aa79b1a58be12726
+    Lang:
+      name: lang
+      in: query
+      required: false
+      schema:
+        type: string
+        enum: [en, ro]
+        default: en
+      description: |
+        Label language. Checked against a closed list before the query runs: an
+        unsupported tag is a 400, never a silently empty result.
+
+  responses:
+    BadRequest:
+      description: The request is malformed or uses an unsupported value.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          example:
+            title: Unsupported language
+            detail: 'Supported languages are: en, ro.'
+            errors: []
+    NotFound:
+      description: The referenced resource does not exist.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          example:
+            title: Collection not found
+            detail: "Collection 'https://example.org/vox/id/collection-nope' does not exist."
+            errors: []
+    ShaclRejected:
+      description: |
+        The payload is syntactically valid but violates the VoX semantic model.
+        **Nothing was stored.** The errors array carries the SHACL validation results.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          example:
+            title: RDF payload failed SHACL validation
+            detail: The payload is syntactically valid but violates the VoX semantic model. Nothing was stored.
+            errors:
+              - focusNode: https://example.org/vox/id/concept-c43f
+                path: http://www.w3.org/2004/02/skos/core#prefLabel
+                message: A concept needs at least one skos:prefLabel and at most one per language.
+                constraintComponent: http://www.w3.org/ns/shacl#UniqueLangConstraintComponent
+
+  schemas:
+    Health:
+      type: object
+      required: [status, tripleStore, sparqlQueries]
+      properties:
+        status: { type: string, enum: [healthy, degraded] }
+        tripleStore:
+          type: object
+          properties:
+            reachable: { type: boolean }
+            tripleCount: { type: [integer, 'null'], format: int64 }
+            error: { type: [string, 'null'] }
+        sparqlQueries:
+          type: array
+          items: { type: string }
+          description: Names of the versioned queries loaded from semantic/queries.
+
+    Label:
+      type: object
+      required: [value, language]
+      properties:
+        value: { type: string, minLength: 1, maxLength: 500 }
+        language: { type: string, enum: [en, ro] }
+
+    CreateCollectionRequest:
+      type: object
+      required: [titleEn, ownerIdentifier]
+      properties:
+        titleEn: { type: string, minLength: 1, maxLength: 200 }
+        titleRo: { type: [string, 'null'], maxLength: 200 }
+        description: { type: [string, 'null'], maxLength: 1000 }
+        ownerIdentifier:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: |
+            Pseudonymous identifier. Must not be an email address or any other personal
+            datum: the SHACL PersonShape refuses `schema:email` and `schema:telephone`.
+
+    Collection:
+      type: object
+      properties:
+        id: { type: string }
+        uri: { type: string, format: uri }
+        titles:
+          type: object
+          additionalProperties: { type: string }
+          description: Title by BCP 47 language tag.
+        description: { type: [string, 'null'] }
+        created: { type: string, format: date-time }
+        conceptCount: { type: integer }
+
+    CreateConceptRequest:
+      type: object
+      required: [prefLabels]
+      properties:
+        prefLabels:
+          type: array
+          minItems: 1
+          items: { $ref: '#/components/schemas/Label' }
+          description: At most one per language.
+        altLabels:
+          type: array
+          items: { $ref: '#/components/schemas/Label' }
+        definitions:
+          type: array
+          items: { $ref: '#/components/schemas/Label' }
+        broaderConceptUris:
+          type: array
+          items: { type: string, format: uri }
+        relatedConceptUris:
+          type: array
+          items: { type: string, format: uri }
+
+    Concept:
+      type: object
+      properties:
+        id: { type: string }
+        uri: { type: string, format: uri }
+        prefLabels: { type: array, items: { $ref: '#/components/schemas/Label' } }
+        altLabels: { type: array, items: { $ref: '#/components/schemas/Label' } }
+        collectionUri: { type: string, format: uri }
+
+    TermRow:
+      type: object
+      properties:
+        conceptUri: { type: string, format: uri }
+        label: { type: string }
+        labelLanguage: { type: string }
+        usedFallback:
+          type: boolean
+          description: True when no label existed in the requested language.
+        mentions: { type: integer }
+
+    UnmappedConcept:
+      type: object
+      properties:
+        conceptUri: { type: string, format: uri }
+        label: { type: string }
+        pendingCandidates:
+          type: integer
+          description: Candidate mappings awaiting the user's decision.
+
+    TranslationGap:
+      type: object
+      properties:
+        conceptUri: { type: string, format: uri }
+        englishLabel: { type: [string, 'null'] }
+        romanianLabel: { type: [string, 'null'] }
+        hasEnglish: { type: boolean }
+        hasRomanian: { type: boolean }
+        missingLanguage:
+          type: string
+          description: Empty when both labels exist; otherwise "en", "ro" or "en,ro".
+
+    Provenance:
+      type: object
+      properties:
+        conceptUri: { type: string, format: uri }
+        conceptLabel: { type: string }
+        targetUri: { type: string, format: uri }
+        sourceLabel: { type: [string, 'null'] }
+        sourceLicense: { type: [string, 'null'], format: uri }
+        status:
+          type: string
+          description: vox:Candidate, vox:Confirmed, vox:Rejected or vox:Manual.
+        score: { type: [number, 'null'], minimum: 0, maximum: 1 }
+        method: { type: string }
+        explanation: { type: [string, 'null'] }
+        generatedAt: { type: string, format: date-time }
+        skosRelation:
+          type: [string, 'null']
+          description: Present only for confirmed mappings.
+
+    Candidate:
+      type: object
+      properties:
+        uri: { type: string, format: uri }
+        label: { type: string }
+        description: { type: [string, 'null'] }
+        source: { type: string, enum: [Wikidata, DBpedia] }
+        score: { type: number, minimum: 0, maximum: 1 }
+        explanation:
+          type: string
+          description: Why this candidate was proposed, shown to the user before they decide.
+
+    SourceStatus:
+      type: object
+      properties:
+        name: { type: string }
+        available:
+          type: boolean
+          description: False means the source could not be reached — not that it had no results.
+        error: { type: [string, 'null'] }
+        fromCache: { type: boolean }
+        elapsedMs: { type: integer, format: int64 }
+        candidateCount: { type: integer }
+
+    CandidateResponse:
+      type: object
+      properties:
+        term: { type: string }
+        language: { type: string }
+        sources: { type: array, items: { $ref: '#/components/schemas/SourceStatus' } }
+        candidates: { type: array, items: { $ref: '#/components/schemas/Candidate' } }
+
+    Problem:
+      type: object
+      required: [title, detail, errors]
+      properties:
+        title: { type: string }
+        detail: { type: string }
+        errors:
+          type: array
+          items: { type: object }

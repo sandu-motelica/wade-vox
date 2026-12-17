@@ -1,0 +1,270 @@
+# VoX minimal vocabulary.
+#
+# Design rule: reuse standard terms (SKOS, Schema.org, Dublin Core Terms, PROV-O)
+# wherever a standard term exists. The terms below exist only because no standard
+# term carries the same meaning: the textual occurrence of a term on a page, and the
+# reviewable mapping between a user concept and an external entity.
+#
+# Licence: CC BY 4.0 (see DATA-LICENSE.md).
+# The namespace base is configurable via VOX_BASE_URI; the value below is the
+# documentation default (example.org is IANA-reserved for this purpose).
+
+@prefix vox:     <https://example.org/vox/vocab#> .
+@prefix rdf:     <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs:    <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix owl:     <http://www.w3.org/2002/07/owl#> .
+@prefix xsd:     <http://www.w3.org/2001/XMLSchema#> .
+@prefix skos:    <http://www.w3.org/2004/02/skos/core#> .
+@prefix schema:  <https://schema.org/> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix prov:    <http://www.w3.org/ns/prov#> .
+
+<https://example.org/vox/vocab>
+    a owl:Ontology ;
+    dcterms:title "VoX vocabulary"@en ;
+    dcterms:description """Minimal vocabulary for the VoX Web Vocabulary Extractor. Covers term
+occurrences in source documents, reviewable mappings to external knowledge bases,
+topic preferences and user interactions. All other domain notions reuse SKOS,
+Schema.org, Dublin Core Terms and PROV-O."""@en ;
+    dcterms:license <https://creativecommons.org/licenses/by/4.0/> ;
+    dcterms:created "2026-12-17"^^xsd:date ;
+    owl:versionInfo "0.1.0" .
+
+# --------------------------------------------------------------------------
+# Classes
+# --------------------------------------------------------------------------
+
+vox:TermOccurrence
+    a owl:Class ;
+    rdfs:label "Term occurrence"@en , "Apariție a termenului"@ro ;
+    rdfs:comment """One textual appearance of a term in one captured document. Distinct from the
+concept it denotes: the same concept may be denoted by many occurrences, in several
+languages and surface forms."""@en ;
+    rdfs:isDefinedBy <https://example.org/vox/vocab> .
+
+vox:ConceptMapping
+    a owl:Class ;
+    rdfs:label "Concept mapping"@en , "Asociere de concept"@ro ;
+    rdfs:comment """A reviewable association between a VoX concept and an entity in an external
+knowledge model (Wikidata, DBpedia, Schema.org, a taxonomy). A mapping is a
+first-class, reified resource because it carries a score, a method, a provenance
+chain and a review status. A SKOS mapping relation is materialised on the concept
+only once the mapping has been confirmed."""@en ;
+    rdfs:isDefinedBy <https://example.org/vox/vocab> .
+
+vox:TopicPreference
+    a owl:Class ;
+    rdfs:label "Topic preference"@en , "Preferință de subiect"@ro ;
+    rdfs:comment "A declared interest of a pseudonymous user in a topic, with a weight."@en ;
+    rdfs:isDefinedBy <https://example.org/vox/vocab> .
+
+vox:Interaction
+    a owl:Class ;
+    rdfs:label "Interaction"@en , "Interacțiune"@ro ;
+    rdfs:comment """A recorded user action on a resource (viewing a term's detail, saving, accepting
+a mapping, liking or dismissing a recommendation), used as the behaviour signal of
+the recommender."""@en ;
+    rdfs:isDefinedBy <https://example.org/vox/vocab> .
+
+# --------------------------------------------------------------------------
+# Properties — occurrences
+# --------------------------------------------------------------------------
+
+vox:denotes
+    a owl:ObjectProperty ;
+    rdfs:label "denotes"@en ;
+    rdfs:comment "Links a term occurrence to the concept it is taken to denote."@en ;
+    rdfs:domain vox:TermOccurrence ;
+    rdfs:range skos:Concept ;
+    rdfs:isDefinedBy <https://example.org/vox/vocab> .
+
+vox:surfaceForm
+    a owl:DatatypeProperty ;
+    rdfs:label "surface form"@en ;
+    rdfs:comment """The term exactly as it appeared in the document, language-tagged, diacritics
+preserved. Not normalised."""@en ;
+    rdfs:domain vox:TermOccurrence ;
+    rdfs:isDefinedBy <https://example.org/vox/vocab> .
+
+vox:normalizedForm
+    a owl:DatatypeProperty ;
+    rdfs:label "normalized form"@en ;
+    rdfs:comment "Lemmatised, case-folded, Unicode-normalised form used for deduplication."@en ;
+    rdfs:domain vox:TermOccurrence ;
+    rdfs:isDefinedBy <https://example.org/vox/vocab> .
+
+vox:context
+    a owl:DatatypeProperty ;
+    rdfs:label "context"@en ;
+    rdfs:comment """A short quotation surrounding the occurrence, kept for user review and for
+context-based disambiguation. Deliberately short: VoX does not republish source
+documents."""@en ;
+    rdfs:domain vox:TermOccurrence ;
+    rdfs:isDefinedBy <https://example.org/vox/vocab> .
+
+vox:occursIn
+    a owl:ObjectProperty ;
+    rdfs:label "occurs in"@en ;
+    rdfs:comment "The captured web page in which the occurrence was found."@en ;
+    rdfs:domain vox:TermOccurrence ;
+    rdfs:range schema:WebPage ;
+    rdfs:isDefinedBy <https://example.org/vox/vocab> .
+
+vox:extractionScore
+    a owl:DatatypeProperty ;
+    rdfs:label "extraction score"@en ;
+    rdfs:comment "Relevance of the occurrence as scored by the extraction pipeline, in [0,1]."@en ;
+    rdfs:domain vox:TermOccurrence ;
+    rdfs:range xsd:decimal ;
+    rdfs:isDefinedBy <https://example.org/vox/vocab> .
+
+# --------------------------------------------------------------------------
+# Properties — mappings
+# --------------------------------------------------------------------------
+
+vox:mappingSubject
+    a owl:ObjectProperty ;
+    rdfs:label "mapping subject"@en ;
+    rdfs:comment "The VoX concept being mapped."@en ;
+    rdfs:domain vox:ConceptMapping ;
+    rdfs:range skos:Concept ;
+    rdfs:isDefinedBy <https://example.org/vox/vocab> .
+
+vox:mappingTarget
+    a owl:ObjectProperty ;
+    rdfs:label "mapping target"@en ;
+    rdfs:comment "The external entity IRI proposed as the referent of the concept."@en ;
+    rdfs:domain vox:ConceptMapping ;
+    rdfs:isDefinedBy <https://example.org/vox/vocab> .
+
+vox:mappingSource
+    a owl:ObjectProperty ;
+    rdfs:label "mapping source"@en ;
+    rdfs:comment "The knowledge base the candidate came from."@en ;
+    rdfs:domain vox:ConceptMapping ;
+    rdfs:range vox:KnowledgeSource ;
+    rdfs:isDefinedBy <https://example.org/vox/vocab> .
+
+vox:mappingScore
+    a owl:DatatypeProperty ;
+    rdfs:label "mapping score"@en ;
+    rdfs:comment "Confidence of the candidate, in [0,1]."@en ;
+    rdfs:domain vox:ConceptMapping ;
+    rdfs:range xsd:decimal ;
+    rdfs:isDefinedBy <https://example.org/vox/vocab> .
+
+vox:mappingMethod
+    a owl:DatatypeProperty ;
+    rdfs:label "mapping method"@en ;
+    rdfs:comment "How the candidate was produced, e.g. 'wikidata-search', 'dbpedia-sparql', 'manual'."@en ;
+    rdfs:domain vox:ConceptMapping ;
+    rdfs:isDefinedBy <https://example.org/vox/vocab> .
+
+vox:mappingStatus
+    a owl:ObjectProperty ;
+    rdfs:label "mapping status"@en ;
+    rdfs:comment "Review state of the mapping."@en ;
+    rdfs:domain vox:ConceptMapping ;
+    rdfs:range vox:MappingStatus ;
+    rdfs:isDefinedBy <https://example.org/vox/vocab> .
+
+vox:mappingExplanation
+    a owl:DatatypeProperty ;
+    rdfs:label "mapping explanation"@en ;
+    rdfs:comment "Human-readable justification shown to the user next to the candidate."@en ;
+    rdfs:domain vox:ConceptMapping ;
+    rdfs:isDefinedBy <https://example.org/vox/vocab> .
+
+# --------------------------------------------------------------------------
+# Properties — profile, preferences and behaviour
+# --------------------------------------------------------------------------
+
+vox:hasPreference
+    a owl:ObjectProperty ;
+    rdfs:label "has preference"@en ;
+    rdfs:domain schema:Person ;
+    rdfs:range vox:TopicPreference ;
+    rdfs:isDefinedBy <https://example.org/vox/vocab> .
+
+vox:preferredTopic
+    a owl:ObjectProperty ;
+    rdfs:label "preferred topic"@en ;
+    rdfs:domain vox:TopicPreference ;
+    rdfs:isDefinedBy <https://example.org/vox/vocab> .
+
+vox:preferenceWeight
+    a owl:DatatypeProperty ;
+    rdfs:label "preference weight"@en ;
+    rdfs:comment "Strength of the declared interest, in [0,1]."@en ;
+    rdfs:domain vox:TopicPreference ;
+    rdfs:range xsd:decimal ;
+    rdfs:isDefinedBy <https://example.org/vox/vocab> .
+
+vox:preferredLanguage
+    a owl:DatatypeProperty ;
+    rdfs:label "preferred language"@en ;
+    rdfs:comment "BCP 47 language tag used for label selection and UI locale."@en ;
+    rdfs:domain schema:Person ;
+    rdfs:isDefinedBy <https://example.org/vox/vocab> .
+
+vox:interactionActor
+    a owl:ObjectProperty ;
+    rdfs:label "interaction actor"@en ;
+    rdfs:comment "The pseudonymous user who performed the action."@en ;
+    rdfs:domain vox:Interaction ;
+    rdfs:range schema:Person ;
+    rdfs:isDefinedBy <https://example.org/vox/vocab> .
+
+vox:interactionTarget
+    a owl:ObjectProperty ;
+    rdfs:label "interaction target"@en ;
+    rdfs:domain vox:Interaction ;
+    rdfs:isDefinedBy <https://example.org/vox/vocab> .
+
+vox:interactionType
+    a owl:ObjectProperty ;
+    rdfs:label "interaction type"@en ;
+    rdfs:domain vox:Interaction ;
+    rdfs:range vox:InteractionType ;
+    rdfs:isDefinedBy <https://example.org/vox/vocab> .
+
+# --------------------------------------------------------------------------
+# Controlled values
+# --------------------------------------------------------------------------
+
+vox:MappingStatus a owl:Class ;
+    rdfs:label "Mapping status"@en ;
+    rdfs:isDefinedBy <https://example.org/vox/vocab> .
+
+vox:Candidate   a vox:MappingStatus ; rdfs:label "candidate"@en ;
+    rdfs:comment "Proposed automatically, not yet reviewed. Carries no SKOS mapping relation."@en .
+vox:Confirmed   a vox:MappingStatus ; rdfs:label "confirmed"@en ;
+    rdfs:comment "Reviewed and accepted by the user."@en .
+vox:Rejected    a vox:MappingStatus ; rdfs:label "rejected"@en ;
+    rdfs:comment "Reviewed and refused by the user. Retained so it is not proposed again."@en .
+vox:Manual      a vox:MappingStatus ; rdfs:label "manual"@en ;
+    rdfs:comment "Entered by the user as an IRI, bypassing candidate generation."@en .
+
+vox:KnowledgeSource a owl:Class ;
+    rdfs:label "Knowledge source"@en ;
+    rdfs:isDefinedBy <https://example.org/vox/vocab> .
+
+vox:Wikidata   a vox:KnowledgeSource ; rdfs:label "Wikidata"@en ;
+    schema:url <https://www.wikidata.org/> ; dcterms:license <https://creativecommons.org/publicdomain/zero/1.0/> .
+vox:DBpedia    a vox:KnowledgeSource ; rdfs:label "DBpedia"@en ;
+    schema:url <https://www.dbpedia.org/> ; dcterms:license <https://creativecommons.org/licenses/by-sa/3.0/> .
+vox:SchemaOrg  a vox:KnowledgeSource ; rdfs:label "Schema.org"@en ;
+    schema:url <https://schema.org/> ; dcterms:license <https://creativecommons.org/licenses/by-sa/3.0/> .
+vox:LocalTaxonomy a vox:KnowledgeSource ; rdfs:label "VoX local taxonomy"@en ;
+    dcterms:license <https://creativecommons.org/licenses/by/4.0/> .
+
+vox:InteractionType a owl:Class ;
+    rdfs:label "Interaction type"@en ;
+    rdfs:isDefinedBy <https://example.org/vox/vocab> .
+
+vox:Viewed            a vox:InteractionType ; rdfs:label "viewed"@en .
+vox:Saved             a vox:InteractionType ; rdfs:label "saved"@en .
+vox:AcceptedMapping   a vox:InteractionType ; rdfs:label "accepted mapping"@en .
+vox:RejectedMapping   a vox:InteractionType ; rdfs:label "rejected mapping"@en .
+vox:LikedRecommendation a vox:InteractionType ; rdfs:label "liked recommendation"@en .
+vox:DismissedRecommendation a vox:InteractionType ; rdfs:label "dismissed recommendation"@en .

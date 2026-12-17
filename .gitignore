@@ -1,0 +1,36 @@
+# Environment & secrets
+.env
+*.env
+!.env.example
+
+# .NET
+bin/
+obj/
+*.user
+TestResults/
+
+# Node
+node_modules/
+dist/
+dist-ssr/
+*.local
+.vite/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+
+# Fuseki persistent data (volume contents must never be committed)
+infra/fuseki/databases/
+infra/fuseki/data/
+
+# Tooling
+.DS_Store
+Thumbs.db
+.idea/
+.vs/
+*.log

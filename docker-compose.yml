@@ -1,0 +1,74 @@
+# VoX local and deployment topology.
+#
+# Port policy: only the reverse proxy is published in deployment. During P1 the
+# Fuseki port is published to the host so the spike can be verified from the
+# developer machine; the comment on that mapping records that it is removed in P7.
+
+services:
+  fuseki:
+    build:
+      context: ./infra/fuseki
+      dockerfile: Dockerfile
+    image: vox-fuseki:6.1.0
+    container_name: vox-fuseki
+    environment:
+      - JAVA_OPTIONS=-Xmx1g
+    volumes:
+      # Named volume, not a bind mount: TDB2 needs real file locking.
+      - fuseki-data:/fuseki/databases
+    ports:
+      # P1 only: published on loopback so the spike is verifiable from the host.
+      # Removed in P7 — in deployment Fuseki is reachable only on vox-internal.
+      - "127.0.0.1:${FUSEKI_HOST_PORT:-3030}:3030"
+    networks:
+      - vox-internal
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:3030/$$/ping > /dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 25s
+    restart: unless-stopped
+
+  core-api:
+    build:
+      # Repository root, so the image can include semantic/ alongside the service.
+      context: .
+      dockerfile: services/core-api/Dockerfile
+    container_name: vox-core-api
+    environment:
+      - ASPNETCORE_ENVIRONMENT=${ASPNETCORE_ENVIRONMENT:-Development}
+      - ASPNETCORE_URLS=http://+:8080
+      - Vox__BaseUri=${VOX_BASE_URI:-https://example.org/vox/}
+      - Vox__Fuseki__QueryUrl=http://fuseki:3030/vox/query
+      - Vox__Fuseki__UpdateUrl=http://fuseki:3030/vox/update
+      - Vox__Fuseki__GraphStoreUrl=http://fuseki:3030/vox/data
+      - Vox__External__WikidataApiUrl=${WIKIDATA_API_URL:-https://www.wikidata.org/w/api.php}
+      - Vox__External__WikidataSparqlUrl=${WIKIDATA_SPARQL_URL:-https://query.wikidata.org/sparql}
+      - Vox__External__DBpediaSparqlUrl=${DBPEDIA_SPARQL_URL:-https://dbpedia.org/sparql}
+      - Vox__External__UserAgent=${EXTERNAL_USER_AGENT:-VoX-WADe-StudentProject/0.1}
+      - Vox__External__TimeoutSeconds=${EXTERNAL_HTTP_TIMEOUT_SECONDS:-10}
+      - Vox__MaxHtmlBytes=${VOX_MAX_HTML_BYTES:-1048576}
+    depends_on:
+      fuseki:
+        condition: service_healthy
+    ports:
+      # Host port is configurable: 8080 is taken or reserved on many machines.
+      - "127.0.0.1:${CORE_API_HOST_PORT:-8080}:8080"
+    networks:
+      - vox-internal
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://localhost:8080/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    restart: unless-stopped
+
+volumes:
+  fuseki-data:
+    name: vox-fuseki-data
+
+networks:
+  vox-internal:
+    name: vox-internal

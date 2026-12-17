@@ -1,0 +1,41 @@
+# q01 — Terms of a collection, labelled in the user's language with fallback.
+#
+# Purpose: the main Collections screen. Demonstrates requirement V06/V03: a label is
+# chosen in the requested language, and when that language is missing the query still
+# returns a label rather than an empty row.
+#
+# Parameters: ?scheme (IRI of the collection), ?lang (BCP 47 tag, e.g. "ro").
+#   Both are bound by the Core API through parameterized injection, never by string
+#   concatenation of user input.
+#
+# Expected on seed data with ?scheme = id:web-knowledge, ?lang = "ro":
+#   8 concepts; "Natural Language Processing" comes back with labelLang "en" and
+#   fallback = true, every other row with labelLang "ro" and fallback = false.
+
+PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+PREFIX vox:  <https://example.org/vox/vocab#>
+
+SELECT ?concept ?label ?labelLang ?fallback (COUNT(DISTINCT ?occ) AS ?mentions)
+WHERE {
+  ?concept a skos:Concept ;
+           skos:inScheme ?scheme .
+
+  # Preferred-language label, if there is one.
+  OPTIONAL {
+    ?concept skos:prefLabel ?preferred .
+    FILTER(LANGMATCHES(LANG(?preferred), ?lang))
+  }
+  # Any label at all, used only when the preferred one is absent.
+  OPTIONAL {
+    ?concept skos:prefLabel ?any .
+  }
+
+  BIND(COALESCE(?preferred, ?any) AS ?label)
+  BIND(LANG(?label) AS ?labelLang)
+  BIND(!BOUND(?preferred) AS ?fallback)
+  FILTER(BOUND(?label))
+
+  OPTIONAL { ?occ vox:denotes ?concept }
+}
+GROUP BY ?concept ?label ?labelLang ?fallback
+ORDER BY DESC(?mentions) ?label

@@ -1,0 +1,46 @@
+# q03 — Concepts in a collection with no accepted mapping.
+#
+# Purpose: the review queue. A concept counts as unmapped when it has no mapping with
+# status Confirmed or Manual. Candidates and rejected mappings do not count, which is
+# the whole point: a candidate is a proposal, not an assertion of identity.
+#
+# Parameters: ?scheme (IRI), ?lang (BCP 47 tag).
+#   The label is resolved in the requested language with a fallback, so that the queue
+#   returns one row per concept rather than one row per available label.
+#
+# Expected on seed data with ?scheme = id:web-knowledge, ?lang = "en":
+#   5 rows — id:knowledge-graph (pendingCandidates 1), id:sparql, id:ontology,
+#   id:natural-language-processing, id:thesaurus (pendingCandidates 0 each).
+#   id:semantic-web, id:rdf and id:linked-data are excluded: they have confirmed
+#   mappings. id:knowledge-graph IS included even though it has two mappings, because
+#   one is only a candidate and the other was rejected.
+
+PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+PREFIX vox:  <https://example.org/vox/vocab#>
+
+SELECT ?concept ?label (COUNT(DISTINCT ?pending) AS ?pendingCandidates)
+WHERE {
+  ?concept a skos:Concept ;
+           skos:inScheme ?scheme .
+
+  OPTIONAL {
+    ?concept skos:prefLabel ?preferred .
+    FILTER(LANGMATCHES(LANG(?preferred), ?lang))
+  }
+  OPTIONAL { ?concept skos:prefLabel ?any }
+  BIND(COALESCE(?preferred, ?any) AS ?label)
+  FILTER(BOUND(?label))
+
+  FILTER NOT EXISTS {
+    ?accepted vox:mappingSubject ?concept ;
+              vox:mappingStatus  ?acceptedStatus .
+    FILTER(?acceptedStatus IN (vox:Confirmed, vox:Manual))
+  }
+
+  OPTIONAL {
+    ?pending vox:mappingSubject ?concept ;
+             vox:mappingStatus  vox:Candidate .
+  }
+}
+GROUP BY ?concept ?label
+ORDER BY DESC(?pendingCandidates) ?label

@@ -1,0 +1,169 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  semantic:
+    name: Semantic assets (RDF, SHACL, SPARQL)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install semantic tooling
+        run: pip install "pyshacl==0.40.2" "openapi-spec-validator"
+
+      - name: Every Turtle file parses
+        run: |
+          python - <<'PY'
+          import pathlib, sys
+          from rdflib import Graph
+          failures = []
+          for path in sorted(pathlib.Path('.').glob('semantic/**/*.ttl')) + \
+                      sorted(pathlib.Path('.').glob('tests/fixtures/**/*.ttl')) + \
+                      sorted(pathlib.Path('.').glob('infra/**/*.ttl')):
+              try:
+                  g = Graph(); g.parse(path, format='turtle')
+                  print(f'{path}: {len(g)} triples')
+              except Exception as exc:
+                  failures.append(f'{path}: {exc}')
+          if failures:
+              print('\nFAILURES:'); [print(' -', f) for f in failures]; sys.exit(1)
+          PY
+
+      - name: Seed data conforms to the SHACL shapes
+        run: |
+          pyshacl -s semantic/shapes/vox-shapes.ttl -df turtle -sf turtle -a \
+            semantic/seed/demo-collection.ttl
+
+      - name: The invalid fixture is rejected by the SHACL shapes
+        run: |
+          # The shapes are only worth having if they reject bad data. This step fails
+          # the build if validation unexpectedly passes.
+          if pyshacl -s semantic/shapes/vox-shapes.ttl -df turtle -sf turtle -a \
+               tests/fixtures/rdf/invalid-concept.ttl > /dev/null 2>&1; then
+            echo "SHACL accepted the deliberately invalid fixture; the shapes have regressed."
+            exit 1
+          fi
+          echo "Invalid fixture correctly rejected."
+
+      - name: Every SPARQL query parses and returns its documented row count
+        run: python tests/integration/check_queries.py
+
+      - name: OpenAPI contract is valid
+        run: |
+          python - <<'PY'
+          from openapi_spec_validator import validate
+          from openapi_spec_validator.readers import read_from_filename
+          spec, _ = read_from_filename('contracts/openapi.yaml')
+          validate(spec)
+          print('OpenAPI 3.1 spec is valid')
+          PY
+
+  core-api:
+    name: Core API (build, unit and integration tests)
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      # The project's own Fuseki image is used rather than a third-party one, so CI
+      # exercises the same Jena version and the same dataset configuration as local
+      # development and deployment. A GitHub service container cannot build from a
+      # Dockerfile, so it is built and run as ordinary steps.
+      - name: Build the project's Fuseki image
+        run: docker build -t vox-fuseki:ci infra/fuseki
+
+      - name: Start the triple store
+        run: |
+          docker run -d --name vox-fuseki-ci -p 3030:3030 vox-fuseki:ci
+          for _ in $(seq 1 40); do
+            if curl -sf http://127.0.0.1:3030/$/ping > /dev/null; then
+              echo "Fuseki is up"; exit 0
+            fi
+            sleep 2
+          done
+          echo "Fuseki did not become ready"; docker logs vox-fuseki-ci; exit 1
+
+      - name: Load the ontology and the seed data
+        run: bash scripts/load-semantic-assets.sh http://127.0.0.1:3030/vox
+
+      - name: Restore
+        run: dotnet restore services/core-api/Vox.CoreApi.slnx
+
+      - name: Build
+        run: dotnet build services/core-api/Vox.CoreApi.slnx --no-restore -c Release
+
+      - name: Test
+        env:
+          VOX_TEST_FUSEKI_QUERY: http://127.0.0.1:3030/vox/query
+          VOX_TEST_FUSEKI_UPDATE: http://127.0.0.1:3030/vox/update
+        run: |
+          dotnet test services/core-api/Vox.CoreApi.slnx --no-build -c Release \
+            --logger "trx;LogFileName=core-api.trx" \
+            --results-directory artifacts/test-results
+
+      - name: Publish test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: core-api-test-results
+          path: artifacts/test-results
+
+      - name: Stop the triple store
+        if: always()
+        run: docker rm -f vox-fuseki-ci || true
+
+  compose:
+    name: docker compose builds and comes up
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compose configuration is valid
+        run: |
+          cp .env.example .env
+          docker compose config --quiet
+          echo "compose config is valid"
+
+      - name: Build the images
+        run: docker compose build
+
+      - name: Start the triple store and load the assets
+        run: |
+          docker compose up -d fuseki
+          bash scripts/load-semantic-assets.sh http://127.0.0.1:3030/vox
+
+      - name: The persistence gate — data survives container recreation
+        run: |
+          before=$(curl -sS -H 'Accept: text/csv' --get http://127.0.0.1:3030/vox/query \
+                    --data-urlencode 'query=SELECT (COUNT(*) AS ?n) WHERE { ?s ?p ?o }' | tail -1)
+          docker compose stop fuseki
+          docker compose rm -f fuseki
+          docker compose up -d fuseki
+          for _ in $(seq 1 30); do
+            curl -sf http://127.0.0.1:3030/$/ping > /dev/null && break
+            sleep 2
+          done
+          after=$(curl -sS -H 'Accept: text/csv' --get http://127.0.0.1:3030/vox/query \
+                   --data-urlencode 'query=SELECT (COUNT(*) AS ?n) WHERE { ?s ?p ?o }' | tail -1)
+          echo "before=$before after=$after"
+          if [ "$before" != "$after" ] || [ "$after" = "0" ]; then
+            echo "RDF did not survive container recreation."; exit 1
+          fi
+          echo "Persistence gate passed: $after triples survived."
+
+      - name: Stop
+        if: always()
+        run: docker compose down -v

@@ -1,0 +1,10 @@
+# Keep build contexts small and free of local state.
+**/bin/
+**/obj/
+**/node_modules/
+**/.venv/
+.venv-tools/
+.git/
+.env
+docs/test-evidence/
+infra/fuseki/databases/

@@ -1,0 +1,68 @@
+# Deliberately invalid fixture, used as a negative test of the SHACL shapes.
+# Every item below violates exactly one documented constraint.
+@prefix vox:     <https://example.org/vox/vocab#> .
+@prefix id:      <https://example.org/vox/id/> .
+@prefix skos:    <http://www.w3.org/2004/02/skos/core#> .
+@prefix schema:  <https://schema.org/> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix prov:    <http://www.w3.org/ns/prov#> .
+@prefix xsd:     <http://www.w3.org/2001/XMLSchema#> .
+@prefix wd:      <http://www.wikidata.org/entity/> .
+
+# V1: two English prefLabels on one concept (violates sh:uniqueLang)
+id:bad-two-prefs a skos:Concept ;
+    skos:prefLabel "Ontology"@en , "Ontologies"@en ;
+    skos:inScheme id:bad-scheme .
+
+# V2: a concept with no scheme at all (violates skos:inScheme minCount 1)
+id:bad-no-scheme a skos:Concept ;
+    skos:prefLabel "Orphan"@en .
+
+# V3: an untagged prefLabel (violates sh:languageIn)
+id:bad-untagged a skos:Concept ;
+    skos:prefLabel "No language tag here" ;
+    skos:inScheme id:bad-scheme .
+
+# V4: mapping score outside [0,1]
+id:bad-score a vox:ConceptMapping ;
+    vox:mappingSubject id:bad-two-prefs ;
+    vox:mappingTarget wd:Q54837 ;
+    vox:mappingSource vox:Wikidata ;
+    vox:mappingScore 1.7 ;
+    vox:mappingMethod "wikidata-search" ;
+    vox:mappingStatus vox:Candidate ;
+    prov:generatedAtTime "2026-12-17T10:00:00Z"^^xsd:dateTime .
+
+# V5: a mapping target given as a string instead of an IRI
+id:bad-target a vox:ConceptMapping ;
+    vox:mappingSubject id:bad-two-prefs ;
+    vox:mappingTarget "Q54837" ;
+    vox:mappingSource vox:Wikidata ;
+    vox:mappingScore 0.5 ;
+    vox:mappingMethod "wikidata-search" ;
+    vox:mappingStatus vox:Candidate ;
+    prov:generatedAtTime "2026-12-17T10:00:00Z"^^xsd:dateTime .
+
+# V6: an automatic mapping with no score (violates the conditional SPARQL constraint)
+id:bad-no-score a vox:ConceptMapping ;
+    vox:mappingSubject id:bad-two-prefs ;
+    vox:mappingTarget wd:Q54872 ;
+    vox:mappingSource vox:Wikidata ;
+    vox:mappingMethod "wikidata-search" ;
+    vox:mappingStatus vox:Candidate ;
+    prov:generatedAtTime "2026-12-17T10:00:00Z"^^xsd:dateTime .
+
+# V7: an occurrence with no provenance and no page
+id:bad-occ a vox:TermOccurrence ;
+    vox:surfaceForm "dangling"@en ;
+    vox:denotes id:bad-two-prefs .
+
+# V8: personal data smuggled into the graph (violates schema:email maxCount 0)
+id:bad-person a schema:Person ;
+    schema:identifier "demo-x" ;
+    schema:email "someone@example.com" .
+
+id:bad-scheme a skos:ConceptScheme ;
+    dcterms:title "Invalid fixture scheme"@en ;
+    dcterms:created "2026-12-17T10:00:00Z"^^xsd:dateTime ;
+    dcterms:creator id:bad-person .

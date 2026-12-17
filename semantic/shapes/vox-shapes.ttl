@@ -1,0 +1,372 @@
+# SHACL shapes for VoX domain data.
+#
+# These shapes are enforced by the Core API before every write to the triple store.
+# A payload that violates any shape is rejected with the SHACL validation report
+# translated into API error details; nothing is persisted.
+#
+# Licence: CC BY 4.0 (see DATA-LICENSE.md).
+
+@prefix sh:      <http://www.w3.org/ns/shacl#> .
+@prefix vox:     <https://example.org/vox/vocab#> .
+@prefix voxsh:   <https://example.org/vox/shapes#> .
+@prefix skos:    <http://www.w3.org/2004/02/skos/core#> .
+@prefix schema:  <https://schema.org/> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix prov:    <http://www.w3.org/ns/prov#> .
+@prefix xsd:     <http://www.w3.org/2001/XMLSchema#> .
+@prefix rdfs:    <http://www.w3.org/2000/01/rdf-schema#> .
+
+# --------------------------------------------------------------------------
+# Concept: must be labelled, must belong to a scheme, at most one prefLabel
+# per language. The uniqueLang constraint is what makes the multilingual model
+# well-formed rather than merely multilingual.
+# --------------------------------------------------------------------------
+
+voxsh:ConceptShape
+    a sh:NodeShape ;
+    sh:targetClass skos:Concept ;
+    rdfs:label "Concept shape"@en ;
+
+    sh:property [
+        sh:path skos:prefLabel ;
+        sh:minCount 1 ;
+        sh:uniqueLang true ;
+        sh:nodeKind sh:Literal ;
+        sh:message "A concept needs at least one skos:prefLabel and at most one per language."@en ;
+    ] ;
+    sh:property [
+        sh:path skos:inScheme ;
+        sh:minCount 1 ;
+        sh:nodeKind sh:IRI ;
+        sh:class skos:ConceptScheme ;
+        sh:message "A concept must belong to at least one skos:ConceptScheme (a VoX collection)."@en ;
+    ] ;
+    sh:property [
+        sh:path skos:altLabel ;
+        sh:nodeKind sh:Literal ;
+        sh:message "skos:altLabel must be a literal."@en ;
+    ] ;
+    sh:property [
+        sh:path skos:definition ;
+        sh:nodeKind sh:Literal ;
+        sh:message "skos:definition must be a literal."@en ;
+    ] ;
+    # A label must carry a language tag: an untagged label breaks the whole
+    # multilingual story, so it is an error, not a warning.
+    sh:property [
+        sh:path skos:prefLabel ;
+        sh:pattern "^.+$" ;
+        sh:languageIn ( "en" "ro" ) ;
+        sh:message "skos:prefLabel must be language-tagged with a supported language (en, ro)."@en ;
+    ] ;
+    sh:property [
+        sh:path skos:broader ;
+        sh:nodeKind sh:IRI ;
+        sh:class skos:Concept ;
+        sh:message "skos:broader must point to a skos:Concept IRI."@en ;
+    ] ;
+    sh:property [
+        sh:path skos:related ;
+        sh:nodeKind sh:IRI ;
+        sh:class skos:Concept ;
+        sh:message "skos:related must point to a skos:Concept IRI."@en ;
+    ] .
+
+# --------------------------------------------------------------------------
+# Concept scheme (a VoX collection)
+# --------------------------------------------------------------------------
+
+voxsh:ConceptSchemeShape
+    a sh:NodeShape ;
+    sh:targetClass skos:ConceptScheme ;
+    rdfs:label "Collection shape"@en ;
+
+    sh:property [
+        sh:path dcterms:title ;
+        sh:minCount 1 ;
+        sh:uniqueLang true ;
+        sh:nodeKind sh:Literal ;
+        sh:message "A collection needs at least one dcterms:title, at most one per language."@en ;
+    ] ;
+    sh:property [
+        sh:path dcterms:created ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:dateTime ;
+        sh:message "A collection needs exactly one dcterms:created as xsd:dateTime."@en ;
+    ] ;
+    sh:property [
+        sh:path dcterms:creator ;
+        sh:minCount 1 ;
+        sh:nodeKind sh:IRI ;
+        sh:message "A collection must record its owner, so that authorization can be applied."@en ;
+    ] .
+
+# --------------------------------------------------------------------------
+# Term occurrence: must say what it denotes, in which page, and in what form
+# --------------------------------------------------------------------------
+
+voxsh:TermOccurrenceShape
+    a sh:NodeShape ;
+    sh:targetClass vox:TermOccurrence ;
+    rdfs:label "Term occurrence shape"@en ;
+
+    sh:property [
+        sh:path vox:surfaceForm ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:nodeKind sh:Literal ;
+        sh:minLength 1 ;
+        sh:message "An occurrence needs exactly one non-empty vox:surfaceForm."@en ;
+    ] ;
+    sh:property [
+        sh:path vox:denotes ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:nodeKind sh:IRI ;
+        sh:class skos:Concept ;
+        sh:message "An occurrence must denote exactly one skos:Concept."@en ;
+    ] ;
+    sh:property [
+        sh:path vox:occursIn ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:nodeKind sh:IRI ;
+        sh:class schema:WebPage ;
+        sh:message "An occurrence must record the schema:WebPage it was found in."@en ;
+    ] ;
+    sh:property [
+        sh:path vox:extractionScore ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:decimal ;
+        sh:minInclusive 0.0 ;
+        sh:maxInclusive 1.0 ;
+        sh:message "vox:extractionScore must be an xsd:decimal within [0,1]."@en ;
+    ] ;
+    sh:property [
+        sh:path vox:context ;
+        sh:maxCount 1 ;
+        sh:nodeKind sh:Literal ;
+        sh:maxLength 500 ;
+        sh:message "vox:context is a short quotation of at most 500 characters; VoX does not store full documents."@en ;
+    ] ;
+    sh:property [
+        sh:path prov:wasDerivedFrom ;
+        sh:minCount 1 ;
+        sh:nodeKind sh:IRI ;
+        sh:message "An occurrence must record its provenance with prov:wasDerivedFrom."@en ;
+    ] .
+
+# --------------------------------------------------------------------------
+# Captured page
+# --------------------------------------------------------------------------
+
+voxsh:WebPageShape
+    a sh:NodeShape ;
+    sh:targetClass schema:WebPage ;
+    rdfs:label "Captured page shape"@en ;
+
+    sh:property [
+        sh:path schema:url ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:nodeKind sh:IRI ;
+        sh:message "A captured page needs exactly one schema:url."@en ;
+    ] ;
+    sh:property [
+        sh:path dcterms:language ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:nodeKind sh:Literal ;
+        sh:pattern "^[a-zA-Z]{2,3}(-[a-zA-Z0-9]+)*$|^und$" ;
+        sh:message "dcterms:language must be a BCP 47 tag, or 'und' when the language could not be determined."@en ;
+    ] ;
+    sh:property [
+        sh:path prov:generatedAtTime ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:dateTime ;
+        sh:message "A captured page must record when it was captured."@en ;
+    ] .
+
+# --------------------------------------------------------------------------
+# Concept mapping: the shape that keeps VoX honest about external entities
+# --------------------------------------------------------------------------
+
+voxsh:ConceptMappingShape
+    a sh:NodeShape ;
+    sh:targetClass vox:ConceptMapping ;
+    rdfs:label "Concept mapping shape"@en ;
+
+    sh:property [
+        sh:path vox:mappingSubject ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:nodeKind sh:IRI ;
+        sh:class skos:Concept ;
+        sh:message "A mapping must have exactly one subject concept."@en ;
+    ] ;
+    sh:property [
+        sh:path vox:mappingTarget ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:nodeKind sh:IRI ;
+        sh:message "A mapping must have exactly one target IRI. A target is never a plain string."@en ;
+    ] ;
+    sh:property [
+        sh:path vox:mappingStatus ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:in ( vox:Candidate vox:Confirmed vox:Rejected vox:Manual ) ;
+        sh:message "vox:mappingStatus must be one of vox:Candidate, vox:Confirmed, vox:Rejected, vox:Manual."@en ;
+    ] ;
+    sh:property [
+        sh:path vox:mappingScore ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:decimal ;
+        sh:minInclusive 0.0 ;
+        sh:maxInclusive 1.0 ;
+        sh:message "vox:mappingScore must be an xsd:decimal within [0,1]."@en ;
+    ] ;
+    sh:property [
+        sh:path vox:mappingSource ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:in ( vox:Wikidata vox:DBpedia vox:SchemaOrg vox:LocalTaxonomy ) ;
+        sh:message "A mapping must name the knowledge source its target came from."@en ;
+    ] ;
+    sh:property [
+        sh:path vox:mappingMethod ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:nodeKind sh:Literal ;
+        sh:message "A mapping must record how it was produced, for provenance."@en ;
+    ] ;
+    sh:property [
+        sh:path prov:generatedAtTime ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:dateTime ;
+        sh:message "A mapping must record when it was generated."@en ;
+    ] ;
+    # A machine-produced mapping must state how confident it is; a manually entered
+    # one has no model confidence to report, so the requirement is conditional.
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:message "A mapping not entered manually must carry a vox:mappingScore."@en ;
+        sh:prefixes voxsh: ;
+        sh:select """
+            SELECT $this WHERE {
+              $this vox:mappingStatus ?status .
+              FILTER(?status != vox:Manual)
+              FILTER NOT EXISTS { $this vox:mappingScore ?score }
+            }
+        """ ;
+    ] ;
+    # A manual mapping must declare itself as such, so provenance stays truthful.
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:message "A mapping with status vox:Manual must record vox:mappingMethod \"manual\"."@en ;
+        sh:prefixes voxsh: ;
+        sh:select """
+            SELECT $this WHERE {
+              $this vox:mappingStatus vox:Manual ;
+                    vox:mappingMethod ?m .
+              FILTER(STR(?m) != "manual")
+            }
+        """ ;
+    ] .
+
+# Prefix declarations made available to the SPARQL constraints above.
+voxsh:
+    sh:declare [ sh:prefix "vox" ;  sh:namespace "https://example.org/vox/vocab#"^^xsd:anyURI ] ;
+    sh:declare [ sh:prefix "skos" ; sh:namespace "http://www.w3.org/2004/02/skos/core#"^^xsd:anyURI ] .
+
+# --------------------------------------------------------------------------
+# Profile, preference and interaction
+# --------------------------------------------------------------------------
+
+voxsh:PersonShape
+    a sh:NodeShape ;
+    sh:targetClass schema:Person ;
+    rdfs:label "Pseudonymous user shape"@en ;
+
+    sh:property [
+        sh:path schema:identifier ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:nodeKind sh:Literal ;
+        sh:message "A user is identified by a pseudonymous identifier."@en ;
+    ] ;
+    # Personal data must not enter the graph. These properties are refused outright.
+    sh:property [
+        sh:path schema:email ;
+        sh:maxCount 0 ;
+        sh:message "Email addresses must not be stored in the RDF domain graph."@en ;
+    ] ;
+    sh:property [
+        sh:path schema:telephone ;
+        sh:maxCount 0 ;
+        sh:message "Telephone numbers must not be stored in the RDF domain graph."@en ;
+    ] ;
+    sh:property [
+        sh:path vox:preferredLanguage ;
+        sh:maxCount 1 ;
+        sh:in ( "en" "ro" ) ;
+        sh:message "vox:preferredLanguage must be 'en' or 'ro'."@en ;
+    ] .
+
+voxsh:TopicPreferenceShape
+    a sh:NodeShape ;
+    sh:targetClass vox:TopicPreference ;
+
+    sh:property [
+        sh:path vox:preferredTopic ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:nodeKind sh:IRI ;
+        sh:message "A preference must name exactly one topic IRI."@en ;
+    ] ;
+    sh:property [
+        sh:path vox:preferenceWeight ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:decimal ;
+        sh:minInclusive 0.0 ;
+        sh:maxInclusive 1.0 ;
+        sh:message "vox:preferenceWeight must be an xsd:decimal within [0,1]."@en ;
+    ] .
+
+voxsh:InteractionShape
+    a sh:NodeShape ;
+    sh:targetClass vox:Interaction ;
+
+    sh:property [
+        sh:path vox:interactionActor ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:nodeKind sh:IRI ;
+        sh:message "An interaction must record its actor."@en ;
+    ] ;
+    sh:property [
+        sh:path vox:interactionTarget ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:nodeKind sh:IRI ;
+        sh:message "An interaction must record the resource it acted on."@en ;
+    ] ;
+    sh:property [
+        sh:path vox:interactionType ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:in ( vox:Viewed vox:Saved vox:AcceptedMapping vox:RejectedMapping
+                vox:LikedRecommendation vox:DismissedRecommendation ) ;
+        sh:message "vox:interactionType must be one of the defined interaction types."@en ;
+    ] ;
+    sh:property [
+        sh:path prov:generatedAtTime ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:dateTime ;
+        sh:message "An interaction must record when it happened, so behaviour can be time-decayed."@en ;
+    ] .
