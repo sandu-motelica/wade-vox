@@ -134,6 +134,9 @@ public sealed class VoxVocabulary
     public Uri RuleSchemeMembership       => Vocab("SchemeMembership");
 
     // --- freshness of a collection's materialized entailments (P6) --------------
+    /// <summary>Marks a reified statement as one a person asserted (P6.1).</summary>
+    public Uri AssertedAt => Vocab("assertedAt");
+
     public Uri InferencesMaterializedAt => Vocab("inferencesMaterializedAt");
     public Uri InferencesStaleSince     => Vocab("inferencesStaleSince");
 

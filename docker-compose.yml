@@ -53,6 +53,17 @@ services:
       # intended behaviour: a default key in a compose file is a key that ships.
       - Vox__Auth__SigningKey=${VOX_AUTH_SIGNING_KEY}
       - Vox__Auth__TokenLifetimeMinutes=${VOX_AUTH_TOKEN_LIFETIME_MINUTES:-720}
+      # Rate limiting (P6) and automatic reasoning (P6.1). Passed through so that
+      # .env can change them without a rebuild; the defaults here match the defaults
+      # in the options classes, so an absent .env entry changes nothing.
+      - Vox__RateLimits__Enabled=${VOX_RATE_LIMIT_ENABLED:-true}
+      - Vox__RateLimits__RequestsPerMinutePerAddress=${VOX_RATE_LIMIT_REQUESTS_PER_MINUTE:-600}
+      - Vox__RateLimits__FailedSignInsPerWindow=${VOX_RATE_LIMIT_FAILED_SIGN_INS:-10}
+      - Vox__RateLimits__SignInWindowSeconds=${VOX_RATE_LIMIT_SIGN_IN_WINDOW_SECONDS:-300}
+      - Vox__Reasoning__AutoRefresh=${VOX_REASONING_AUTO_REFRESH:-true}
+      - Vox__Reasoning__PollSeconds=${VOX_REASONING_POLL_SECONDS:-30}
+      - Vox__Reasoning__QuietPeriodSeconds=${VOX_REASONING_QUIET_PERIOD_SECONDS:-60}
+      - Vox__Reasoning__MaxCollectionsPerSweep=${VOX_REASONING_MAX_PER_SWEEP:-10}
       - Vox__Nlp__BaseUrl=http://nlp:8000
       - Vox__Nlp__TimeoutSeconds=${NLP_TIMEOUT_SECONDS:-60}
     depends_on:

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import * as api from "../api/client";
 import { ApiError, type CandidateRanking, type SearchTermRow } from "../api/types";
-import { useI18n } from "../i18n";
+import { useI18n, errorMessage } from "../i18n";
 import { ScoreBreakdown } from "./ScoreBreakdown";
 
 /**
@@ -46,7 +46,7 @@ export function MappingReview({
         if (!cancelled) {
           setError(
             failure instanceof ApiError
-              ? `${failure.title}: ${failure.message}`
+              ? errorMessage(t, failure)
               : t("map.sourcesFailed"),
           );
         }
@@ -80,7 +80,7 @@ export function MappingReview({
       });
       onDecided();
     } catch (failure) {
-      setError(failure instanceof ApiError ? `${failure.title}: ${failure.message}` : t("map.saveFailed"));
+      setError(failure instanceof ApiError ? errorMessage(t, failure) : t("map.saveFailed"));
     } finally {
       setBusy(null);
     }

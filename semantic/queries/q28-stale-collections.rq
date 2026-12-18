@@ -1,0 +1,26 @@
+# q28 — Collections whose entailments are behind their assertions.
+#
+# Purpose: the work list for automatic recomputation. A write that adds concepts or
+# relations marks the collection stale (one small write, so the request does not have
+# to wait for a reasoner) and returns. This query finds what was marked.
+#
+# ?staleSince is when the first unreasoned write landed, not the last: MarkStaleAsync
+# clears the old marker before writing the new one, so the value tracks the most recent
+# write. The sweeper compares it against a quiet period, which is what keeps a burst of
+# saves from provoking a refresh per save.
+#
+# Scoped by the caller to the collection graphs being swept. The marker lives in the
+# collection's own graph, next to the data it describes, so a collection that is not in
+# scope cannot appear here.
+#
+# Expected on seed data: 0 rows -- the seed is reasoned at load time.
+
+PREFIX vox: <https://example.org/vox/vocab#>
+
+SELECT ?collection ?staleSince
+WHERE {
+  ?collection vox:inferencesStaleSince ?staleSince .
+}
+# Oldest first, so a sweep that cannot finish its backlog in one pass works through it
+# rather than picking a different arbitrary handful each time and starving the rest.
+ORDER BY ?staleSince

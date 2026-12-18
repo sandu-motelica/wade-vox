@@ -14,7 +14,7 @@
  */
 
 import { api, getSettings, isSignedIn, saveSettings, signIn, signOut, VoxError } from './api.js';
-import { apply as applyTranslations, loadLanguage, setLanguage } from './i18n.js';
+import { apply as applyTranslations, loadLanguage, setLanguage, t } from './i18n.js';
 
 const el = (id) => document.getElementById(id);
 
@@ -73,8 +73,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   if (!signedIn) {
     openSettings();
-    showFeedback('Sign in to begin',
-      'VoX needs to know who you are before it can read or write a collection.');
+    showFeedback(t('auth.signInToBegin'), t('auth.signInExplain'));
   }
 
   checkHealth();
@@ -94,13 +93,13 @@ async function authenticate(register) {
   const identifier = ui.userIdentifier.value.trim();
   const password = ui.userPassword.value;
 
-  if (!identifier) return settingsMessage('An identifier is required.', false);
+  if (!identifier) return settingsMessage(t('auth.identifierRequired'), false);
   if (identifier.includes('@')) {
     // Refused rather than hashed: an email address is personal data, and VoX stores
     // pseudonyms. The API refuses it too; saying so here avoids a confusing 400.
-    return settingsMessage('Use a pseudonym, not an email address.', false);
+    return settingsMessage(t('auth.notAnEmail'), false);
   }
-  if (!password) return settingsMessage('A password is required.', false);
+  if (!password) return settingsMessage(t('auth.passwordRequired'), false);
 
   // Persist the address first, so the sign-in request goes to the API the user
   // just typed rather than the previous one.
@@ -123,7 +122,7 @@ ui.register.addEventListener('click', () => authenticate(true));
 ui.signOut.addEventListener('click', async () => {
   await signOut();
   reflectSignIn(false);
-  settingsMessage('Signed out.', true);
+  settingsMessage(t('auth.signedOut'), true);
 });
 
 async function checkHealth() {
@@ -210,7 +209,7 @@ async function loadCollections(preferredId) {
 
 ui.createCollection.addEventListener('click', async () => {
   const title = ui.newCollectionTitle.value.trim();
-  if (!title) return settingsMessage('Give the collection a name.', false);
+  if (!title) return settingsMessage(t('collection.nameRequired'), false);
 
   ui.createCollection.disabled = true;
   try {
@@ -238,17 +237,17 @@ ui.extract.addEventListener('click', async () => {
   hideFeedback();
   ui.results.hidden = true;
   ui.extract.disabled = true;
-  ui.extract.textContent = 'Capturing…';
+  ui.extract.textContent = t('extract.capturing');
 
   try {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    if (!tab?.id) throw new Error('No active tab.');
+    if (!tab?.id) throw new Error(t('extract.noActiveTab'));
 
     const capture = await captureVia(tab.id);
 
     ui.extract.textContent = capture.isSelection
       ? `Analysing selection (${capture.selectionLength} chars)…`
-      : 'Analysing page…';
+      : t('extract.analysing');
 
     const preview = await api.extract(
       capture,
@@ -262,10 +261,10 @@ ui.extract.addEventListener('click', async () => {
     renderPreview(preview);
   } catch (error) {
     if (error instanceof VoxError) showFeedback(error.title, error.detail, true);
-    else showFeedback('Extraction failed', String(error?.message || error), true);
+    else showFeedback(t('extract.failed'), String(error?.message || error), true);
   } finally {
     ui.extract.disabled = false;
-    ui.extract.textContent = 'Extract from this page';
+    ui.extract.textContent = t('controls.extract');
   }
 });
 
@@ -273,7 +272,7 @@ function captureVia(tabId) {
   return new Promise((resolve, reject) => {
     chrome.runtime.sendMessage({ type: 'VOX_CAPTURE', tabId }, (response) => {
       if (chrome.runtime.lastError) return reject(new Error(chrome.runtime.lastError.message));
-      if (!response?.ok) return reject(new Error(response?.error || 'Capture failed.'));
+      if (!response?.ok) return reject(new Error(response?.error || t('extract.captureFailed')));
       resolve(response.result);
     });
   });
@@ -288,13 +287,13 @@ function renderPreview(preview) {
 
   const detection = preview.languageDetection;
   const metaParts = [
-    preview.isSelection ? 'selection' : 'whole page',
-    `language: ${preview.language}`,
+    t(preview.isSelection ? 'report.selection' : 'report.wholePage'),
+    t('report.language', { language: preview.language }),
   ];
   if (detection && !detection.confident) {
     // An unconfident detection is surfaced, not hidden: it is the most likely reason
     // for a page of odd-looking terms, and the user can override it and re-run.
-    metaParts.push('detection uncertain — set the language above and re-extract');
+    metaParts.push(t('report.detectionUncertain'));
   }
   ui.pageMeta.textContent = metaParts.join(' · ');
 
@@ -302,12 +301,17 @@ function renderPreview(preview) {
   const stats = preview.statistics;
   if (parsing) {
     const bits = [
-      `content from <${parsing.contentSelector}>`,
-      `${parsing.removedElements} element(s) removed`,
-      `${parsing.keptPercentage}% of the HTML kept as text`,
-      `${parsing.blocks} block(s)`,
+      t('report.contentFrom', { selector: parsing.contentSelector }),
+      t('report.removed', { count: parsing.removedElements }),
+      t('report.kept', { percent: parsing.keptPercentage }),
+      t('report.blocks', { count: parsing.blocks }),
     ];
-    if (stats) bits.push(`${stats.candidatesBeforeDeduplication}→${stats.termsAfterDeduplication} after dedup`);
+    if (stats) {
+      bits.push(t('report.dedup', {
+        before: stats.candidatesBeforeDeduplication,
+        after: stats.termsAfterDeduplication,
+      }));
+    }
     ui.parsingReport.textContent = bits.join(' · ');
   }
 
@@ -316,8 +320,8 @@ function renderPreview(preview) {
   if (!preview.terms || preview.terms.length === 0) {
     ui.results.hidden = true;
     showFeedback(
-      'No terms found',
-      preview.note || 'Nothing passed the minimum score. Lower it and try again.',
+      t('extract.noTerms'),
+      preview.note || t('extract.noTermsExplain'),
     );
     return;
   }
@@ -455,7 +459,7 @@ function syncSelection() {
   ui.selectionCount.textContent = `${count} of ${current.preview?.terms.length ?? 0} selected`;
   ui.saveTerms.disabled = count === 0;
   ui.saveTerms.textContent = count === 0
-    ? 'Select terms to save'
+    ? t('save.selectTerms')
     : `Save ${count} term${count > 1 ? 's' : ''}`;
 }
 
@@ -475,7 +479,7 @@ ui.saveTerms.addEventListener('click', async () => {
   const settings = await getSettings();
   if (!settings.collectionId) {
     openSettings();
-    return settingsMessage('Choose or create a collection first.', false);
+    return settingsMessage(t('collection.chooseFirst'), false);
   }
 
   const chosen = [...current.selected]
@@ -500,7 +504,7 @@ ui.saveTerms.addEventListener('click', async () => {
     ui.results.hidden = true;
   } catch (error) {
     if (error instanceof VoxError) showFeedback(error.title, error.detail, true);
-    else showFeedback('Save failed', String(error?.message || error), true);
+    else showFeedback(t('save.failed'), String(error?.message || error), true);
   } finally {
     ui.saveTerms.disabled = false;
     syncSelection();

@@ -118,10 +118,10 @@ def main() -> None:
     i18n = (EXT / "src" / "i18n.js").read_text(encoding="utf-8")
     popup = (EXT / "popup.html").read_text(encoding="utf-8")
 
-    def dictionary(code: str) -> set[str]:
+    def _dictionary_body(code: str) -> str:
         start = i18n.find(f"  {code}: {{")
         if start < 0:
-            return set()
+            return ""
         depth, index = 0, i18n.index("{", start)
         for position in range(index, len(i18n)):
             if i18n[position] == "{":
@@ -129,9 +129,12 @@ def main() -> None:
             elif i18n[position] == "}":
                 depth -= 1
                 if depth == 0:
-                    body = i18n[index:position]
-                    return set(re.findall(r"""['"]([a-zA-Z0-9_.]+)['"]\s*:""", body))
-        return set()
+                    return i18n[index:position]
+        return ""
+
+    def dictionary(code: str) -> set[str]:
+        return set(re.findall(
+            r"""['"]([a-zA-Z0-9_.]+)['"]\s*:""", _dictionary_body(code)))
 
     popup_en, popup_ro = dictionary("en"), dictionary("ro")
     check(len(popup_en) > 20, "the popup dictionary was parsed", f"found {len(popup_en)} keys")
@@ -149,6 +152,22 @@ def main() -> None:
     check(asked <= popup_en,
           "every popup string the markup asks for is translated",
           f"missing: {sorted(asked - popup_en)}")
+
+    # A translation that drops a placeholder loses the number inside it, and nothing
+    # fails: the sentence just renders without the figure it was written around.
+    def entries(code: str) -> dict[str, str]:
+        body = _dictionary_body(code)
+        return dict(re.findall(r"'([a-zA-Z0-9_.]+)':\s*\n?\s*'([^']*)'", body))
+
+    en_text, ro_text = entries("en"), entries("ro")
+    drifted = [
+        key for key in sorted(set(en_text) & set(ro_text))
+        if set(re.findall(r"\{(\w+)\}", en_text[key]))
+        != set(re.findall(r"\{(\w+)\}", ro_text[key]))
+    ]
+    check(not drifted,
+          "both languages fill the same placeholders in every message",
+          f"differ: {drifted}")
 
     # 4. No inline or remote script.
     inline = re.findall(r"<script(?![^>]*\bsrc=)[^>]*>", popup)

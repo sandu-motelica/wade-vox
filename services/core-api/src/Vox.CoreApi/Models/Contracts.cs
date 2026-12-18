@@ -83,8 +83,16 @@ public sealed record CandidateRow(
     decimal Score,
     string Explanation);
 
-/// <summary>RFC 9457 style error body, so every failure has the same shape.</summary>
+/// <summary>
+/// RFC 9457 style error body, so every failure has the same shape.
+///
+/// <para><see cref="Code"/> is the part a client should branch on: see
+/// <see cref="ErrorCodes"/> for why the prose is not. It is last and optional so that
+/// an error raised somewhere this has not reached yet still compiles and still carries
+/// a usable message, rather than the whole thing failing to build.</para>
+/// </summary>
 public sealed record ValidationProblem(
     string Title,
     string Detail,
-    IReadOnlyList<object> Errors);
+    IReadOnlyList<object> Errors,
+    string? Code = null);

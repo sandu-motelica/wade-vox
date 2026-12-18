@@ -43,7 +43,39 @@ const dictionaries = {
     'results.selectAll': 'Select all',
     'results.clear': 'Clear',
     'results.save': 'Save selected terms',
-    'status.checking': 'Checking the API…',
+    'status.checking': 'Checking the API\u2026',
+
+    // -- popup status and report (P6.1: these were hard-coded English) --------
+    'auth.signInToBegin': 'Sign in to begin',
+    'auth.signInExplain':
+      'VoX needs to know who you are before it can read or write a collection.',
+    'auth.identifierRequired': 'An identifier is required.',
+    'auth.notAnEmail': 'Use a pseudonym, not an email address.',
+    'auth.passwordRequired': 'A password is required.',
+    'auth.signedOut': 'Signed out.',
+    'collection.nameRequired': 'Give the collection a name.',
+    'collection.chooseFirst': 'Choose or create a collection first.',
+    'extract.capturing': 'Capturing\u2026',
+    'extract.analysing': 'Analysing page\u2026',
+    'extract.noActiveTab': 'No active tab.',
+    'extract.captureFailed': 'Capture failed.',
+    'extract.failed': 'Extraction failed',
+    'extract.noTerms': 'No terms found',
+    'extract.noTermsExplain': 'Nothing passed the minimum score. Lower it and try again.',
+    'save.selectTerms': 'Select terms to save',
+    'save.failed': 'Save failed',
+
+    // The extraction report. Placeholders are filled by the popup, so a translation
+    // can put the number where its own grammar wants it.
+    'report.wholePage': 'whole page',
+    'report.selection': 'selection',
+    'report.language': 'language: {language}',
+    'report.detectionUncertain': 'detection uncertain \u2014 set the language above and re-extract',
+    'report.contentFrom': 'content from <{selector}>',
+    'report.removed': '{count} element(s) removed',
+    'report.kept': '{percent}% of the HTML kept as text',
+    'report.blocks': '{count} block(s)',
+    'report.dedup': '{before}\u2192{after} after dedup',
   },
   ro: {
     'settings.toggle': 'Setări',
@@ -72,7 +104,39 @@ const dictionaries = {
     'results.selectAll': 'Selectează tot',
     'results.clear': 'Golește',
     'results.save': 'Salvează termenii selectați',
-    'status.checking': 'Se verifică API-ul…',
+    'status.checking': 'Se verific\u0103 API-ul\u2026',
+
+    // -- stare \u0219i raport (P6.1) -------------------------------------------
+    'auth.signInToBegin': 'Autentific\u0103-te pentru a \u00eencepe',
+    'auth.signInExplain':
+      'VoX trebuie s\u0103 \u0219tie cine e\u0219ti \u00eenainte de a citi sau scrie \u00eentr-o colec\u021bie.',
+    'auth.identifierRequired': 'Identificatorul este obligatoriu.',
+    'auth.notAnEmail': 'Folose\u0219te un pseudonim, nu o adres\u0103 de e-mail.',
+    'auth.passwordRequired': 'Parola este obligatorie.',
+    'auth.signedOut': 'Te-ai deconectat.',
+    'collection.nameRequired': 'D\u0103 un nume colec\u021biei.',
+    'collection.chooseFirst': 'Alege sau creeaz\u0103 mai \u00eent\u00e2i o colec\u021bie.',
+    'extract.capturing': 'Se capteaz\u0103\u2026',
+    'extract.analysing': 'Se analizeaz\u0103 pagina\u2026',
+    'extract.noActiveTab': 'Nicio fil\u0103 activ\u0103.',
+    'extract.captureFailed': 'Captura a e\u0219uat.',
+    'extract.failed': 'Extragerea a e\u0219uat',
+    'extract.noTerms': 'Niciun termen g\u0103sit',
+    'extract.noTermsExplain':
+      'Nimic nu a trecut de scorul minim. Coboar\u0103-l \u0219i \u00eencearc\u0103 din nou.',
+    'save.selectTerms': 'Selecteaz\u0103 termenii de salvat',
+    'save.failed': 'Salvarea a e\u0219uat',
+
+    'report.wholePage': 'toat\u0103 pagina',
+    'report.selection': 'selec\u021bie',
+    'report.language': 'limb\u0103: {language}',
+    'report.detectionUncertain':
+      'detec\u021bie nesigur\u0103 \u2014 alege limba mai sus \u0219i extrage din nou',
+    'report.contentFrom': 'con\u021binut din <{selector}>',
+    'report.removed': '{count} element(e) eliminate',
+    'report.kept': '{percent}% din HTML p\u0103strat ca text',
+    'report.blocks': '{count} bloc(uri)',
+    'report.dedup': '{before}\u2192{after} dup\u0103 deduplicare',
   },
 };
 
@@ -112,10 +176,16 @@ export function language() {
   return current;
 }
 
-export function t(key) {
+export function t(key, values) {
   // Falls back to the key rather than to English: a key rendered raw is a missing
   // translation somebody notices, where silent English is one nobody does.
-  return dictionaries[current][key] ?? key;
+  const message = dictionaries[current][key] ?? key;
+  if (!values) return message;
+
+  // Named placeholders, so a translation can put the number where its own grammar
+  // wants it rather than where English happens to put it.
+  return message.replace(/\{(\w+)\}/g, (whole, name) =>
+    name in values ? String(values[name]) : whole);
 }
 
 /**

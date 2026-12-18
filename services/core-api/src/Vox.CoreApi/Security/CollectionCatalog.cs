@@ -95,6 +95,29 @@ public sealed class CollectionCatalog
     }
 
     /// <summary>
+    /// Every collection and its graph, for background maintenance only.
+    ///
+    /// <para>This is the one read in the service that deliberately has no owner, so it
+    /// is deliberately not a <see cref="GraphScope"/>: it is a work list for the
+    /// inference sweeper, which acts for no user and writes only a collection's own
+    /// entailments back into that collection's own graph. Returning it as a list rather
+    /// than a scope is what stops it from being handed to a request by accident.</para>
+    ///
+    /// <para>Scoped to the catalog graph, which holds ownership edges and no content.</para>
+    /// </summary>
+    public async Task<IReadOnlyList<CatalogEntry>> AllAsync(
+        CancellationToken cancellationToken = default)
+    {
+        var results = await _store.SelectAsync(
+            "q27-all-collections", SparqlParameters.Empty, CatalogScope, cancellationToken);
+
+        return results.Results.Select(row => new CatalogEntry(
+            Uri: row["collection"].ToString(),
+            Graph: row["graph"].ToString(),
+            Created: null)).ToList();
+    }
+
+    /// <summary>
     /// The graph holding one owner's profile: their stated preferences and the
     /// interactions the recommender learns from.
     ///

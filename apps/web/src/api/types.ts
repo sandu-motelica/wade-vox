@@ -84,6 +84,14 @@ export interface ProblemDetail {
   title: string;
   detail: string;
   errors: unknown[];
+  /**
+   * Stable identifier for what went wrong, e.g. "invalid_credentials". The part to
+   * branch on: the title and detail are English diagnostics carrying dynamic content,
+   * and the language the user reads is decided here, not at the server.
+   */
+  code?: string;
+  /** Present on 429 only: how long to wait, as a number rather than inside a sentence. */
+  retryAfterSeconds?: number;
 }
 
 /** An API failure carrying the server's own explanation, so the UI can show it. */
@@ -92,6 +100,8 @@ export class ApiError extends Error {
     readonly status: number,
     readonly title: string,
     detail: string,
+    readonly code?: string,
+    readonly retryAfterSeconds?: number,
   ) {
     super(detail);
     this.name = "ApiError";

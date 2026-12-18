@@ -1,6 +1,7 @@
 import { useState } from "react";
 import * as api from "../api/client";
 import { ApiError, type SearchTermRow } from "../api/types";
+import { useI18n, errorMessage } from "../i18n";
 
 /**
  * Edits a term's labels in both languages.
@@ -21,6 +22,7 @@ export function TermEditor({
   onDone: () => void;
   onCancel: () => void;
 }) {
+  const { t } = useI18n();
   const [english, setEnglish] = useState(term.labelLanguage === "en" ? term.label : "");
   const [romanian, setRomanian] = useState(term.labelLanguage === "ro" ? term.label : "");
   const [definition, setDefinition] = useState("");
@@ -36,7 +38,7 @@ export function TermEditor({
     ].filter((l) => l.value.length > 0);
 
     if (labels.length === 0) {
-      setError("A term needs at least one label.");
+      setError(t("error.no_label"));
       return;
     }
 
@@ -51,7 +53,7 @@ export function TermEditor({
       );
       onDone();
     } catch (failure) {
-      setError(failure instanceof ApiError ? `${failure.title}: ${failure.message}` : "Could not save.");
+      setError(failure instanceof ApiError ? errorMessage(t, failure) : t("error.unknown"));
     } finally {
       setBusy(false);
     }
@@ -62,28 +64,27 @@ export function TermEditor({
       {error && <div className="notice error" role="alert">{error}</div>}
       <div className="row">
         <label className="stack small" style={{ flex: 1, minWidth: 200 }}>
-          Label (English)
+          {t("editor.labelEn")}
           <input value={english} onChange={(e) => setEnglish(e.target.value)} maxLength={300} />
         </label>
         <label className="stack small" style={{ flex: 1, minWidth: 200 }}>
-          Label (Romanian)
+          {t("editor.labelRo")}
           <input value={romanian} onChange={(e) => setRomanian(e.target.value)} maxLength={300} />
         </label>
       </div>
       <label className="stack small">
-        Definition (English, optional)
+        {t("editor.definition")}
         <input value={definition} onChange={(e) => setDefinition(e.target.value)} maxLength={1000} />
       </label>
       <p className="muted small" style={{ margin: 0 }}>
-        Saving replaces this term’s labels. Its mentions and any confirmed mapping are
-        kept.
+        {t("editor.note")}
       </p>
       <div className="row">
         <button className="primary small" type="submit" disabled={busy}>
-          {busy ? "Saving…" : "Save"}
+          {busy ? t("editor.saving") : t("editor.save")}
         </button>
         <button className="small" type="button" onClick={onCancel}>
-          Cancel
+          {t("editor.cancel")}
         </button>
       </div>
     </form>

@@ -44,7 +44,8 @@ public static class AuthEndpoints
             if (!result.Success)
             {
                 throttle.RecordFailure(user.Identifier);
-                return EndpointResults.Conflict("Identifier unavailable", result.Error!);
+                return EndpointResults.Conflict(
+                    "Identifier unavailable", result.Error!, Models.ErrorCodes.IdentifierUnavailable);
             }
 
             // Registering logs you in. The alternative -- register then log in -- adds
@@ -117,6 +118,11 @@ public static class AuthEndpoints
             title = "Too many attempts",
             detail = $"Too many failed attempts for this identifier. Try again in {seconds} seconds.",
             errors = Array.Empty<object>(),
+            code = Models.ErrorCodes.TooManyAttempts,
+            // The number on its own as well as in the sentence. A client that shows
+            // this in another language needs the figure, not an English sentence with
+            // the figure inside it.
+            retryAfterSeconds = seconds,
         }, statusCode: StatusCodes.Status429TooManyRequests);
 
         return new RetryAfterResult(problem, seconds);
@@ -136,7 +142,7 @@ public static class AuthEndpoints
         Results.Json(new Models.ValidationProblem(
             "Sign-in failed",
             "That identifier and password combination was not recognised.",
-            Array.Empty<object>()),
+            Array.Empty<object>(), Models.ErrorCodes.InvalidCredentials),
             statusCode: StatusCodes.Status401Unauthorized);
 }
 

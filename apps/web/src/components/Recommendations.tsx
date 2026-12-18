@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import * as api from "../api/client";
-import { useI18n } from "../i18n";
+import { useI18n, errorMessage } from "../i18n";
 import { ApiError, type InteractionKind, type Recommendation, type RecommendationResult } from "../api/types";
 import { ScoreBreakdown } from "./ScoreBreakdown";
 
@@ -71,7 +71,7 @@ export function Recommendations({ onBack }: { onBack: () => void }) {
 
       {error && (
         <p className="error" role="alert">
-          <strong>{error.title}.</strong> {error.message}
+          {errorMessage(t, error)}
         </p>
       )}
 

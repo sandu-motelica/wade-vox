@@ -13,17 +13,29 @@ hard to test; it simply cannot be installed by a process that is not a person.
 
 So the split is:
 
-- **Automated** (`tests/integration/check_extension.py`, 25 checks, all passing): the
+- **Automated** (`tests/integration/check_extension.py`, 26 checks, all passing): the
   manifest's shape and permissions, the content security policy, locale parity for
   both `_locales/` and the popup's own dictionary, every message key the markup asks
-  for, the absence of inline and remote script, and that the API client calls only the
-  host the manifest permits.
+  for, that both languages fill the same placeholders in every message, the absence of
+  inline and remote script, and that the API client calls only the host the manifest
+  permits.
 - **Automated** (`tests/integration/e2e_journeys.py`, journey 2): the HTTP exchange the
   extension performs — `POST /api/v1/extract` with captured HTML, then
   `POST /api/v1/collections/{id}/terms` with the chosen terms — driven with the same
   payloads and in the same order as `src/api.js`.
-- **Manual** (below): that the popup renders, that the content script reaches a real
-  page, and that the two meet.
+- **Browser-verified in P6.1, without installing the extension**: the popup's own
+  markup and modules were served over `http://127.0.0.1:5191` and loaded into a
+  same-origin frame with the five `chrome.*` APIs it uses replaced by stubs
+  (`storage.sync`, `i18n.getUILanguage`, `runtime.sendMessage`, `tabs.query`,
+  `scripting.executeScript`). The popup's real code then ran: `loadLanguage` read the
+  stored preference, `apply()` translated every `data-i18n` node, the in-popup language
+  switch flipped the whole panel live, and `document.documentElement.lang` followed.
+  Every `report.*` message was rendered with its placeholders filled. This is recorded
+  in `P6.1-verification-run.md` with a screenshot, and it covers the popup's rendering
+  and localization — **not** the content script, the service worker, or the message
+  passing between them, none of which exist outside a real extension host.
+- **Manual** (below): that the extension installs, that the content script reaches a
+  real page, that the service worker relays the capture, and that the three meet.
 
 The automated parts mean a person running this procedure is checking the browser
 integration, not the vocabulary logic.
@@ -148,6 +160,30 @@ is why this step says to look in the browser.
 
 **Known gap:** search is diacritic-sensitive. Searching `stocare` will not match
 `stocáre`-style variants, and this is a limitation rather than a bug to file.
+
+## T6b — The strings P6.1 localized (new)
+
+Before P6.1 the popup's status line and extraction report were hard-coded English even
+with the panel set to Romanian. These are the ones to look at, because they are the
+only strings a person sees that are built in code rather than marked in the markup.
+
+1. With the popup in **Română**, press **Extrage din această pagină** on a real page.
+2. While it works, the button must read **Se captează…** and then **Se analizează…**,
+   never "Capturing…" or "Analysing page…".
+3. When it finishes, the line under the page title must read, in Romanian:
+   `toată pagina · limbă: ro` — or `selecție · limbă: ro` if you selected text first.
+4. The parsing report below it must read in Romanian as well, for example
+   `conținut din <article> · 37 element(e) eliminate · 82% din HTML păstrat ca text ·
+   14 bloc(uri) · 96→31 după deduplicare`. Every number must be present; a sentence
+   with a number missing means a placeholder was dropped in translation.
+5. If the language detection is unsure, the extra note must read
+   **detecție nesigură — alege limba mai sus și extrage din nou**.
+6. Lower **Scor minim** to 0.99 and extract again. The empty state must read
+   **Niciun termen găsit** with **Nimic nu a trecut de scorul minim. Coboară-l și
+   încearcă din nou.**
+7. Sign out and press **Extrage** with no account: **Autentifică-te pentru a începe**.
+
+Any English string appearing in steps 2–7 is a regression; note which one.
 
 ## T7 — Failure behaviour
 

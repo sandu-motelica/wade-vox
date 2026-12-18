@@ -132,6 +132,12 @@ builder.Services.AddSingleton(provider => new InferenceService(
     Path.Combine(semanticRoot, "rules"),
     provider.GetRequiredService<ILogger<InferenceService>>()));
 
+// Automatic recomputation. A write marks its collection stale and returns; this is
+// what later acts on the marking, so a collection does not sit holding assertions
+// whose consequences are missing until somebody presses a button.
+builder.Services.AddSingleton<InferenceMaintenance>();
+builder.Services.AddHostedService<InferenceMaintenanceWorker>();
+
 builder.Services.AddSingleton<SharingService>();
 builder.Services.AddSingleton<PublicResourceService>();
 
@@ -181,7 +187,7 @@ builder.Services.AddRateLimiter(limiter =>
         await context.HttpContext.Response.WriteAsJsonAsync(new ValidationProblem(
             "Too many requests",
             "This address has made too many requests. Try again in a minute.",
-            Array.Empty<object>()), token);
+            Array.Empty<object>(), ErrorCodes.TooManyAttempts), token);
     };
 });
 
@@ -227,19 +233,21 @@ app.UseExceptionHandler(errorApp => errorApp.Run(async context =>
             await context.Response.WriteAsJsonAsync(new ValidationProblem(
                 "RDF payload failed SHACL validation",
                 "The payload is syntactically valid but violates the VoX semantic model. Nothing was stored.",
-                shacl.Result.Violations.Cast<object>().ToList()));
+                shacl.Result.Violations.Cast<object>().ToList(), ErrorCodes.ShaclViolation));
             return;
 
         case CollectionNotFoundException notFound:
             context.Response.StatusCode = StatusCodes.Status404NotFound;
             await context.Response.WriteAsJsonAsync(new ValidationProblem(
-                "Collection not found", notFound.Message, Array.Empty<object>()));
+                "Collection not found", notFound.Message, Array.Empty<object>(),
+                ErrorCodes.CollectionNotFound));
             return;
 
         case NlpUnavailableException nlp:
             context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
             await context.Response.WriteAsJsonAsync(new ValidationProblem(
-                "Analysis unavailable", nlp.Message, Array.Empty<object>()));
+                "Analysis unavailable", nlp.Message, Array.Empty<object>(),
+                ErrorCodes.AnalysisUnavailable));
             return;
 
         // A body that is not JSON, or that cannot bind, is the caller's mistake.
@@ -249,19 +257,21 @@ app.UseExceptionHandler(errorApp => errorApp.Run(async context =>
             await context.Response.WriteAsJsonAsync(new ValidationProblem(
                 "Malformed request",
                 "The request body could not be read as JSON matching this endpoint's contract.",
-                Array.Empty<object>()));
+                Array.Empty<object>(), ErrorCodes.MalformedRequest));
             return;
 
         case ArgumentException argument:
             context.Response.StatusCode = StatusCodes.Status400BadRequest;
             await context.Response.WriteAsJsonAsync(new ValidationProblem(
-                "Invalid request", argument.Message, Array.Empty<object>()));
+                "Invalid request", argument.Message, Array.Empty<object>(),
+                ErrorCodes.InvalidRequest));
             return;
 
         default:
             context.Response.StatusCode = StatusCodes.Status500InternalServerError;
             await context.Response.WriteAsJsonAsync(new ValidationProblem(
-                "Unexpected error", "The request could not be completed.", Array.Empty<object>()));
+                "Unexpected error", "The request could not be completed.",
+                Array.Empty<object>(), ErrorCodes.UnexpectedError));
             return;
     }
 }));

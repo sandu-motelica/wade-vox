@@ -589,6 +589,30 @@ voxsh:RuleShape
         sh:message "A rule must say what it entails and on what authority."@en ;
     ] .
 
+voxsh:AssertedStatementShape
+    a sh:NodeShape ;
+    sh:targetSubjectsOf vox:assertedAt ;
+    rdfs:label "A hand-asserted statement is fully reified and attributed"@en ;
+    # Mirrors InferredStatementShape, and for the same reason: a marking that cannot be
+    # matched against the triple it describes protects nothing, because retraction
+    # cannot find the triple it is supposed to spare.
+    sh:property [ sh:path rdf:subject   ; sh:minCount 1 ; sh:maxCount 1 ; sh:nodeKind sh:IRI ] ;
+    sh:property [ sh:path rdf:predicate ; sh:minCount 1 ; sh:maxCount 1 ; sh:nodeKind sh:IRI ] ;
+    sh:property [ sh:path rdf:object    ; sh:minCount 1 ; sh:maxCount 1 ; sh:nodeKind sh:IRI ] ;
+    sh:property [
+        sh:path vox:assertedAt ;
+        sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:dateTime ;
+        sh:message "A hand-asserted statement must record when it was asserted."@en ;
+    ] ;
+    # Optional, not required: a statement asserted before this marking existed, or one
+    # loaded from a seed file, has no agent to name. Refusing it would make the shape
+    # reject data the system itself wrote earlier.
+    sh:property [
+        sh:path prov:wasAttributedTo ;
+        sh:maxCount 1 ; sh:nodeKind sh:IRI ;
+        sh:message "A hand-asserted statement names at most one agent."@en ;
+    ] .
+
 voxsh:InferredStatementShape
     a sh:NodeShape ;
     sh:targetSubjectsOf vox:inferredBy ;

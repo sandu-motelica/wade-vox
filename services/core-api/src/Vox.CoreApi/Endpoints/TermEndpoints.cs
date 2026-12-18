@@ -42,7 +42,10 @@ public static class TermEndpoints
                 return EndpointResults.BadRequest("Unknown filter",
                     $"status must be one of: {string.Join(", ", Statuses)}.");
 
-            var search = (q ?? string.Empty).Trim().ToLowerInvariant();
+            // Folded, not merely lower-cased: q13 folds the stored labels the same way,
+            // so that someone typing "baza" finds "bază". The two folds must match --
+            // see SearchText.
+            var search = SearchText.Fold((q ?? string.Empty).Trim());
             if (search.Length > 200)
                 return EndpointResults.BadRequest("Search text too long", "Limit is 200 characters.");
 

@@ -130,6 +130,7 @@ public sealed class VocabularyWriteService
     public async Task<ConceptResponse> CreateConceptAsync(
         string collectionLocalName,
         CreateConceptRequest request,
+        Uri? assertedBy = null,
         CancellationToken cancellationToken = default)
     {
         var collectionUri = _vocabulary.Id(collectionLocalName);
@@ -159,12 +160,22 @@ public sealed class VocabularyWriteService
                 f.CreateLiteralNode(definition.Value, definition.Language));
 
         foreach (var broader in request.BroaderConceptUris ?? [])
-            graph.Assert(concept, f.CreateUriNode(new Uri(Ns.Skos + "broader")),
-                f.CreateUriNode(RequireAbsolute(broader, nameof(request.BroaderConceptUris))));
+        {
+            var target = f.CreateUriNode(
+                RequireAbsolute(broader, nameof(request.BroaderConceptUris)));
+            var predicate = f.CreateUriNode(new Uri(Ns.Skos + "broader"));
+            graph.Assert(concept, predicate, target);
+            MarkAsserted(graph, concept, predicate, target, assertedBy);
+        }
 
         foreach (var related in request.RelatedConceptUris ?? [])
-            graph.Assert(concept, f.CreateUriNode(new Uri(Ns.Skos + "related")),
-                f.CreateUriNode(RequireAbsolute(related, nameof(request.RelatedConceptUris))));
+        {
+            var target = f.CreateUriNode(
+                RequireAbsolute(related, nameof(request.RelatedConceptUris)));
+            var predicate = f.CreateUriNode(new Uri(Ns.Skos + "related"));
+            graph.Assert(concept, predicate, target);
+            MarkAsserted(graph, concept, predicate, target, assertedBy);
+        }
 
         // SHACL validates a data graph, not a payload. The ConceptShape requires
         // skos:inScheme to resolve to a skos:ConceptScheme, and the ConceptSchemeShape
@@ -250,6 +261,51 @@ public sealed class VocabularyWriteService
             request.PrefLabels, request.AltLabels ?? [], collectionUri.AbsoluteUri);
     }
 
+    /// <summary>
+    /// Reifies a relation a person asserted, so retraction can tell it from one a rule
+    /// derived.
+    ///
+    /// <para>A curator may assert a relation that a rule would also produce — asserting
+    /// <c>skos:related</c> in both directions reaches that state in two ordinary
+    /// steps. Retraction removes every triple carrying a rule marking, so without this
+    /// the curator's assertion was deleted and then re-derived: the fact survived and
+    /// the attribution did not. With it, retraction spares the triple and removes only
+    /// the rule's claim on it, which leaves the relation attributed to the person.</para>
+    ///
+    /// <para>The agent is the owner's opaque pseudonym IRI, the same identifier
+    /// <c>MappingService</c> attributes a mapping decision to, so "who decided this" is
+    /// answerable without storing anything personal. It is omitted rather than invented
+    /// when the caller did not supply one.</para>
+    ///
+    /// <para>The statement IRI is derived from the triple it describes, mirroring the
+    /// inference marking, so asserting the same relation twice marks it once.</para>
+    /// </summary>
+    private void MarkAsserted(
+        IGraph graph, INode subject, IUriNode predicate, IUriNode target, Uri? assertedBy)
+    {
+        if (subject is not IUriNode s) return;
+
+        var statement = graph.CreateUriNode(_vocabulary.Id(
+            "assertion-" + VoxUri.Deterministic("", $"{s.Uri}|{predicate.Uri}|{target.Uri}")));
+
+        graph.Assert(statement, graph.CreateUriNode(new Uri(Ns.Rdf + "type")),
+            graph.CreateUriNode(new Uri(Ns.Rdf + "Statement")));
+        graph.Assert(statement, graph.CreateUriNode(new Uri(Ns.Rdf + "subject")), subject);
+        graph.Assert(statement, graph.CreateUriNode(new Uri(Ns.Rdf + "predicate")), predicate);
+        graph.Assert(statement, graph.CreateUriNode(new Uri(Ns.Rdf + "object")), target);
+
+        graph.Assert(statement, graph.CreateUriNode(_vocabulary.AssertedAt),
+            graph.CreateLiteralNode(
+                DateTimeOffset.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'"),
+                new Uri(Ns.Xsd + "dateTime")));
+
+        if (assertedBy is not null)
+        {
+            graph.Assert(statement, graph.CreateUriNode(new Uri(Ns.Prov + "wasAttributedTo")),
+                graph.CreateUriNode(assertedBy));
+        }
+    }
+
     private static Uri RequireAbsolute(string value, string parameterName)
     {
         if (!Uri.TryCreate(value, UriKind.Absolute, out var uri))
@@ -268,4 +324,5 @@ public sealed class CollectionNotFoundException : Exception
     }
 
     public Uri CollectionUri { get; }
+
 }

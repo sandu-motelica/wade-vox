@@ -68,7 +68,8 @@ public static class CollectionEndpoints
             RequestUser requestUser,
             CancellationToken ct) =>
         {
-            if (requestUser.Current is null) return EndpointResults.Unauthenticated();
+            var identity = await requestUser.IdentityAsync(ct);
+            if (identity is null) return EndpointResults.Unauthenticated();
 
             // Writing requires the same visibility as reading: a caller who cannot
             // see a collection cannot add to it.
@@ -78,7 +79,10 @@ public static class CollectionEndpoints
             if (request.PrefLabels.Count == 0)
                 return EndpointResults.BadRequest("Invalid request", "At least one prefLabel is required.");
 
-            var created = await writer.CreateConceptAsync(collectionId, request, ct);
+            // The owner IRI travels with the write so a hand-asserted relation can be
+            // attributed, which is what lets retraction tell it from a derived one.
+            var created = await writer.CreateConceptAsync(
+                collectionId, request, identity.Owner, ct);
             return Results.Created($"/api/v1/terms/{created.Id}", created);
         })
         .WithName("CreateConcept")

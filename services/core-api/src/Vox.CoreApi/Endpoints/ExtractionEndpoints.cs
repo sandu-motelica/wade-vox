@@ -37,7 +37,8 @@ public static class ExtractionEndpoints
                 // term list would look like "this page has no terms", which is a
                 // different and much more misleading statement.
                 return Results.Json(new Models.ValidationProblem(
-                    "Analysis unavailable", exception.Message, Array.Empty<object>()),
+                    "Analysis unavailable", exception.Message, Array.Empty<object>(),
+                    Models.ErrorCodes.AnalysisUnavailable),
                     statusCode: StatusCodes.Status503ServiceUnavailable);
             }
         })

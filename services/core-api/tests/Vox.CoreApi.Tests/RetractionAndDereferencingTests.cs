@@ -516,7 +516,21 @@ public class RetractionAndDereferencingTests : IClassFixture<VoxApiFactory>
         var after = await (await GetWithAcceptAsync(anonymous, $"/id/{root}", "text/turtle"))
             .Content.ReadAsStringAsync();
 
-        Assert.Equal(before, after);
+        // Compared as RDF, not as bytes. The claim worth making is that narrowing the
+        // scope returns the same description; the order the store hands back a
+        // CONSTRUCT's triples, and therefore the order the writer emits the subject
+        // blocks in, is not something SPARQL promises. Asserting on the bytes made this
+        // test fail once in a full parallel run with the same triples in a different
+        // order, which is a fault in the assertion rather than in the answer.
+        Assert.Equal(Triples(before), Triples(after));
+    }
+
+    /// <summary>The triples of a Turtle document, as a set, for order-free comparison.</summary>
+    private static HashSet<string> Triples(string turtle)
+    {
+        var graph = new VDS.RDF.Graph();
+        new VDS.RDF.Parsing.TurtleParser().Load(graph, new StringReader(turtle));
+        return graph.Triples.Select(t => t.ToString()).ToHashSet(StringComparer.Ordinal);
     }
 
     [SkippableFact]

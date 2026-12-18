@@ -1,0 +1,25 @@
+# q27 — Every collection and the named graph that holds it.
+#
+# Purpose: background maintenance, and nothing else. The inference sweeper has to find
+# collections whose entailments fell behind, and it cannot ask "whose?" because it acts
+# for no one -- it runs inside the Core API, which is the only writer to the store, and
+# it refreshes a collection's own entailments in that collection's own graph.
+#
+# This is q11 with the owner left unbound, written out as its own file rather than
+# reached by calling q11 with no parameter. The difference between the two is the whole
+# authorization boundary, and a query that drops it should say so in its name: a reader
+# of the calling code sees "all collections" and knows to check why that is allowed.
+#
+# Scoped to the catalog graph alone, like q11. The catalog holds nothing but ownership
+# edges, so this returns no vocabulary content and no user data.
+#
+# NEVER use this to serve a request. The result is not a scope; it is a work list.
+#
+# Expected on seed data: 1 row -- id:web-knowledge in .../graph/collection/web-knowledge.
+
+PREFIX vox: <https://example.org/vox/vocab#>
+
+SELECT ?collection ?graph
+WHERE {
+  ?collection vox:inGraph ?graph .
+}

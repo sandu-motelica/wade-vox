@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import * as api from "../api/client";
-import { useI18n } from "../i18n";
+import { useI18n, errorMessage } from "../i18n";
 import { ApiError, type CollectionSummary } from "../api/types";
 
 /** The collections this account owns, and a form to add one. */
@@ -19,7 +19,7 @@ export function Collections({ onOpen }: { onOpen: (id: string) => void }) {
       setCollections(await api.listCollections());
     } catch (failure) {
       setCollections([]);
-      setError(failure instanceof ApiError ? failure.message : t("collections.loadFailed"));
+      setError(failure instanceof ApiError ? errorMessage(t, failure) : t("collections.loadFailed"));
     }
   }
 
@@ -39,7 +39,7 @@ export function Collections({ onOpen }: { onOpen: (id: string) => void }) {
       await reload();
       onOpen(made.id);
     } catch (failure) {
-      setError(failure instanceof ApiError ? `${failure.title}: ${failure.message}` : t("collections.createFailed"));
+      setError(failure instanceof ApiError ? errorMessage(t, failure) : t("collections.createFailed"));
     } finally {
       setCreating(false);
     }

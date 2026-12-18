@@ -1,0 +1,81 @@
+# Production overlay. Hosting-independent on purpose: plain Docker Compose, no
+# provider-specific service, no managed database, nothing to provision.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+#
+# What it changes, and why each change is here rather than in the base file:
+#
+#   * The triple store stops being reachable from the host. In development it is
+#     published on loopback so a reviewer can run a query by hand; in production the
+#     update endpoint is the whole write boundary, and anything that can reach it can
+#     rewrite any user's vocabulary without passing through the Core API.
+#   * The NLP service likewise: it parses untrusted HTML and has no authentication of
+#     its own, because the only thing that was ever meant to call it is the Core API.
+#   * ASPNETCORE_ENVIRONMENT becomes Production, which is what makes the configuration
+#     guards bite -- a placeholder signing key and a documentation base URI are refused
+#     outside development, and both are what a copied .env.example still holds.
+#   * Logs are capped. A long-running host with uncapped json-file logging fills its
+#     disk eventually, and a full disk takes the triple store down with it.
+#   * no-new-privileges on every service. None of them needs to gain privileges, and
+#     saying so costs nothing.
+#
+# What it deliberately does NOT do: terminate TLS, or name a reverse proxy, a registry,
+# a DNS provider or a backup target. Those are the parts that differ per host, and
+# putting one host's answer here would make the file wrong everywhere else. TLS belongs
+# in front of core-api and recommendation-api; see docs/architecture for the boundary.
+
+services:
+  fuseki:
+    # `!reset` and not `ports: []`. Compose merges sequences, so an empty list is a
+    # no-op and the development mapping survives -- which is how this overlay first
+    # shipped claiming the store was closed while it was still on 127.0.0.1:3030.
+    # Verified by tests/integration/check_production_config.py, because a security
+    # property that depends on merge semantics is one to check rather than assume.
+    ports: !reset []
+    environment:
+      - JAVA_OPTIONS=${FUSEKI_JAVA_OPTIONS:--Xmx2g}
+    logging: &capped
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+  nlp:
+    ports: !reset []
+    logging: *capped
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+  core-api:
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Production
+      # Both must be set in .env, and both are refused if they still hold a template
+      # value. There is no default here on purpose.
+      - Vox__Auth__SigningKey=${VOX_AUTH_SIGNING_KEY:?set VOX_AUTH_SIGNING_KEY}
+      - Vox__BaseUri=${VOX_BASE_URI:?set VOX_BASE_URI to an origin this deployment serves}
+      # The sweeper that keeps entailments current. Longer than the development
+      # default: a production collection is written to in bursts, and the quiet period
+      # is what collapses a burst into one refresh.
+      - Vox__Reasoning__AutoRefresh=${VOX_REASONING_AUTO_REFRESH:-true}
+      - Vox__Reasoning__PollSeconds=${VOX_REASONING_POLL_SECONDS:-60}
+      - Vox__Reasoning__QuietPeriodSeconds=${VOX_REASONING_QUIET_PERIOD_SECONDS:-120}
+      - Vox__Reasoning__MaxCollectionsPerSweep=${VOX_REASONING_MAX_PER_SWEEP:-10}
+    logging: *capped
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+  recommendation-api:
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Production
+      # The same key, because it verifies the tokens the Core API signs. It is given
+      # the query endpoint only, and has nowhere to write even if it wanted to.
+      - Vox__Auth__SigningKey=${VOX_AUTH_SIGNING_KEY:?set VOX_AUTH_SIGNING_KEY}
+    logging: *capped
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped

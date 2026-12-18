@@ -59,6 +59,17 @@ CONSTRUCT {
              rdf:object    ?statementObject ;
              vox:inferredBy ?statementRule .
 
+  # The other half of the same question. A relation with neither marking is simply
+  # undated; one with vox:assertedAt was put there by a person, and a relation may
+  # legitimately carry both for a time, because a rule agreeing with a curator is not
+  # a contradiction.
+  ?assertion a rdf:Statement ;
+             rdf:subject   ?concept ;
+             rdf:predicate ?assertedPredicate ;
+             rdf:object    ?assertedObject ;
+             vox:assertedAt ?assertedAt ;
+             prov:wasAttributedTo ?assertedBy .
+
   ?mapping a vox:ConceptMapping ;
            vox:mappingSubject ?concept ;
            vox:mappingTarget  ?matchTarget ;
@@ -121,6 +132,20 @@ WHERE {
                    rdf:predicate ?statementPredicate ;
                    rdf:object    ?statementObject ;
                    vox:inferredBy ?statementRule .
+      }
+      UNION
+      {
+        ?assertion rdf:subject   ?concept ;
+                   rdf:predicate ?assertedPredicate ;
+                   rdf:object    ?assertedObject ;
+                   vox:assertedAt ?assertedAt .
+        # The agent, where one was recorded, on the same footing as a mapping
+        # decision's: an opaque pseudonym, so "who decided this" is answerable without
+        # anything personal leaving the system. Optional, because a relation asserted
+        # before the marking existed has no agent to name. The public pages
+        # (q22, q24) deliberately do not carry it -- publishing a vocabulary says the
+        # vocabulary is public, not who wrote it.
+        OPTIONAL { ?assertion prov:wasAttributedTo ?assertedBy }
       }
     }
   }

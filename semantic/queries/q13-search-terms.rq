@@ -22,10 +22,21 @@
 # Expected on seed data with ?scheme = id:web-knowledge, ?lang = "en", ?q = "",
 # ?status = "any": 8 rows, one per concept.
 #
-# Note on diacritics: matching folds case but not diacritics, because SPARQL 1.1 has
-# no normalization function. The API lower-cases and the Romanian labels are stored
-# with proper diacritics, so a user typing "baza" does not match "bază". This is a
-# recorded limitation, not an oversight -- see docs/requirements-matrix.md.
+# Diacritics (P6.1): matching folds both case and diacritics, so a Romanian speaker who
+# types "baza" finds "bază". The diacritics are three keystrokes away on most layouts
+# and absent from many phone keyboards, so not folding them made the search close to
+# useless in the language half the vocabulary is written in.
+#
+# SPARQL 1.1 has no normalization function, so the fold is a REPLACE chain -- written
+# out below rather than hidden behind a function, because a reviewer has to be able to
+# run this file by hand. The same seven characters are folded in C# before ?q is bound,
+# by Vox.CoreApi.Semantic.SearchText.Fold. The two lists must agree exactly or the
+# search silently misses rows; SearchTextTests compares them and fails if they drift.
+#
+# ș and ț each fold from two encodings: comma-below (U+0219, U+021B), which is correct,
+# and cedilla (U+015F, U+0163), which predates it and is still what a good deal of
+# stored text produces. Folding only one would make matching depend on which decade a
+# label was typed in.
 
 PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
 PREFIX vox:  <https://example.org/vox/vocab#>
@@ -64,7 +75,9 @@ WHERE {
   # searching in Romanian finds a term whose shown label fell back to English.
   FILTER(?q = "" || EXISTS {
     ?concept skos:prefLabel|skos:altLabel ?searchable .
-    FILTER(CONTAINS(LCASE(STR(?searchable)), ?q))
+    FILTER(CONTAINS(
+      REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(LCASE(STR(?searchable)), "ă", "a"), "â", "a"), "î", "i"), "ș", "s"), "ş", "s"), "ț", "t"), "ţ", "t"),
+      ?q))
   })
 
   FILTER(

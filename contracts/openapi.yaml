@@ -1979,6 +1979,18 @@ components:
         triplesWritten: { type: integer }
 
     Problem:
+      description: |
+        The shape of every failure.
+
+        `code` is the part to branch on. `title` and `detail` are English diagnostics:
+        they carry dynamic content that no translation table can hold -- which
+        identifier, which SHACL shape, how many seconds -- and they are what appears in
+        a log. A client that shows a failure to a person should translate the code and
+        keep the prose for a bug report.
+
+        `code` is optional because a failure raised somewhere the codes have not
+        reached yet still answers with a usable message rather than failing to build. A
+        client that does not recognise a code should fall back to `title`.
       type: object
       required: [title, detail, errors]
       properties:
@@ -1987,6 +1999,36 @@ components:
         errors:
           type: array
           items: { type: object }
+        code:
+          type: string
+          description: Stable identifier for what went wrong.
+          enum:
+            - not_authenticated
+            - session_expired
+            - invalid_credentials
+            - identifier_unavailable
+            - too_many_attempts
+            - collection_not_found
+            - concept_not_found
+            - invalid_request
+            - malformed_request
+            - unsupported_language
+            - search_text_too_long
+            - unknown_filter
+            - unknown_decision
+            - nothing_to_change
+            - no_label
+            - invalid_capture
+            - invalid_save_request
+            - unusable_topic
+            - shacl_violation
+            - analysis_unavailable
+            - unexpected_error
+        retryAfterSeconds:
+          type: integer
+          description: >
+            Present on 429 from the sign-in throttle only: the wait as a number, so a
+            client can say it in its own language instead of parsing the sentence.
 
     TopicPreference:
       type: object

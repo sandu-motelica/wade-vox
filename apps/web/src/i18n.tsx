@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
 /**
  * Romanian and English interface localization.
@@ -182,7 +182,68 @@ const en = {
   "reason.none": "Nothing left to infer.",
   "reason.explain":
     "Rules derive what the data already entails: the inverse of a hierarchy edge, the transitive closure of broader, and the symmetry of related.",
+
+  // -- term editor (P6.1: the form had no t() at all) -----------------------
+  "editor.labelEn": "Label (English)",
+  "editor.labelRo": "Label (Romanian)",
+  "editor.definition": "Definition (English, optional)",
+  "editor.note":
+    "Saving replaces this term's labels. Its mentions and any confirmed mapping are kept.",
+  "editor.save": "Save",
+  "editor.saving": "Saving\u2026",
+  "editor.cancel": "Cancel",
+
+  // -- API failures (P6.1) --------------------------------------------------
+  // Keyed by the `code` the API puts on every error body. The server's own prose
+  // stays English on purpose -- it carries dynamic content and goes in logs -- so
+  // the language the user reads is decided here, where the language is known.
+  // tests/integration/check_error_codes.py fails if a code the server can emit has
+  // no entry in both languages.
+  "error.title": "Something went wrong",
+  "error.unknown": "The request could not be completed.",
+  "error.not_authenticated": "Please sign in to continue.",
+  "error.session_expired": "Your session has expired. Please sign in again.",
+  "error.invalid_credentials": "That identifier and password were not recognised.",
+  "error.identifier_unavailable": "That identifier is already taken.",
+  "error.too_many_attempts": "Too many failed attempts. Try again in {seconds} seconds.",
+  "error.collection_not_found": "That collection is not available.",
+  "error.concept_not_found": "That term is not available.",
+  "error.invalid_request": "The request was not valid.",
+  "error.malformed_request": "The request could not be read.",
+  "error.unsupported_language": "That language is not supported.",
+  "error.search_text_too_long": "The search text is too long.",
+  "error.unknown_filter": "That filter is not recognised.",
+  "error.unknown_decision": "That decision is not recognised.",
+  "error.nothing_to_change": "There was nothing to change.",
+  "error.no_label": "A term needs at least one label.",
+  "error.invalid_capture": "The captured page could not be read.",
+  "error.invalid_save_request": "The terms could not be saved as sent.",
+  "error.unusable_topic": "That topic cannot be used.",
+  "error.shacl_violation": "The data does not fit the vocabulary model, so nothing was stored.",
+  "error.analysis_unavailable": "The analysis service is unavailable. Please try again shortly.",
+  "error.unexpected_error": "Something went wrong at the server.",
 };
+
+/**
+ * The message to show for a failed request, in the reader's language.
+ *
+ * <p>The API's `code` is the contract; its English `title` is a diagnostic. An unknown
+ * code -- an older client against a newer server -- falls back to that diagnostic rather
+ * than to nothing, because an English sentence a user can quote in a bug report beats a
+ * blank notice.</p>
+ */
+export function errorMessage(
+  t: (key: Key) => string,
+  error: { code?: string; title?: string; retryAfterSeconds?: number },
+): string {
+  const key = error.code ? (`error.${error.code}` as Key) : undefined;
+  if (!key || !(key in en)) return error.title ?? t("error.unknown");
+
+  const message = t(key);
+  return error.retryAfterSeconds === undefined
+    ? message
+    : message.replace("{seconds}", String(error.retryAfterSeconds));
+}
 
 /**
  * Exported so a component holding a list of strings -- a filter table, say -- can
@@ -375,6 +436,42 @@ const ro: Record<Key, string> = {
   "reason.none": "Nu mai e nimic de dedus.",
   "reason.explain":
     "Regulile derivă ceea ce datele implică deja: inversa unei muchii ierarhice, închiderea tranzitivă a lui broader și simetria lui related.",
+
+  // -- editor de termeni (P6.1) ---------------------------------------------
+  "editor.labelEn": "Etichet\u0103 (englez\u0103)",
+  "editor.labelRo": "Etichet\u0103 (rom\u00e2n\u0103)",
+  "editor.definition": "Defini\u021bie (englez\u0103, op\u021bional)",
+  "editor.note":
+    "Salvarea \u00eenlocuie\u0219te etichetele acestui termen. Men\u021biunile \u0219i mapare" +
+    "a confirmat\u0103 se p\u0103streaz\u0103.",
+  "editor.save": "Salveaz\u0103",
+  "editor.saving": "Se salveaz\u0103\u2026",
+  "editor.cancel": "Anuleaz\u0103",
+
+  // -- erori de API (P6.1) --------------------------------------------------
+  "error.title": "Ceva nu a mers",
+  "error.unknown": "Cererea nu a putut fi finalizată.",
+  "error.not_authenticated": "Autentifică-te pentru a continua.",
+  "error.session_expired": "Sesiunea a expirat. Autentifică-te din nou.",
+  "error.invalid_credentials": "Identificatorul sau parola nu au fost recunoscute.",
+  "error.identifier_unavailable": "Identificatorul este deja folosit.",
+  "error.too_many_attempts": "Prea multe încercări eșuate. Reîncearcă peste {seconds} secunde.",
+  "error.collection_not_found": "Colecția nu este disponibilă.",
+  "error.concept_not_found": "Termenul nu este disponibil.",
+  "error.invalid_request": "Cererea nu a fost validă.",
+  "error.malformed_request": "Cererea nu a putut fi citită.",
+  "error.unsupported_language": "Limba nu este acceptată.",
+  "error.search_text_too_long": "Textul căutat este prea lung.",
+  "error.unknown_filter": "Filtrul nu este recunoscut.",
+  "error.unknown_decision": "Decizia nu este recunoscută.",
+  "error.nothing_to_change": "Nu era nimic de modificat.",
+  "error.no_label": "Un termen are nevoie de cel puțin o etichetă.",
+  "error.invalid_capture": "Pagina capturată nu a putut fi citită.",
+  "error.invalid_save_request": "Termenii nu au putut fi salvați așa cum au fost trimiși.",
+  "error.unusable_topic": "Subiectul nu poate fi folosit.",
+  "error.shacl_violation": "Datele nu respectă modelul vocabularului, așa că nu s-a stocat nimic.",
+  "error.analysis_unavailable": "Serviciul de analiză nu este disponibil. Reîncearcă în scurt timp.",
+  "error.unexpected_error": "A apărut o eroare pe server.",
 };
 
 const dictionaries = { en, ro } satisfies Record<string, Record<Key, string>>;
@@ -415,12 +512,21 @@ function initialLanguage(): UiLanguage {
 export function I18nProvider({ children }: { children: ReactNode }) {
   const [language, setLanguageState] = useState<UiLanguage>(initialLanguage);
 
+  // P6.1. Keeping the document in step, so screen readers and the browser's own
+  // translation prompt see the language the interface is actually in.
+  //
+  // In an effect rather than only in setLanguage, because setLanguage runs only when
+  // the user *changes* the language. A returning Romanian user has their choice
+  // restored from storage without it, so the page rendered Romanian text under
+  // lang="en" and a screen reader read it with English phonetics -- the one case where
+  // the attribute matters most, and the only one the old code missed.
+  useEffect(() => {
+    document.documentElement.lang = language;
+  }, [language]);
+
   const setLanguage = useCallback((next: UiLanguage) => {
     setLanguageState(next);
     localStorage.setItem(STORAGE_KEY, next);
-    // Keep the document in step, so screen readers and the browser's own
-    // translation prompt see the language the interface is actually in.
-    document.documentElement.lang = next;
   }, []);
 
   const value = useMemo<I18n>(

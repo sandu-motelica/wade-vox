@@ -413,6 +413,29 @@ same vocabulary as the rest of the project's provenance."""@en ;
     rdfs:subClassOf prov:Activity ;
     rdfs:isDefinedBy vox: .
 
+vox:assertedAt a owl:DatatypeProperty ;
+    rdfs:label "asserted at"@en , "afirmat la"@ro ;
+    rdfs:comment """Marks a reified statement as one a person asserted, and when.
+
+The counterpart of vox:inferredBy, and it exists for the case where the two overlap.
+A curator may assert a relation that a rule would also derive -- asserting
+skos:related in both directions is the ordinary way to reach that state. Before this
+property existed, retraction could not tell the two apart: it removed every triple
+carrying a rule marking, so the curator's own assertion was deleted and then
+re-derived. The fact survived and the attribution did not, which is the opposite of
+what provenance is for.
+
+With the marking, retraction removes the rule's claim and leaves the person's. An
+overlapping relation therefore ends up attributed to the curator rather than to the
+rule, which is both the stronger claim and the true one: a rule that merely agrees
+with a person adds nothing to why the statement stands.
+
+The agent is recorded separately with prov:wasAttributedTo, pointing at the owner's
+opaque pseudonym IRI, as vox:ConceptMapping already does. No personal data enters the
+graph, here or anywhere else."""@en ;
+    rdfs:domain rdf:Statement ;
+    rdfs:range xsd:dateTime .
+
 vox:inferredBy a owl:ObjectProperty ;
     rdfs:label "inferred by"@en , "inferat de"@ro ;
     rdfs:comment """Links a reified inferred statement to the rule that produced it.

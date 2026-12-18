@@ -42,6 +42,13 @@ import urllib.parse
 import urllib.request
 import uuid
 
+# Romanian labels travel through these probes, and the Windows console defaults to
+# cp1252, which cannot encode them. `python -I` ignores PYTHONIOENCODING, so the
+# encoding is set here rather than left to the caller's environment -- otherwise a
+# passing probe crashes while printing the word it just checked.
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="backslashreplace")
+
 DEFAULT_CORE = "http://127.0.0.1:8081"
 DEFAULT_RECOMMENDER = "http://127.0.0.1:8082"
 ID = "https://example.org/vox/id/"
@@ -789,6 +796,100 @@ def probe_legacy_ownership(core: str) -> None:
          "the topic and recommendation routes rather than as an owned collection")
 
 
+
+# ---------------------------------------------------------------------------
+
+def probe_provenance_and_search(core: str) -> None:
+    """The surfaces P6.1 added: assertion provenance, and the diacritic-folded search.
+
+    Both touch things the earlier groups already guard, and both could have widened
+    them without anyone noticing. The provenance marking puts the owner's pseudonym
+    into a collection graph for the first time, so the question is whether publishing
+    now hands a stranger an identifier it never used to. The search fold rewrites the
+    stored label inside a FILTER, so the question is whether the rewritten query still
+    runs inside the caller's scope.
+    """
+    print("\nH. Provenance markings and folded search (P6.1)")
+
+    owner_id, owner = account(core, "probe-prov")
+    _, stranger = account(core, "probe-prov-stranger")
+    owned = collection(core, owner, "Provenance")
+
+    status, text, _ = call(f"{core}/api/v1/collections/{owned}/concepts", token=owner,
+                           method="POST",
+                           body={"prefLabels": [{"value": "Indexing", "language": "en"},
+                                                {"value": "Indexare", "language": "ro"}]})
+    first = json_of(text)["id"]
+
+    status, text, _ = call(f"{core}/api/v1/collections/{owned}/concepts", token=owner,
+                           method="POST",
+                           body={"prefLabels": [{"value": "Sharding", "language": "en"},
+                                                {"value": "Partiționare", "language": "ro"}],
+                                 "relatedConceptUris": [f"{ID}{first}"]})
+    second = json_of(text)["id"]
+
+    call(f"{core}/api/v1/collections/{owned}/inferences", token=owner, method="POST")
+
+    # The owner's own export may name the agent: it is their collection and their
+    # pseudonym, and a mapping decision already carries the same thing.
+    status, export, _ = call(f"{core}/api/v1/collections/{owned}/export?format=turtle",
+                             token=owner, accept="text/turtle")
+    check("assertedAt" in export,
+          "the owner's export records that a person asserted the relation")
+
+    # Publishing says the vocabulary is public. It does not say who wrote which line.
+    call(f"{core}/api/v1/collections/{owned}/visibility", token=owner, method="PUT",
+         body={"visibility": "public"})
+
+    for path, accept in [(f"/id/{second}", "text/turtle"), (f"/id/{second}", "text/html"),
+                         (f"/id/{owned}", "text/turtle"), (f"/id/{owned}", "text/html")]:
+        status, page, _ = call(core + path, accept=accept)
+        if status != 200:
+            check(False, f"the published page at {path} ({accept}) is reachable",
+                  f"got {status}")
+            continue
+        check("wasAttributedTo" not in page and "assertedAt" not in page,
+              f"the published page at {path} ({accept}) carries no assertion provenance")
+        check("/id/user-" not in page,
+              f"nor any account IRI at {path} ({accept})")
+
+    # The pseudonym must not become a way to find the owner's other collections.
+    other = collection(core, owner, "Second collection")
+    call(f"{core}/api/v1/collections/{other}/concepts", token=owner, method="POST",
+         body={"prefLabels": [{"value": "Unrelated", "language": "en"}]})
+    status, page, _ = call(core + f"/id/{second}", accept="text/turtle")
+    check(other not in page, "nor a link to another collection of the same owner")
+
+    # The folded search runs inside a FILTER over stored labels. If the fold had moved
+    # the match outside the caller's scope, a stranger would see rows here.
+    for query in ["partitionare", "Partiționare", "indexare", "INDEXARE"]:
+        status, text, _ = call(
+            f"{core}/api/v1/collections/{owned}/search?lang=ro&q={urllib.parse.quote(query)}",
+            token=stranger)
+        check(status in (403, 404),
+              f"a stranger searching the collection for {query!r} is refused "
+              f"(got {status})", text[:120])
+
+    # And the owner's own folded search must still find exactly what it should.
+    status, text, _ = call(
+        f"{core}/api/v1/collections/{owned}/search?lang=ro&q=partitionare", token=owner)
+    found = json_of(text).get("total") if status == 200 else None
+    check(found == 1,
+          "the owner's diacritic-insensitive search finds the one matching term",
+          f"status {status}, total {found}")
+
+    injection = urllib.parse.quote("' OR '1'='1")
+    status, text, _ = call(
+        f"{core}/api/v1/collections/{owned}/search?lang=ro&q={injection}", token=owner)
+    total = json_of(text).get("total") if status == 200 else None
+    check(status == 200 and total == 0,
+          "a quote-heavy search term still matches nothing rather than everything",
+          f"status {status}, total {total}")
+
+    note("the owner's own export names the agent on purpose, as a mapping decision "
+         "already does; only the published representations withhold it")
+
+
 # ---------------------------------------------------------------------------
 
 def main() -> None:
@@ -813,6 +914,7 @@ def main() -> None:
     probe_limits(core)
     probe_secrets(core)
     probe_legacy_ownership(core)
+    probe_provenance_and_search(core)
 
     elapsed = time.monotonic() - started
     print(f"\n{'-' * 70}")

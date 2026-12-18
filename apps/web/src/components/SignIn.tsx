@@ -1,7 +1,7 @@
 import { useState } from "react";
 import * as api from "../api/client";
 import { ApiError } from "../api/types";
-import { LanguageSwitch, useI18n } from "../i18n";
+import { LanguageSwitch, useI18n, errorMessage } from "../i18n";
 
 /**
  * Sign-in and registration.
@@ -36,7 +36,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
     } catch (failure) {
       setError(
         failure instanceof ApiError
-          ? `${failure.title}: ${failure.message}`
+          ? errorMessage(t, failure)
           : t("signin.unreachable"),
       );
     } finally {

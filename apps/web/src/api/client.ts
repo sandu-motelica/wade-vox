@@ -68,7 +68,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     // immediately falls back to the sign-in form, instead of each one separately
     // discovering that its request failed.
     signOut();
-    throw new ApiError(401, "Session expired", "Please sign in again.");
+    throw new ApiError(401, "Session expired", "Please sign in again.", "session_expired");
   }
 
   if (!response.ok) {
@@ -82,6 +82,8 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
       response.status,
       problem?.title ?? `Request failed (${response.status})`,
       problem?.detail ?? "The server did not explain the failure.",
+      problem?.code,
+      problem?.retryAfterSeconds,
     );
   }
 

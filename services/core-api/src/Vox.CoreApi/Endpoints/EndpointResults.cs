@@ -9,10 +9,11 @@ public static class EndpointResults
         "Not authenticated",
         "Send a bearer token in the Authorization header. Obtain one from " +
         "POST /api/v1/auth/login, or create an account with POST /api/v1/auth/register.",
-        Array.Empty<object>()), statusCode: StatusCodes.Status401Unauthorized);
+        Array.Empty<object>(), ErrorCodes.NotAuthenticated),
+        statusCode: StatusCodes.Status401Unauthorized);
 
-    public static IResult Conflict(string title, string detail) =>
-        Results.Json(new ValidationProblem(title, detail, Array.Empty<object>()),
+    public static IResult Conflict(string title, string detail, string code) =>
+        Results.Json(new ValidationProblem(title, detail, Array.Empty<object>(), code),
             statusCode: StatusCodes.Status409Conflict);
 
     /// <summary>
@@ -23,13 +24,20 @@ public static class EndpointResults
     public static IResult CollectionNotVisible(string collectionId) => Results.Json(new ValidationProblem(
         "Collection not found",
         $"No collection '{collectionId}' is visible to you.",
-        Array.Empty<object>()), statusCode: StatusCodes.Status404NotFound);
+        Array.Empty<object>(), ErrorCodes.CollectionNotFound),
+        statusCode: StatusCodes.Status404NotFound);
 
-    public static IResult BadRequest(string title, string detail) =>
-        Results.Json(new ValidationProblem(title, detail, Array.Empty<object>()),
+    /// <summary>
+    /// <paramref name="code"/> defaults to the generic one so that the seventeen call
+    /// sites that have no better answer stay readable; the ones that do pass theirs.
+    /// </summary>
+    public static IResult BadRequest(
+        string title, string detail, string code = ErrorCodes.InvalidRequest) =>
+        Results.Json(new ValidationProblem(title, detail, Array.Empty<object>(), code),
             statusCode: StatusCodes.Status400BadRequest);
 
     public static IResult UnsupportedLanguage() => BadRequest(
         "Unsupported language",
-        $"Supported languages are: {string.Join(", ", Rdf.LanguageTags.Supported.Order())}.");
+        $"Supported languages are: {string.Join(", ", Rdf.LanguageTags.Supported.Order())}.",
+        ErrorCodes.UnsupportedLanguage);
 }

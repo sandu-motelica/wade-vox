@@ -333,25 +333,46 @@ public sealed class FusekiRdfStore : IRdfStore
             ? parsed
             : 0;
 
-        // Both the derived triple and its marking go in one update: a crash between
-        // the two would leave either an unexplained triple or a marking for a triple
-        // that is gone, and the second would make the next retraction under-report.
+        // Two operations in one request, and the order is load-bearing: the triple is
+        // removed first, while the markings that say which triples were derived still
+        // exist to find them by. Deleting the markings first would leave the derived
+        // triples behind with nothing left to identify them.
+        //
+        // The first delete spares a triple that a person also asserted. A curator can
+        // assert a relation a rule would derive -- asserting skos:related in both
+        // directions reaches that state in two ordinary steps -- and before the guard
+        // the curator's assertion was deleted along with the rule's and then
+        // re-derived, so the fact survived and the attribution did not. With it, what
+        // goes is the rule's claim on the statement, and what stays is the person's.
         var command = new SparqlParameterizedString("""
             WITH @graph
             DELETE {
               ?s ?p ?o .
-              ?statement ?sp ?so .
             }
             WHERE {
               ?statement @inferredBy ?rule ;
                          @subjectOf  ?s ;
                          @predicateOf ?p ;
-                         @objectOf   ?o ;
+                         @objectOf   ?o .
+              FILTER NOT EXISTS {
+                ?assertion @subjectOf   ?s ;
+                           @predicateOf ?p ;
+                           @objectOf    ?o ;
+                           @assertedAt  ?when .
+              }
+            } ;
+            WITH @graph
+            DELETE {
+              ?statement ?sp ?so .
+            }
+            WHERE {
+              ?statement @inferredBy ?rule ;
                          ?sp ?so .
             }
             """);
         command.SetUri("graph", namedGraph);
         command.SetUri("inferredBy", _vocabulary.InferredBy);
+        command.SetUri("assertedAt", _vocabulary.AssertedAt);
         command.SetUri("subjectOf", new Uri(Ns.Rdf + "subject"));
         command.SetUri("predicateOf", new Uri(Ns.Rdf + "predicate"));
         command.SetUri("objectOf", new Uri(Ns.Rdf + "object"));

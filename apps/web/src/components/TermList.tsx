@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import * as api from "../api/client";
-import { pluralKey, useI18n, type MessageKey } from "../i18n";
+import { pluralKey, useI18n, type MessageKey, errorMessage } from "../i18n";
 import { SharingPanel } from "./SharingPanel";
 import { ApiError, type SearchResult, type SearchTermRow } from "../api/types";
 import { MappingReview } from "./MappingReview";
@@ -43,7 +43,7 @@ export function TermList({
       setResult(null);
       setError(
         failure instanceof ApiError
-          ? `${failure.title}: ${failure.message}`
+          ? errorMessage(t, failure)
           : t("terms.loadFailed"),
       );
     }
@@ -62,7 +62,7 @@ export function TermList({
       if (linking?.conceptUri === term.conceptUri) setLinking(null);
       await reload();
     } catch (failure) {
-      setError(failure instanceof ApiError ? failure.message : t("terms.deleteFailed"));
+      setError(failure instanceof ApiError ? errorMessage(t, failure) : t("terms.deleteFailed"));
     }
   }
 

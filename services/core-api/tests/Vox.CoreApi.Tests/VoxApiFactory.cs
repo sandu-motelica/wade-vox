@@ -71,6 +71,11 @@ public sealed class VoxApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("Vox:Auth:SigningKey", SigningKey);
         builder.UseSetting("Vox:Auth:TokenLifetimeMinutes", "15");
 
+        // The background sweeper is off under test. A test that counts derived triples
+        // must not race something deriving the same ones, and the sweep itself is tested
+        // by calling it rather than by waiting for a tick, so nothing is lost.
+        builder.UseSetting("Vox:Reasoning:AutoRefresh", "false");
+
         // Registration hashes a password, and the production cost is deliberately
         // expensive: ~600k PBKDF2 rounds takes a noticeable fraction of a second, and
         // these tests register dozens of accounts. The cost is lowered here only, and

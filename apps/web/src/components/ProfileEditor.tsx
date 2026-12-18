@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import * as api from "../api/client";
 import { ApiError, type Profile, type Topic, type TopicPreference } from "../api/types";
-import { useI18n } from "../i18n";
+import { useI18n, errorMessage } from "../i18n";
 
 /**
  * The topics the recommender is told to care about, and how much.
@@ -87,7 +87,7 @@ export function ProfileEditor({ onBack }: { onBack: () => void }) {
 
       {error && (
         <p className="error" role="alert">
-          <strong>{error.title}.</strong> {error.message}
+          {errorMessage(t, error)}
         </p>
       )}
 
