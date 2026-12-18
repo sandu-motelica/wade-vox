@@ -36,15 +36,30 @@ public static class CollectionEndpoints
         .WithSummary("Creates a collection as a SKOS concept scheme in its own named graph.");
 
         app.MapGet("/api/v1/collections", async (
-            RequestUser requestUser, CollectionCatalog catalog, CancellationToken ct) =>
+            RequestUser requestUser, CollectionCatalog catalog, IRdfStore store,
+            CancellationToken ct) =>
         {
             var identity = await requestUser.IdentityAsync(ct);
             if (identity is null) return EndpointResults.Unauthenticated();
 
-            return Results.Ok(await catalog.ListForAsync(identity.Owner, ct));
+            var owned = await catalog.ListForAsync(identity.Owner, ct);
+            if (owned.Count == 0) return Results.Ok(Array.Empty<CollectionListItem>());
+
+            // The catalog knows ownership, not content, so the titles come from the
+            // collections' own graphs in a second scoped query. Without it the list
+            // showed each collection as its opaque local name, which is the one thing
+            // about a collection its owner never chose.
+            var titles = await TitlesAsync(store, catalog, identity.Owner, ct);
+
+            return Results.Ok(owned.Select(entry => new CollectionListItem(
+                entry.Uri,
+                entry.Graph,
+                entry.Created,
+                titles.TryGetValue(entry.Uri, out var found) ? found.English : null,
+                titles.TryGetValue(entry.Uri, out var same) ? same.Romanian : null)).ToList());
         })
         .WithName("ListCollections")
-        .WithSummary("The collections the caller owns. Resolved from the catalog graph alone.");
+        .WithSummary("The collections the caller owns, with their titles.");
 
         app.MapPost("/api/v1/collections/{collectionId}/concepts", async (
             string collectionId,
@@ -202,4 +217,56 @@ public static class CollectionEndpoints
 
     internal static string Value(INode node) =>
         node is ILiteralNode literal ? literal.Value : node.ToString();
+    /// <summary>
+    /// The English and Romanian titles of every collection in the caller's scope,
+    /// keyed by collection IRI.
+    ///
+    /// One query for the whole list rather than one per collection: the scope already
+    /// names exactly the graphs the caller may read, so asking all of them at once
+    /// costs one round trip and reaches no further than asking them one at a time.
+    /// </summary>
+    private static async Task<IReadOnlyDictionary<string, (string? English, string? Romanian)>>
+        TitlesAsync(IRdfStore store, CollectionCatalog catalog, Uri owner, CancellationToken ct)
+    {
+        var scope = await catalog.ScopeForAsync(owner, ct);
+        if (scope.IsEmpty)
+            return new Dictionary<string, (string?, string?)>(StringComparer.Ordinal);
+
+        var results = await store.SelectAsync(
+            "q26-owned-collection-titles", SparqlParameters.Empty, scope, ct);
+
+        var titles = new Dictionary<string, (string? English, string? Romanian)>(
+            StringComparer.Ordinal);
+
+        foreach (var row in results.Results)
+        {
+            if (!row.TryGetBoundValue("collection", out var c) || c is not IUriNode collection ||
+                !row.TryGetBoundValue("title", out var t) || t is not ILiteralNode title)
+            {
+                continue;
+            }
+
+            var key = collection.Uri.AbsoluteUri;
+            titles.TryGetValue(key, out var current);
+
+            titles[key] = title.Language switch
+            {
+                "ro" => (current.English, title.Value),
+                // An untagged title is treated as the English one rather than dropped.
+                // The model asks for both languages and SHACL enforces it, but a graph
+                // loaded from a seed file by hand need not have obeyed.
+                _ => (title.Value, current.Romanian),
+            };
+        }
+
+        return titles;
+    }
+
 }
+
+/// <summary>
+/// One row of the collection list: what the catalog knows about a collection, plus
+/// the titles its owner gave it.
+/// </summary>
+public sealed record CollectionListItem(
+    string Uri, string Graph, string? Created, string? TitleEn, string? TitleRo);

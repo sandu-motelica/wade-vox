@@ -21,8 +21,23 @@ PREFIX vox:  <https://example.org/vox/vocab#>
 PREFIX schema: <https://schema.org/>
 PREFIX rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
 
-SELECT DISTINCT ?source ?edge ?target ?targetLabel ?targetKind ?inferred
+SELECT DISTINCT ?conceptLabel ?source ?edge ?target ?targetLabel ?targetKind ?inferred
 WHERE {
+  # The label of the concept at the centre, in the requested language where it has
+  # one. Without it the client had to reuse whatever label it was already holding,
+  # which came from the term list and followed that screen's language selector: a
+  # Romanian graph drew its centre in English and every neighbour in Romanian.
+  #
+  # ORDER BY on the language test rather than FILTER, so a concept with no label in
+  # the requested language keeps the one it has instead of losing its name entirely.
+  # OPTIONAL around it, so a concept with no label at all still returns its edges.
+  OPTIONAL {
+    SELECT ?conceptLabel
+    WHERE { ?concept skos:prefLabel ?conceptLabel }
+    ORDER BY DESC(LANG(?conceptLabel) = ?lang)
+    LIMIT 1
+  }
+
   {
     # Hierarchy and association, in both directions, one step only. The transitive
     # closure is materialized and available, but a graph view that drew it would be

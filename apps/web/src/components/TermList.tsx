@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import * as api from "../api/client";
-import { useI18n, type MessageKey } from "../i18n";
+import { pluralKey, useI18n, type MessageKey } from "../i18n";
 import { SharingPanel } from "./SharingPanel";
 import { ApiError, type SearchResult, type SearchTermRow } from "../api/types";
 import { MappingReview } from "./MappingReview";
@@ -114,9 +114,13 @@ export function TermList({
 
         {result && (
           <p className="small muted" style={{ marginBottom: 0 }}>
-            {result.total} term{result.total === 1 ? "" : "s"}
-            {result.query && ` matching “${result.query}”`}
-            {result.status !== "any" && ` · ${FILTERS.find((f) => f.value === result.status)?.label}`}
+            {result.total}{" "}
+            {t(pluralKey(result.total, "terms.countOne", "terms.countFew", "terms.countMany"))}
+            {result.query && ` ${t("terms.matching")} “${result.query}”`}
+            {/* The filter name was interpolated as the message key itself, so a
+                filtered list read "· terms.filterUnmapped" in both languages. */}
+            {result.status !== "any" &&
+              ` · ${t(FILTERS.find((f) => f.value === result.status)?.label ?? "terms.filterAny")}`}
           </p>
         )}
       </div>

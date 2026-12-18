@@ -5,6 +5,7 @@ using VDS.RDF.Query;
 using Vox.CoreApi.Linking;
 using Vox.CoreApi.Models;
 using Vox.CoreApi.Rdf;
+using Vox.CoreApi.Reasoning;
 using Vox.CoreApi.Security;
 using Vox.CoreApi.Semantic;
 
@@ -152,7 +153,8 @@ public static class TermEndpoints
 
         app.MapDelete("/api/v1/collections/{collectionId}/concepts/{conceptId}", async (
             string collectionId, string conceptId,
-            IRdfStore store, VoxVocabulary vocabulary, RequestUser requestUser, CancellationToken ct) =>
+            IRdfStore store, VoxVocabulary vocabulary, InferenceService inference,
+            RequestUser requestUser, CancellationToken ct) =>
         {
             var graph = await requestUser.ReadableCollectionGraphAsync(collectionId, ct);
             if (graph is null) return EndpointResults.CollectionNotVisible(collectionId);
@@ -164,12 +166,37 @@ public static class TermEndpoints
             // that always succeeds cannot tell a user they deleted the wrong thing.
             if (existing.IsEmpty) return EndpointResults.CollectionNotVisible(collectionId);
 
+            // Entailments are retracted first, then the concept goes. The order
+            // matters: retraction finds derived triples through their reifications, and
+            // the cascade deletes every triple that points at the concept -- which
+            // includes the rdf:subject and rdf:object of any reification mentioning it.
+            // Deleting first would therefore break the markings that retraction needs
+            // to read, stranding derived triples with nothing left to identify them by.
+            //
+            // Every entailment in the graph goes, not only those mentioning this
+            // concept: a deletion can invalidate entailments that do not name it --
+            // removing the middle of a hierarchy falsifies every transitive edge
+            // through it -- and identifying just those would mean tracking what each
+            // derived triple was derived from. An entailment whose premise is gone is a
+            // false statement rather than a stale one, so none is left standing; the
+            // collection is marked for re-reasoning instead.
+            var retracted = await inference.RetractAsync(graph, vocabulary.Id(collectionId), ct);
+
             await store.DeleteConceptAsync(conceptUri, graph, ct);
 
-            return Results.NoContent();
+            // 200 rather than 204 now: the caller is told that deleting one concept
+            // also withdrew derived triples, which is not something to discover later.
+            return Results.Ok(new
+            {
+                deleted = conceptUri.AbsoluteUri,
+                inferencesRetracted = retracted,
+                reasoningStale = true,
+            });
         })
         .WithName("DeleteConcept")
-        .WithSummary("Deletes a concept together with its occurrences and mappings.");
+        .WithSummary(
+            "Deletes a concept with its occurrences and mappings, and retracts the "
+            + "collection's entailments, which its premises may no longer support.");
 
         // -- mapping decisions ------------------------------------------------
 

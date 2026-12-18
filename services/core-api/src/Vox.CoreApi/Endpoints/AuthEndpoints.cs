@@ -20,7 +20,7 @@ public static class AuthEndpoints
         app.MapPost("/api/v1/auth/register", async (
             [FromBody] RegisterRequest request,
             AccountStore accounts, TokenService tokens, AuthOptions options,
-            CancellationToken ct) =>
+            SignInThrottle throttle, CancellationToken ct) =>
         {
             if (!VoxUser.TryParse(request.Identifier, out var user))
                 return EndpointResults.BadRequest(
@@ -33,9 +33,19 @@ public static class AuthEndpoints
                     "Password too short",
                     $"The password must be at least {options.MinimumPasswordLength} characters.");
 
+            // Registration is throttled on the same counter as sign-in. Without it,
+            // "is this identifier taken?" is an unlimited oracle: the 409 tells a caller
+            // that an account exists, which is the fact the login endpoint goes to
+            // some trouble not to reveal.
+            if (throttle.RetryAfter(user.Identifier) is { } wait)
+                return TooManyAttempts(wait);
+
             var result = await accounts.RegisterAsync(user.Identifier, request.Password, ct);
             if (!result.Success)
+            {
+                throttle.RecordFailure(user.Identifier);
                 return EndpointResults.Conflict("Identifier unavailable", result.Error!);
+            }
 
             // Registering logs you in. The alternative -- register then log in -- adds
             // a round trip and a second chance to mistype the password for no gain.
@@ -47,16 +57,33 @@ public static class AuthEndpoints
 
         app.MapPost("/api/v1/auth/login", async (
             [FromBody] LoginRequest request,
-            AccountStore accounts, TokenService tokens, CancellationToken ct) =>
+            AccountStore accounts, TokenService tokens, SignInThrottle throttle,
+            CancellationToken ct) =>
         {
             if (!VoxUser.TryParse(request.Identifier, out var user))
                 return Unauthorized();
 
+            // Checked before the password is verified. Verification is PBKDF2 at
+            // 600,000 iterations and is meant to be slow, so an unthrottled endpoint
+            // hands an attacker a denial-of-service lever as well as a guessing one.
+            if (throttle.RetryAfter(user.Identifier) is { } wait)
+                return TooManyAttempts(wait);
+
             var account = await accounts.VerifyAsync(user.Identifier, request.Password, ct);
 
-            // One answer for "no such identifier" and "wrong password". Distinguishing
-            // them would turn this endpoint into a way to find out who has an account.
-            return account is null ? Unauthorized() : Results.Ok(tokens.Issue(user, account.Owner));
+            if (account is null)
+            {
+                throttle.RecordFailure(user.Identifier);
+
+                // One answer for "no such identifier" and "wrong password".
+                // Distinguishing them would turn this endpoint into a way to find out
+                // who has an account. The throttle counts both for the same reason: an
+                // identifier that is not throttled is an identifier that exists.
+                return Unauthorized();
+            }
+
+            throttle.RecordSuccess(user.Identifier);
+            return Results.Ok(tokens.Issue(user, account.Owner));
         })
         .AllowAnonymous()
         .WithName("Login")
@@ -71,6 +98,38 @@ public static class AuthEndpoints
         })
         .WithName("CurrentUser")
         .WithSummary("The identifier the presented token authenticates as.");
+    }
+
+    /// <summary>
+    /// The answer to a throttled attempt. The wait is stated rather than left to the
+    /// caller to guess: an honest 429 that says when to come back is the difference
+    /// between a limit and an outage.
+    /// </summary>
+    private static IResult TooManyAttempts(TimeSpan wait)
+    {
+        var seconds = (int)Math.Ceiling(wait.TotalSeconds);
+
+        // The wait goes in the body for a person and in Retry-After for a client. The
+        // body alone left an automated caller to parse English prose or guess, which
+        // is how a limit turns into a retry storm.
+        var problem = Results.Json(new
+        {
+            title = "Too many attempts",
+            detail = $"Too many failed attempts for this identifier. Try again in {seconds} seconds.",
+            errors = Array.Empty<object>(),
+        }, statusCode: StatusCodes.Status429TooManyRequests);
+
+        return new RetryAfterResult(problem, seconds);
+    }
+
+    /// <summary>Wraps a result so it carries a <c>Retry-After</c> header.</summary>
+    private sealed class RetryAfterResult(IResult inner, int seconds) : IResult
+    {
+        public Task ExecuteAsync(HttpContext httpContext)
+        {
+            httpContext.Response.Headers.RetryAfter = seconds.ToString();
+            return inner.ExecuteAsync(httpContext);
+        }
     }
 
     private static IResult Unauthorized() =>

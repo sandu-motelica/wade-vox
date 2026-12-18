@@ -44,6 +44,12 @@ export function KnowledgeGraph({ collectionId, startConcept, onBack }: Props) {
   // invariant for the type checker instead of asserting it away.
   const current = trail[trail.length - 1] ?? startConcept;
 
+  // The label the server resolved in the content language, falling back to the one
+  // the user clicked through from. That row came from the term list, which has its
+  // own label-language selector, so without this the centre of a Romanian graph was
+  // drawn in whatever language that screen happened to be set to.
+  const centreLabel = graph?.label ?? current.label;
+
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -165,7 +171,7 @@ export function KnowledgeGraph({ collectionId, startConcept, onBack }: Props) {
             className="concept-graph"
             viewBox="0 0 420 360"
             role="img"
-            aria-label={`${current.label}: ${edges.length}`}
+            aria-label={`${centreLabel}: ${edges.length}`}
           >
             <defs>
               <marker
@@ -221,7 +227,7 @@ export function KnowledgeGraph({ collectionId, startConcept, onBack }: Props) {
             <g className="graph-node centre" transform={`translate(${CENTRE.x}, ${CENTRE.y})`}>
               <circle r={14} />
               <text y={-22} textAnchor="middle">
-                {truncate(current.label)}
+                {truncate(centreLabel)}
               </text>
             </g>
           </svg>

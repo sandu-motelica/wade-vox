@@ -45,6 +45,9 @@ export function App() {
             <button
               key={tab.id}
               className={screen === tab.id ? "small active" : "small"}
+              // The active tab was styled but not announced: a screen reader read
+              // four identical buttons with no indication of where the user was.
+              aria-current={screen === tab.id ? "page" : undefined}
               onClick={() => {
                 setScreen(tab.id);
                 setGraph(null);

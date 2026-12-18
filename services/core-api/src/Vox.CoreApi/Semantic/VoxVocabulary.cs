@@ -133,6 +133,10 @@ public sealed class VoxVocabulary
     public Uri RuleRelatedSymmetric       => Vocab("RelatedSymmetric");
     public Uri RuleSchemeMembership       => Vocab("SchemeMembership");
 
+    // --- freshness of a collection's materialized entailments (P6) --------------
+    public Uri InferencesMaterializedAt => Vocab("inferencesMaterializedAt");
+    public Uri InferencesStaleSince     => Vocab("inferencesStaleSince");
+
     /// <summary>Registers readable prefixes on a graph before serialization.</summary>
     public void ApplyPrefixes(IGraph graph)
     {

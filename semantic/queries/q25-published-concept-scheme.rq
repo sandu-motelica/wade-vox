@@ -1,0 +1,33 @@
+# q25 — which concept scheme a concept belongs to.
+#
+# Purpose: narrowing the scope before a published concept is described. Dereferencing
+# ran the whole of q22 against every published graph at once, because "the public
+# scope" is the set of all published graphs. The answer was correct and the cost was
+# not: measured on this store with 203 published collections, q22 took 2533 ms over the
+# full public scope and 22 ms over the one graph that actually holds the concept --
+# identical output, 115x the time. The cost was growing with how many collections the
+# whole system had published, which has nothing to do with the concept being asked for.
+#
+# So the scope is narrowed first, with this: one triple pattern, bound subject, one
+# row. It is still evaluated over the full public scope, so it is still O(published
+# graphs) -- 15 ms at 198 graphs -- but a single bound pattern is cheap in a way that
+# q22's twelve OPTIONALs are not. Removing the last dependence on the published-graph
+# count would need the catalog to index concept IRIs, which is a larger change than
+# this problem justifies today.
+#
+# Narrowing is not a weakening of the authorization boundary: the result is passed to
+# GraphScope.Restrict, which intersects it with the public scope. A scheme IRI that is
+# not published narrows to the empty scope rather than to itself.
+#
+# Parameters: ?concept (IRI).
+#
+# Expected on seed data with ?concept = id:semantic-web: 1 row, the web-knowledge
+# scheme. A concept that is not in any published graph returns no rows.
+
+PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+
+SELECT ?scheme
+WHERE {
+  ?concept skos:inScheme ?scheme .
+}
+LIMIT 1

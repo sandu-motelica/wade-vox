@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using Vox.CoreApi.Configuration;
 using Vox.CoreApi.Rdf;
+using Vox.CoreApi.Reasoning;
 using Vox.CoreApi.Security;
 using Vox.CoreApi.Semantic;
 using Xunit;
@@ -29,6 +30,7 @@ public sealed class FusekiFixture : IAsyncLifetime
     public VoxVocabulary Vocabulary { get; private set; } = null!;
     public VocabularyWriteService Writer { get; private set; } = null!;
     public CollectionCatalog Catalog { get; private set; } = null!;
+    public InferenceService Inference { get; private set; } = null!;
 
     public async Task InitializeAsync()
     {
@@ -54,7 +56,9 @@ public sealed class FusekiFixture : IAsyncLifetime
 
         Store = new FusekiRdfStore(queries, Vocabulary, options, NullLogger<FusekiRdfStore>.Instance);
         Catalog = new CollectionCatalog(Store, Vocabulary, NullLogger<CollectionCatalog>.Instance);
-        Writer = new VocabularyWriteService(Store, Validator, Vocabulary, Catalog,
+        Inference = new InferenceService(Store, Vocabulary, TestPaths.Semantic("rules"),
+            NullLogger<InferenceService>.Instance);
+        Writer = new VocabularyWriteService(Store, Validator, Vocabulary, Catalog, Inference,
             NullLogger<VocabularyWriteService>.Instance);
 
         var health = await Store.CheckHealthAsync();

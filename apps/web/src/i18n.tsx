@@ -20,6 +20,18 @@ import { createContext, useCallback, useContext, useMemo, useState, type ReactNo
  * vocabulary, so the two are separate choices rather than one.
  */
 const en = {
+  "signin.signIn": "Sign in",
+  "signin.createAccount": "Create an account",
+  "signin.createButton": "Create account",
+  "signin.haveAccount": "I already have an account",
+  "signin.pseudonym":
+    "Your identifier is a pseudonym, not an email address. VoX stores no personal data, and an identifier containing “@” is refused.",
+  "signin.identifier": "Identifier",
+  "signin.password": "Password",
+  "signin.passwordHint":
+    "At least 12 characters. It is hashed with PBKDF2 before it is stored and cannot be recovered, only reset.",
+  "signin.working": "Working…",
+  "signin.unreachable": "The API could not be reached. Is the Core API running?",
   "app.tagline": "vocabulary dashboard",
   "app.signedInAs": "signed in as",
   "app.signOut": "Sign out",
@@ -56,6 +68,38 @@ const en = {
   "rec.notForMe": "Not for me",
   "rec.markSeen": "Mark as seen",
   "rec.markSeenHint": "Records that you looked at this, a weak positive signal.",
+  "reason.never": "Reasoning has not been run on this collection.",
+  "reason.lastRun": "Last run",
+  "reason.present": "derived statements are stored",
+  "reason.staleWarning":
+    "The data has changed since reasoning last ran, so what is stored may no longer follow from it. Run it again to bring the two back together.",
+  "reason.refresh": "Run reasoning again",
+  "terms.countOne": "term",
+  "terms.countFew": "terms",
+  "terms.countMany": "terms",
+  "terms.matching": "matching",
+  "map.heading": "Link",
+  "map.currently": "Currently",
+  "map.replaces": "Deciding again replaces that.",
+  "map.asking": "Asking Wikidata and DBpedia…",
+  "map.noCandidates":
+    "No candidate entities were found. You can still enter an IRI by hand below.",
+  "map.bestMatch": "best match",
+  "map.openIn": "Open in",
+  "map.confirm": "Confirm",
+  "map.saving": "Saving…",
+  "map.reject": "Reject",
+  "map.manualHeading": "None of these is right",
+  "map.manualHint":
+    "Enter the correct entity IRI yourself. A hand-entered mapping is recorded as manual, carries no machine confidence, and is exported with your decision attached.",
+  "map.useIri": "Use this IRI",
+  "map.sourceUnavailable": "is unavailable.",
+  "map.remainingSource": "Ranking below uses the remaining source only.",
+  "map.candidatesIn": "candidate(s) in",
+  "map.rankedAgainst": "ranked against",
+  "map.otherTerms": "other term(s) in this collection",
+  "map.sourcesFailed": "Could not reach the knowledge sources.",
+  "map.saveFailed": "Could not save.",
   "terms.heading": "Terms",
   "terms.search": "Search",
   "terms.searchHint": "Matches labels in both languages",
@@ -93,6 +137,7 @@ const en = {
   "collections.yours": "Your collections",
   "collections.empty":
     "Nothing here yet. Create a collection above, then capture a page with the browser extension to fill it.",
+  "collections.untitled": "Untitled",
   "collections.colCollection": "Collection",
   "collections.colCreated": "Created",
   "collections.open": "Open",
@@ -145,9 +190,40 @@ const en = {
  */
 export type MessageKey = keyof typeof en;
 
+/**
+ * Which of the three plural message keys a count takes.
+ *
+ * English has two forms and Romanian has three: one termen, two termeni, but
+ * twenty *de* termeni. Writing `n + " term" + (n === 1 ? "" : "s")` in the view, as
+ * the term count did, encodes English grammar in a component and leaves Romanian
+ * with a form it does not have. The rule here is Romanian's: singular for a count
+ * ending in 1 but not 11, the few form for 0 and for counts whose last two digits
+ * fall between 2 and 19, the many form otherwise. English maps onto the same three
+ * keys with the last two carrying the same word, so the view asks the same question
+ * in both languages and neither has grammar built into it.
+ */
+export function pluralKey(
+    count: number, one: MessageKey, few: MessageKey, many: MessageKey): MessageKey {
+  const lastTwo = Math.abs(count) % 100;
+  if (lastTwo !== 11 && Math.abs(count) % 10 === 1) return one;
+  return lastTwo === 0 || (lastTwo >= 2 && lastTwo <= 19) ? few : many;
+}
+
 type Key = MessageKey;
 
 const ro: Record<Key, string> = {
+  "signin.signIn": "Autentificare",
+  "signin.createAccount": "Creează un cont",
+  "signin.createButton": "Creează contul",
+  "signin.haveAccount": "Am deja un cont",
+  "signin.pseudonym":
+    "Identificatorul tău este un pseudonim, nu o adresă de e-mail. VoX nu stochează date personale, iar un identificator care conține „@” este refuzat.",
+  "signin.identifier": "Identificator",
+  "signin.password": "Parolă",
+  "signin.passwordHint":
+    "Cel puțin 12 caractere. Este criptată cu PBKDF2 înainte de a fi stocată și nu poate fi recuperată, ci doar resetată.",
+  "signin.working": "Se lucrează…",
+  "signin.unreachable": "Nu s-a putut contacta API-ul. Rulează Core API?",
   "app.tagline": "panou de vocabular",
   "app.signedInAs": "autentificat ca",
   "app.signOut": "Deconectare",
@@ -185,6 +261,38 @@ const ro: Record<Key, string> = {
   "rec.notForMe": "Nu e pentru mine",
   "rec.markSeen": "Marchează ca văzut",
   "rec.markSeenHint": "Înregistrează faptul că ai privit acest lucru, un semnal pozitiv slab.",
+  "reason.never": "Raționamentul nu a fost rulat pe această colecție.",
+  "reason.lastRun": "Ultima rulare",
+  "reason.present": "enunțuri derivate sunt stocate",
+  "reason.staleWarning":
+    "Datele s-au schimbat de la ultima rulare a raționamentului, așa că ce este stocat s-ar putea să nu mai decurgă din ele. Rulează-l din nou pentru a le pune de acord.",
+  "reason.refresh": "Rulează din nou raționamentul",
+  "terms.countOne": "termen",
+  "terms.countFew": "termeni",
+  "terms.countMany": "de termeni",
+  "terms.matching": "care conțin",
+  "map.heading": "Leagă",
+  "map.currently": "În prezent",
+  "map.replaces": "O nouă decizie o înlocuiește.",
+  "map.asking": "Se interoghează Wikidata și DBpedia…",
+  "map.noCandidates":
+    "Nu s-a găsit nicio entitate candidată. Poți introduce totuși un IRI manual, mai jos.",
+  "map.bestMatch": "cea mai bună potrivire",
+  "map.openIn": "Deschide în",
+  "map.confirm": "Confirmă",
+  "map.saving": "Se salvează…",
+  "map.reject": "Respinge",
+  "map.manualHeading": "Niciuna nu este potrivită",
+  "map.manualHint":
+    "Introdu tu IRI-ul entității corecte. O corespondență introdusă manual este înregistrată ca manuală, nu poartă nicio încredere calculată automat și este exportată împreună cu decizia ta.",
+  "map.useIri": "Folosește acest IRI",
+  "map.sourceUnavailable": "nu este disponibilă.",
+  "map.remainingSource": "Ordonarea de mai jos folosește doar sursa rămasă.",
+  "map.candidatesIn": "candidat(i) în",
+  "map.rankedAgainst": "ordonat față de",
+  "map.otherTerms": "alți termeni din această colecție",
+  "map.sourcesFailed": "Nu s-a putut contacta sursele de cunoștințe.",
+  "map.saveFailed": "Nu s-a putut salva.",
   "terms.heading": "Termeni",
   "terms.search": "Caută",
   "terms.searchHint": "Caută în etichetele din ambele limbi",
@@ -222,6 +330,7 @@ const ro: Record<Key, string> = {
   "collections.yours": "Colecțiile tale",
   "collections.empty":
     "Încă nimic aici. Creează o colecție mai sus, apoi capturează o pagină cu extensia de browser pentru a o umple.",
+  "collections.untitled": "Fără titlu",
   "collections.colCollection": "Colecție",
   "collections.colCreated": "Creată",
   "collections.open": "Deschide",

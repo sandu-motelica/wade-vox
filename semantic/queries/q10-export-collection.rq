@@ -7,6 +7,15 @@
 # What is deliberately NOT exported: user identifiers, preferences, interactions and
 # rejected mappings. An export is a vocabulary, not a behavioural record.
 #
+# What IS exported, as of P6: the derived relations and the reified markings that say
+# which rule produced them. Until P6 this query emitted skos:broader and skos:related
+# only, so an export silently dropped every skos:narrower, every transitive edge and
+# every marking -- a recipient got the asserted hierarchy and no way to tell that
+# anything had been computed, which is the opposite of distinguishing the two. The
+# markings travel with the triples for the same reason mapping provenance travels with
+# an alignment: a derived statement presented as a curator's own is a stronger claim
+# than the data supports.
+#
 # Parameters: ?scheme (IRI).
 #
 # Expected on seed data with ?scheme = id:web-knowledge:
@@ -21,6 +30,7 @@ PREFIX vox:     <https://example.org/vox/vocab#>
 PREFIX schema:  <https://schema.org/>
 PREFIX dcterms: <http://purl.org/dc/terms/>
 PREFIX prov:    <http://www.w3.org/ns/prov#>
+PREFIX rdf:     <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
 
 CONSTRUCT {
   ?scheme a skos:ConceptScheme ;
@@ -34,8 +44,20 @@ CONSTRUCT {
            skos:altLabel ?altLabel ;
            skos:definition ?definition ;
            skos:broader ?broader ;
+           skos:narrower ?narrower ;
            skos:related ?related ;
+           skos:broaderTransitive ?broaderTransitive ;
+           skos:narrowerTransitive ?narrowerTransitive ;
            ?matchRelation ?matchTarget .
+
+  # One block covers every marking on this concept, whichever relation it describes,
+  # rather than a separate pattern per predicate. The reification names the predicate
+  # itself, so matching on the marking is both shorter and complete as rules are added.
+  ?statement a rdf:Statement ;
+             rdf:subject   ?concept ;
+             rdf:predicate ?statementPredicate ;
+             rdf:object    ?statementObject ;
+             vox:inferredBy ?statementRule .
 
   ?mapping a vox:ConceptMapping ;
            vox:mappingSubject ?concept ;
@@ -74,8 +96,33 @@ WHERE {
 
     OPTIONAL { ?concept skos:altLabel ?altLabel }
     OPTIONAL { ?concept skos:definition ?definition }
-    OPTIONAL { ?concept skos:broader ?broader }
-    OPTIONAL { ?concept skos:related ?related }
+
+    # One OPTIONAL holding a UNION, not six sibling OPTIONALs. Sibling OPTIONALs are
+    # joined, so their solutions multiply: a concept with 24 narrower concepts, 24
+    # narrower-transitive edges and 72 markings produced 24 x 24 x 72 rows, all of
+    # which CONSTRUCT then collapsed back into the same few hundred triples. Measured
+    # on a 25-concept collection before and after this was written as a UNION: 5040 ms
+    # and 48 ms, for identical output. A UNION contributes each relation's rows
+    # separately -- 24 + 24 + 72, not 24 x 24 x 72 -- and the template simply skips the
+    # triples whose variables a given row leaves unbound.
+    OPTIONAL {
+      { ?concept skos:broader ?broader }
+      UNION
+      { ?concept skos:narrower ?narrower }
+      UNION
+      { ?concept skos:related ?related }
+      UNION
+      { ?concept skos:broaderTransitive ?broaderTransitive }
+      UNION
+      { ?concept skos:narrowerTransitive ?narrowerTransitive }
+      UNION
+      {
+        ?statement rdf:subject   ?concept ;
+                   rdf:predicate ?statementPredicate ;
+                   rdf:object    ?statementObject ;
+                   vox:inferredBy ?statementRule .
+      }
+    }
   }
 
   # Only mappings a person stood behind leave the system: one they confirmed, and one

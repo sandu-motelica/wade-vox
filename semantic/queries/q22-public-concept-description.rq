@@ -19,9 +19,20 @@
 #   - unconfirmed mappings: only skos:exactMatch is emitted, and that relation is
 #     materialized only on confirmation or manual entry.
 #
+# What IS published, deliberately, as of P6: the reified marking on any hierarchy or
+# associative relation a rule derived. A consumer of the RDF, and a reader of the
+# page, can then tell a relation a curator asserted from one this project computed,
+# which an unmarked graph cannot express at all. The markings name vox:Rule terms,
+# which are published vocabulary, and say nothing about who owns the collection or
+# what they read -- so distinguishing derived from asserted costs no privacy.
+#
 # Parameters: ?concept (IRI).
 #
-# Expected on seed data with ?concept = id:semantic-web: 20 triples (measured).
+# Expected on seed data with ?concept = id:semantic-web: 20 triples (measured) --
+# unchanged by the provenance block above, because the seed file ships no entailments
+# and so no markings exist to emit. The markings appear once a collection has been
+# reasoned over; in the live store a reasoned concept carries several more triples,
+# one block of five per derived relation.
 
 PREFIX skos:    <http://www.w3.org/2004/02/skos/core#>
 PREFIX dcterms: <http://purl.org/dc/terms/>
@@ -48,6 +59,18 @@ CONSTRUCT {
   ?broader  skos:prefLabel ?broaderLabel .
   ?narrower skos:prefLabel ?narrowerLabel .
   ?related  skos:prefLabel ?relatedLabel .
+
+  # Provenance for derived relations. Absent for an asserted one, so the presence of
+  # a marking is itself the answer to "did a person claim this or did a rule?".
+  ?broaderStatement  a rdf:Statement ; rdf:subject ?concept ;
+                     rdf:predicate skos:broader  ; rdf:object ?broader  ;
+                     vox:inferredBy ?broaderRule .
+  ?narrowerStatement a rdf:Statement ; rdf:subject ?concept ;
+                     rdf:predicate skos:narrower ; rdf:object ?narrower ;
+                     vox:inferredBy ?narrowerRule .
+  ?relatedStatement  a rdf:Statement ; rdf:subject ?concept ;
+                     rdf:predicate skos:related  ; rdf:object ?related  ;
+                     vox:inferredBy ?relatedRule .
 }
 WHERE {
   ?concept a skos:Concept ; skos:prefLabel ?label .
@@ -58,7 +81,26 @@ WHERE {
   OPTIONAL { ?concept skos:exactMatch ?match }
   OPTIONAL { ?concept skos:inScheme ?scheme .
              OPTIONAL { ?scheme dcterms:title ?schemeTitle } }
-  OPTIONAL { ?concept skos:broader  ?broader  . OPTIONAL { ?broader  skos:prefLabel ?broaderLabel  } }
-  OPTIONAL { ?concept skos:narrower ?narrower . OPTIONAL { ?narrower skos:prefLabel ?narrowerLabel } }
-  OPTIONAL { ?concept skos:related  ?related  . OPTIONAL { ?related  skos:prefLabel ?relatedLabel  } }
+  # The three relation kinds are alternatives, not a join. As sibling OPTIONALs their
+  # solutions multiply -- a concept with 24 narrower and 24 related concepts produced
+  # 576 rows for 48 relations -- and CONSTRUCT then collapsed the duplicates back into
+  # the same triples. A UNION contributes each kind's rows separately. The label and
+  # the marking stay nested inside their own branch, correlated to that branch's
+  # neighbour, so a marking is still only ever emitted for the relation it describes.
+  OPTIONAL {
+    { ?concept skos:broader  ?broader  .
+      OPTIONAL { ?broader  skos:prefLabel ?broaderLabel  }
+      OPTIONAL { ?broaderStatement  rdf:subject ?concept ; rdf:predicate skos:broader  ;
+                                    rdf:object ?broader  ; vox:inferredBy ?broaderRule  } }
+    UNION
+    { ?concept skos:narrower ?narrower .
+      OPTIONAL { ?narrower skos:prefLabel ?narrowerLabel }
+      OPTIONAL { ?narrowerStatement rdf:subject ?concept ; rdf:predicate skos:narrower ;
+                                    rdf:object ?narrower ; vox:inferredBy ?narrowerRule } }
+    UNION
+    { ?concept skos:related  ?related  .
+      OPTIONAL { ?related  skos:prefLabel ?relatedLabel  }
+      OPTIONAL { ?relatedStatement  rdf:subject ?concept ; rdf:predicate skos:related  ;
+                                    rdf:object ?related  ; vox:inferredBy ?relatedRule  } }
+  }
 }

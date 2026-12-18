@@ -1,0 +1,29 @@
+# q26 — the titles of the collections in scope.
+#
+# Purpose: the dashboard's collection list. The catalog (q11) knows which collections
+# a user owns, their graphs and when they were made, but not what they are called: a
+# title is content and lives in the collection's own graph, while the catalog is an
+# ownership index. The list therefore rendered every collection as its opaque local
+# name -- "collection-9d7f4660915b6dcf6b7986adec0c9aa5" -- so a user who had been made
+# to supply a title in two languages was then shown none of them, and could not tell
+# two collections apart.
+#
+# The alternative was to copy the title into the catalog when a collection is created.
+# That makes the listing a single query and the title two facts in two graphs, which
+# then disagree the first time one is edited. One extra scoped query is the cheaper
+# mistake to live with.
+#
+# Both languages come back, one row each; the caller picks. Scoped to the graphs the
+# caller may read, like every other content query, so this adds no reach.
+#
+# Expected on seed data scoped to the demo collection: 2 rows, the English and
+# Romanian titles of id:web-knowledge.
+
+PREFIX skos:    <http://www.w3.org/2004/02/skos/core#>
+PREFIX dcterms: <http://purl.org/dc/terms/>
+
+SELECT ?collection ?title
+WHERE {
+  ?collection a skos:ConceptScheme ;
+              dcterms:title ?title .
+}

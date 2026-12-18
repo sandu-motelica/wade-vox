@@ -67,6 +67,21 @@ EXPECT = {
                                           "lang": Literal("en")}, 3),
     # A CONSTRUCT: the count is triples produced, not solution rows.
     "q22-public-concept-description.rq": ({"concept": URIRef(ID+"semantic-web")}, 20),
+    # P6. q23 always answers, even on a collection reasoning has never touched: the
+    # aggregate groups on two optional timestamps, so an unreasoned collection gets one
+    # row with both unbound rather than no row at all. That property is the point of
+    # the query -- "never run" and "run and produced nothing" are different answers --
+    # so the expectation is the row, not a count of inferences.
+    "q23-inference-status.rq":          ({"collection": URIRef(ID+"web-knowledge")}, 1),
+    # Another CONSTRUCT, counted in triples.
+    "q24-public-collection-description.rq": ({"collection": URIRef(ID+"web-knowledge")}, 45),
+    # The scope-narrowing lookup. One row by construction -- it carries LIMIT 1 -- so
+    # the expectation is that a published concept resolves to a scheme at all.
+    "q25-published-concept-scheme.rq":  ({"concept": URIRef(ID+"semantic-web")}, 1),
+    # q26 takes no parameters: it returns every title in whatever scope it is given,
+    # and the caller keys them by collection. Against the demo collection that is the
+    # one scheme it defines, one row per language.
+    "q26-owned-collection-titles.rq":   ({}, 2),
 }
 
 qdir = ROOT / "semantic" / "queries"

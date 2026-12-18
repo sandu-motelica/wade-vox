@@ -237,15 +237,25 @@ public sealed class FusekiRdfStore : IRdfStore
         Uri concept, Uri namedGraph, CancellationToken cancellationToken = default)
     {
         // One update, so a crash between steps cannot leave a concept gone and its
-        // occurrences behind. The three DELETE patterns are matched independently --
+        // occurrences behind. The four DELETE patterns are matched independently --
         // a concept with no mappings still has its occurrences removed -- which is why
         // each WHERE block is its own OPTIONAL-free sub-select rather than one join.
+        //
+        // The fourth pattern, every triple with the concept as object, is what makes
+        // this a cascade rather than a subject delete with extra steps. Without it a
+        // sibling's skos:related and a child's skos:broader went on pointing at a
+        // concept that no longer existed: SHACL does not catch a dangling reference,
+        // because the shapes constrain a concept's own properties and the referrer's
+        // property still pointed at an IRI. Worse, the symmetric and inverse rules then
+        // read those references and derived fresh statements about the deleted concept,
+        // so a delete followed by re-reasoning put part of it back.
         var command = new SparqlParameterizedString("""
             WITH @graph
             DELETE {
               @concept ?cp ?co .
               ?occurrence ?op ?oo .
               ?mapping ?mp ?mo .
+              ?referrer ?rp @concept .
             }
             WHERE {
               { @concept ?cp ?co }
@@ -253,6 +263,8 @@ public sealed class FusekiRdfStore : IRdfStore
               { ?occurrence a @occurrenceType ; @denotes @concept ; ?op ?oo }
               UNION
               { ?mapping a @mappingType ; @mappingSubject @concept ; ?mp ?mo }
+              UNION
+              { ?referrer ?rp @concept }
             }
             """);
         command.SetUri("graph", namedGraph);
@@ -288,6 +300,68 @@ public sealed class FusekiRdfStore : IRdfStore
         _logger.LogInformation(
             "Replaced {TripleCount} triples for {Subject} in {Graph}",
             replacement.Triples.Count, subject, namedGraph);
+    }
+
+    public async Task<int> DeleteInferredAsync(
+        Uri namedGraph, CancellationToken cancellationToken = default)
+    {
+        // Counted before the delete, because SPARQL Update reports nothing about what
+        // it changed and a retraction that cannot say what it removed is not evidence.
+        // Scoped the same way as every other read: default-graph-uri, not a GRAPH
+        // clause. One row per marking, counted distinctly, so a statement that somehow
+        // carried two rule attributions is still one retracted triple.
+        var count = new SparqlParameterizedString("""
+            SELECT (COUNT(DISTINCT ?statement) AS ?removed)
+            WHERE {
+              ?statement @inferredBy ?rule ;
+                         @subjectOf  ?s ;
+                         @predicateOf ?p ;
+                         @objectOf   ?o .
+            }
+            """);
+        count.SetUri("inferredBy", _vocabulary.InferredBy);
+        count.SetUri("subjectOf", new Uri(Ns.Rdf + "subject"));
+        count.SetUri("predicateOf", new Uri(Ns.Rdf + "predicate"));
+        count.SetUri("objectOf", new Uri(Ns.Rdf + "object"));
+
+        var results = await QueryClient(GraphScope.Of(namedGraph))
+            .QueryWithResultSetAsync(count.ToString(), cancellationToken);
+        var removed = results.Results.Count == 1 &&
+                      results.Results[0].TryGetBoundValue("removed", out var node) &&
+                      node is ILiteralNode literal &&
+                      int.TryParse(literal.Value, out var parsed)
+            ? parsed
+            : 0;
+
+        // Both the derived triple and its marking go in one update: a crash between
+        // the two would leave either an unexplained triple or a marking for a triple
+        // that is gone, and the second would make the next retraction under-report.
+        var command = new SparqlParameterizedString("""
+            WITH @graph
+            DELETE {
+              ?s ?p ?o .
+              ?statement ?sp ?so .
+            }
+            WHERE {
+              ?statement @inferredBy ?rule ;
+                         @subjectOf  ?s ;
+                         @predicateOf ?p ;
+                         @objectOf   ?o ;
+                         ?sp ?so .
+            }
+            """);
+        command.SetUri("graph", namedGraph);
+        command.SetUri("inferredBy", _vocabulary.InferredBy);
+        command.SetUri("subjectOf", new Uri(Ns.Rdf + "subject"));
+        command.SetUri("predicateOf", new Uri(Ns.Rdf + "predicate"));
+        command.SetUri("objectOf", new Uri(Ns.Rdf + "object"));
+
+        await UpdateClient().UpdateAsync(command.ToString(), cancellationToken);
+
+        _logger.LogInformation(
+            "Retracted {Count} inferred triple(s) from {Graph}", removed, namedGraph);
+
+        return removed;
     }
 
     public async Task<StoreHealth> CheckHealthAsync(CancellationToken cancellationToken = default)

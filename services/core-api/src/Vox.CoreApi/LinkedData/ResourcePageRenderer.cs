@@ -153,6 +153,99 @@ public static class ResourcePageRenderer
         return html.ToString();
     }
 
+    /// <summary>
+    /// A collection page: the thing a published collection's own IRI resolves to.
+    ///
+    /// Built from the same pieces as <see cref="Concept"/> and typed under both
+    /// vocabularies for the same reason — skos:ConceptScheme is what the data is,
+    /// schema:DefinedTermSet is what a Schema.org consumer recognises.
+    /// </summary>
+    public static string Collection(PublicCollection collection, VoxVocabulary vocabulary)
+    {
+        var html = new StringBuilder();
+        var lang = Attribute(collection.Language);
+
+        html.Append("<!DOCTYPE html>\n");
+        html.Append($"<html lang=\"{lang}\" prefix=\"schema: {Ns.Schema} skos: {Ns.Skos} " +
+                    $"dcterms: {Ns.Dcterms} vox: {vocabulary.VocabNamespace}\">\n");
+        html.Append("<head>\n");
+        html.Append("<meta charset=\"utf-8\">\n");
+        html.Append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n");
+        html.Append($"<title>{Text(collection.Title)} — VoX</title>\n");
+
+        if (!string.IsNullOrWhiteSpace(collection.Description))
+            html.Append("<meta name=\"description\" content=\"" +
+                        $"{Attribute(Truncate(collection.Description, 300))}\">\n");
+
+        html.Append($"<link rel=\"alternate\" type=\"text/turtle\" href=\"{Attribute(collection.Uri)}?format=turtle\">\n");
+        html.Append($"<link rel=\"alternate\" type=\"application/ld+json\" href=\"{Attribute(collection.Uri)}?format=jsonld\">\n");
+        html.Append($"<link rel=\"canonical\" href=\"{Attribute(collection.Uri)}\">\n");
+        html.Append(Style);
+        html.Append("</head>\n<body>\n");
+
+        html.Append("<main>\n");
+        html.Append($"<article vocab=\"{Ns.Schema}\" resource=\"{Attribute(collection.Uri)}\" " +
+                    "typeof=\"schema:DefinedTermSet skos:ConceptScheme\">\n");
+
+        html.Append($"  <h1 property=\"schema:name dcterms:title\" " +
+                    $"xml:lang=\"{Attribute(collection.TitleLanguage)}\" " +
+                    $"lang=\"{Attribute(collection.TitleLanguage)}\">{Text(collection.Title)}</h1>\n");
+
+        if (collection.TitleLanguage != collection.Language)
+            html.Append($"  <p class=\"note\">No title in <code>{Text(collection.Language)}</code>; " +
+                        $"showing <code>{Text(collection.TitleLanguage)}</code>.</p>\n");
+
+        if (!string.IsNullOrWhiteSpace(collection.Description))
+            html.Append($"  <p property=\"schema:description dcterms:description\" " +
+                        $"xml:lang=\"{Attribute(collection.Language)}\" " +
+                        $"lang=\"{Attribute(collection.Language)}\">{Text(collection.Description)}</p>\n");
+
+        foreach (var (language, title) in collection.OtherTitles.OrderBy(p => p.Key, StringComparer.Ordinal))
+        {
+            html.Append($"  <p class=\"note\"><span property=\"dcterms:title\" " +
+                        $"xml:lang=\"{Attribute(language)}\" lang=\"{Attribute(language)}\">" +
+                        $"{Text(title)}</span> <code>{Text(language)}</code></p>\n");
+        }
+
+        if (collection.Members.Count > 0)
+        {
+            html.Append($"    <h2>Concepts ({collection.Members.Count})</h2>\n    <ul>\n");
+            foreach (var member in collection.Members)
+            {
+                // skos:hasTopConcept is what q24 emits; see that query for why a
+                // scheme-to-member link is expressed with it.
+                html.Append("      <li><a property=\"schema:hasDefinedTerm skos:hasTopConcept\" " +
+                            $"href=\"{Attribute(member.Uri)}\">{Text(member.Label)}</a></li>\n");
+            }
+            html.Append("    </ul>\n");
+        }
+        else
+        {
+            html.Append("    <p class=\"note\">This collection has no concepts yet.</p>\n");
+        }
+
+        if (collection.Created is not null)
+            html.Append("  <p class=\"note\">Created " +
+                        $"<time property=\"schema:dateCreated dcterms:created\" " +
+                        $"datetime=\"{Attribute(collection.Created)}\">{Text(collection.Created)}</time></p>\n");
+
+        if (collection.License is not null)
+            html.Append("  <p class=\"note\">Licence: <a property=\"schema:license dcterms:license\" " +
+                        $"href=\"{Attribute(collection.License)}\">{Text(collection.License)}</a></p>\n");
+
+        html.Append("</article>\n");
+
+        html.Append("<footer>\n");
+        html.Append("  <p>Published from VoX. " +
+                    $"Also available as <a href=\"{Attribute(collection.Uri)}?format=turtle\">Turtle</a>, " +
+                    $"<a href=\"{Attribute(collection.Uri)}?format=jsonld\">JSON-LD</a> and " +
+                    $"<a href=\"{Attribute(collection.Uri)}?format=rdfxml\">RDF/XML</a>.</p>\n");
+        html.Append("</footer>\n");
+        html.Append("</main>\n</body>\n</html>\n");
+
+        return html.ToString();
+    }
+
     private static void AppendLinkList(StringBuilder html, string heading, string property,
         IReadOnlyList<PublicLink> links)
     {
@@ -166,8 +259,20 @@ public static class ResourcePageRenderer
 
             // An inferred link is marked in the page, not only in the data. Someone
             // reading a published vocabulary should be able to see which relations a
-            // curator stated and which the system derived.
-            if (link.IsInferred) html.Append(" <span class=\"tag\">inferred</span>");
+            // curator stated and which the system derived, and which rule did it.
+            //
+            // The rule link carries no property attribute on purpose. vox:inferredBy
+            // has rdf:Statement as its domain, so attaching it here would say that the
+            // *concept* was inferred by the rule, which is false. The machine-readable
+            // form of this marking is the reification in the Turtle and JSON-LD
+            // representations; the HTML states it for a human reader.
+            if (link.IsInferred)
+            {
+                html.Append(link.InferredBy is null
+                    ? " <span class=\"tag\">inferred</span>"
+                    : $" <a class=\"tag\" href=\"{Attribute(link.InferredBy)}\" " +
+                      $"title=\"Derived by rule {Attribute(RuleName(link.InferredBy))}\">inferred</a>");
+            }
             html.Append("</li>\n");
         }
         html.Append("    </ul>\n");
@@ -202,6 +307,13 @@ public static class ResourcePageRenderer
         """;
 
     /// <summary>HTML-escapes text content.</summary>
+    /// <summary>The last path or fragment segment of a rule IRI, for a tooltip.</summary>
+    private static string RuleName(string ruleUri)
+    {
+        var cut = ruleUri.LastIndexOfAny(['#', '/']);
+        return cut >= 0 && cut < ruleUri.Length - 1 ? ruleUri[(cut + 1)..] : ruleUri;
+    }
+
     private static string Text(string? value) => WebUtility.HtmlEncode(value ?? string.Empty);
 
     /// <summary>
@@ -237,5 +349,37 @@ public sealed record PublicResource(
     IReadOnlyList<PublicLink> Narrower,
     IReadOnlyList<PublicLink> Related);
 
-/// <summary>A link to another concept, and whether it was asserted or derived.</summary>
-public sealed record PublicLink(string Uri, string Label, bool IsInferred);
+/// <summary>
+/// One neighbour of a published concept.
+/// <paramref name="InferredBy"/> names the rule when a rule derived the relation, and
+/// is null when a person asserted it.
+/// </summary>
+public sealed record PublicLink(
+    string Uri, string Label, bool IsInferred, string? InferredBy = null);
+
+/// <summary>
+/// Everything published about one collection.
+///
+/// The publication boundary for a collection, in the same sense as
+/// <see cref="PublicResource"/>: there is no field for the owner, so no code path can
+/// put one on the page. The internal named graph has no field either.
+/// </summary>
+public sealed record PublicCollection(
+    string Uri,
+    string Title,
+    string TitleLanguage,
+    string Language,
+    string? Description,
+    string? Created,
+    string? License,
+    IReadOnlyDictionary<string, string> OtherTitles,
+    IReadOnlyList<PublicLink> Members);
+
+/// <summary>What kind of published thing an identifier names.</summary>
+public enum PublicResourceKind
+{
+    /// <summary>Not published, or not an identifier this server minted.</summary>
+    None,
+    Concept,
+    Collection,
+}

@@ -114,6 +114,7 @@ public class SaveIdempotencyTests
         _fuseki.Store,
         _fuseki.Validator,
         _fuseki.Vocabulary,
+        _fuseki.Inference,
         NullLogger<ExtractionService>.Instance);
 
     private async Task<int> CountOccurrences(string collectionId)

@@ -75,6 +75,10 @@ input, select, textarea {
 .app-header {
   display: flex;
   align-items: center;
+  /* The header carries a brand, three tabs, a language select, the signed-in
+     identifier and a sign-out button. Without wrapping, that row is wider than a
+     phone and pushed the whole page into horizontal scrolling. */
+  flex-wrap: wrap;
   gap: 1rem;
   padding: .75rem 1.25rem;
   background: var(--surface);
@@ -140,7 +144,19 @@ tbody tr:hover { background: var(--canvas); }
 @media (max-width: 680px) {
   .parts { grid-template-columns: 7rem 1fr 2.8rem; }
   main { padding: 1rem .75rem 3rem; }
+
+  /* A table of identifiers does not become readable by being squeezed; it becomes
+     unreadable, and takes the page's width with it. Let the table keep its natural
+     width and scroll inside its own box instead. */
+  .card > table { display: block; overflow-x: auto; }
+
+  .app-header { gap: .5rem; row-gap: .4rem; }
+  .app-header .spacer { flex-basis: 100%; }
 }
+
+/* An identifier or an IRI is one long unbreakable token. Left alone it sets the
+   minimum width of whatever contains it, which on a narrow screen is the page. */
+code { overflow-wrap: anywhere; }
 
 /* -- recommendations and profile (P4) ------------------------------------- */
 

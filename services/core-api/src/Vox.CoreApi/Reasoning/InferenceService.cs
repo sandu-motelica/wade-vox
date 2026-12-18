@@ -110,6 +110,127 @@ public sealed class InferenceService
     }
 
     /// <summary>
+    /// Retracts what the rules produced, then materializes again from the assertions
+    /// as they now stand, and records that the two are back in step.
+    ///
+    /// <para>Recomputation is retract-then-redo rather than an incremental update.
+    /// Working out which entailments a single edit invalidated means maintaining a
+    /// dependency graph between derived triples and the triples they came from, which
+    /// is a great deal of machinery to get subtly wrong; recomputing a collection is
+    /// a few hundred milliseconds and is obviously correct. The cost is that a refresh
+    /// is not free, which is why it is a request rather than something that happens on
+    /// every write.</para>
+    /// </summary>
+    public async Task<InferenceReport> RefreshAsync(
+        Uri namedGraph, Uri collection, CancellationToken cancellationToken = default)
+    {
+        var retracted = await _store.DeleteInferredAsync(namedGraph, cancellationToken);
+        var report = await MaterializeAsync(namedGraph, cancellationToken);
+
+        await MarkFreshAsync(namedGraph, collection, cancellationToken);
+
+        _logger.LogInformation(
+            "Refreshed {Graph}: retracted {Retracted}, derived {Added}",
+            namedGraph, retracted, report.TriplesAdded);
+
+        return report with { TriplesRetracted = retracted };
+    }
+
+    /// <summary>
+    /// Retracts every entailment in a graph without deriving new ones, and records
+    /// that the collection now has none.
+    ///
+    /// Used when an assertion is deleted. A deletion can invalidate any number of
+    /// entailments -- a concept removed from the middle of a hierarchy invalidates
+    /// every transitive edge through it -- and an entailment left standing after its
+    /// premise is gone is a false statement, not merely an out-of-date one. Removing
+    /// them all is the only response that is certainly correct without recomputing
+    /// inside the delete request.
+    /// </summary>
+    public async Task<int> RetractAsync(
+        Uri namedGraph, Uri collection, CancellationToken cancellationToken = default)
+    {
+        var retracted = await _store.DeleteInferredAsync(namedGraph, cancellationToken);
+
+        // Marked stale rather than fresh: the collection now holds no entailments at
+        // all, which is not the same as holding current ones.
+        await MarkStaleAsync(namedGraph, collection, cancellationToken);
+        return retracted;
+    }
+
+    /// <summary>
+    /// Records that an assertion changed and the entailments have not caught up.
+    ///
+    /// Deliberately one small write, so it can sit on the write path of every request
+    /// that adds concepts without making those requests wait for a reasoner.
+    /// </summary>
+    public async Task MarkStaleAsync(
+        Uri namedGraph, Uri collection, CancellationToken cancellationToken = default)
+    {
+        await _store.DeletePropertyAsync(
+            collection, _vocabulary.InferencesStaleSince, namedGraph, cancellationToken);
+
+        var marker = new Graph();
+        _vocabulary.ApplyPrefixes(marker);
+        marker.Assert(
+            marker.CreateUriNode(collection),
+            marker.CreateUriNode(_vocabulary.InferencesStaleSince),
+            marker.CreateLiteralNode(Timestamp(), new Uri(Ns.Xsd + "dateTime")));
+
+        await _store.InsertAsync(marker, namedGraph, cancellationToken);
+    }
+
+    /// <summary>Records that the entailments are current, clearing any stale marker.</summary>
+    private async Task MarkFreshAsync(
+        Uri namedGraph, Uri collection, CancellationToken cancellationToken)
+    {
+        await _store.DeletePropertyAsync(
+            collection, _vocabulary.InferencesStaleSince, namedGraph, cancellationToken);
+        await _store.DeletePropertyAsync(
+            collection, _vocabulary.InferencesMaterializedAt, namedGraph, cancellationToken);
+
+        var marker = new Graph();
+        _vocabulary.ApplyPrefixes(marker);
+        marker.Assert(
+            marker.CreateUriNode(collection),
+            marker.CreateUriNode(_vocabulary.InferencesMaterializedAt),
+            marker.CreateLiteralNode(Timestamp(), new Uri(Ns.Xsd + "dateTime")));
+
+        await _store.InsertAsync(marker, namedGraph, cancellationToken);
+    }
+
+    /// <summary>
+    /// Whether a collection's entailments are current, and how many it holds.
+    /// </summary>
+    public async Task<InferenceFreshness> FreshnessAsync(
+        Uri namedGraph, Uri collection, CancellationToken cancellationToken = default)
+    {
+        var results = await _store.SelectAsync(
+            "q23-inference-status",
+            SparqlParameters.Empty.WithUri("collection", collection),
+            GraphScope.Of(namedGraph),
+            cancellationToken);
+
+        if (results.Results.Count == 0)
+            return new InferenceFreshness(null, null, 0);
+
+        var row = results.Results[0];
+
+        return new InferenceFreshness(
+            Text(row, "materializedAt"),
+            Text(row, "staleSince"),
+            int.TryParse(Text(row, "inferredTriples"), out var count) ? count : 0);
+
+        static string? Text(ISparqlResult row, string name) =>
+            row.TryGetBoundValue(name, out var node) && node is ILiteralNode literal
+                ? literal.Value
+                : null;
+    }
+
+    private static string Timestamp() =>
+        DateTimeOffset.UtcNow.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'");
+
+    /// <summary>
     /// Counts what each rule *would* add, without writing anything.
     ///
     /// This is what makes a before/after demonstration possible without mutating the
@@ -235,6 +356,24 @@ public sealed class InferenceService
 /// <summary>One rule: its file, its name, and the ontology term describing it.</summary>
 public sealed record Rule(string Name, string QueryName, Uri Uri);
 
+/// <summary>
+/// Whether a collection's entailments are in step with its assertions.
+/// <paramref name="StaleSince"/> null means they are.
+/// </summary>
+public sealed record InferenceFreshness(
+    string? MaterializedAt, string? StaleSince, int InferredTriples)
+{
+    public bool IsStale => StaleSince is not null;
+}
+
 /// <summary>What one materialization run did.</summary>
 public sealed record InferenceReport(
-    int TriplesAdded, int Rounds, IReadOnlyDictionary<string, int> ByRule, int ElapsedMilliseconds);
+    int TriplesAdded, int Rounds, IReadOnlyDictionary<string, int> ByRule, int ElapsedMilliseconds)
+{
+    /// <summary>
+    /// How many entailments were removed before these were derived. Zero for a plain
+    /// materialization; a refresh sets it, so a caller can tell "nothing to do" apart
+    /// from "replaced what was there".
+    /// </summary>
+    public int TriplesRetracted { get; init; }
+}

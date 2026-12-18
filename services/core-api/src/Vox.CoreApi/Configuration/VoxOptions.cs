@@ -27,6 +27,8 @@ public sealed class VoxOptions
 
     public AuthOptions Auth { get; set; } = new();
 
+    public RateLimitOptions RateLimits { get; set; } = new();
+
     public IEnumerable<string> Validate(bool isDevelopment = false)
     {
         if (!Uri.TryCreate(BaseUri, UriKind.Absolute, out var baseUri))
@@ -47,6 +49,7 @@ public sealed class VoxOptions
         if (nlpError is not null) yield return nlpError;
 
         foreach (var error in Auth.Validate(isDevelopment)) yield return error;
+        foreach (var error in RateLimits.Validate()) yield return error;
     }
 
     private string? TryValidateNlp()
@@ -149,6 +152,45 @@ public sealed class NlpOptions
 /// would let anyone who has read the repository mint tokens for any account, which is
 /// worse than having no authentication at all, because it looks like security.
 /// </summary>
+/// <summary>
+/// Request limits. Two of them, because they answer different questions.
+///
+/// <para><b>The per-address limit</b> bounds crude flooding of the whole API. It is
+/// generous by design: a shared address -- a university NAT, a lab, a CI runner -- is
+/// one address for many legitimate callers, so a tight limit here would lock out real
+/// users before it inconvenienced anyone.</para>
+///
+/// <para><b>The failed-sign-in limit</b> is the one that protects an account. It is
+/// counted per identifier rather than per address, which is what makes it both
+/// effective and safe: guessing one account's password is throttled no matter how many
+/// addresses the attempts come from, and a hundred people signing in from one address
+/// do not throttle each other. Only failures count, so somebody using VoX normally
+/// never meets it.</para>
+/// </summary>
+public sealed class RateLimitOptions
+{
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>Requests per minute per remote address, across the whole API.</summary>
+    public int RequestsPerMinutePerAddress { get; set; } = 600;
+
+    /// <summary>Failed sign-in attempts per window for one identifier.</summary>
+    public int FailedSignInsPerWindow { get; set; } = 10;
+
+    /// <summary>How long the failed sign-in window lasts.</summary>
+    public int SignInWindowSeconds { get; set; } = 300;
+
+    public IEnumerable<string> Validate()
+    {
+        if (RequestsPerMinutePerAddress <= 0)
+            yield return "Vox:RateLimits:RequestsPerMinutePerAddress must be positive.";
+        if (FailedSignInsPerWindow <= 0)
+            yield return "Vox:RateLimits:FailedSignInsPerWindow must be positive.";
+        if (SignInWindowSeconds <= 0)
+            yield return "Vox:RateLimits:SignInWindowSeconds must be positive.";
+    }
+}
+
 public sealed class AuthOptions
 {
     /// <summary>HMAC-SHA256 key. At least 32 bytes.</summary>

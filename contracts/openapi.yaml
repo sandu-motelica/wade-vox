@@ -118,6 +118,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '409':
           $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
 
   /api/v1/auth/login:
     post:
@@ -143,6 +145,8 @@ paths:
               schema: { $ref: '#/components/schemas/TokenPair' }
         '401':
           $ref: '#/components/responses/Unauthenticated'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
 
   /api/v1/auth/me:
     get:
@@ -192,9 +196,16 @@ paths:
       operationId: listCollections
       summary: The collections the caller owns.
       description: |
-        Resolved from the catalog graph alone — a dedicated graph holding nothing but
-        ownership edges. This is the one query that runs before a scope is known, and
-        it is itself scoped, to the catalog.
+        Ownership is resolved from the catalog graph alone — a dedicated graph holding
+        nothing but ownership edges. This is the one query that runs before a scope is
+        known, and it is itself scoped, to the catalog.
+
+        The titles come from a second query, scoped to the collections' own graphs,
+        because a title is content and the catalog is an ownership index. Both titles
+        are returned rather than one chosen by a language parameter: the caller already
+        knows which language its interface is in, and a collection whose title is
+        missing in that language is better shown under the other one than under its
+        identifier.
       responses:
         '200':
           description: Ownership entries, most recently created first.
@@ -209,6 +220,8 @@ paths:
                     uri:    { type: string, format: uri }
                     graph:  { type: string, format: uri, description: The named graph holding this collection. }
                     created: { type: [string, 'null'], format: date-time }
+                    titleEn: { type: [string, 'null'], description: The English title, if the collection has one. }
+                    titleRo: { type: [string, 'null'], description: The Romanian title, if the collection has one. }
         '401':
           $ref: '#/components/responses/Unauthenticated'
     post:
@@ -603,7 +616,7 @@ paths:
     delete:
       operationId: deleteConcept
       tags: [Terms]
-      summary: Deletes a concept together with its occurrences and mappings.
+      summary: Deletes a concept with its occurrences and mappings, and retracts entailments.
       description: |
         The delete cascades. A plain subject delete would leave occurrence and mapping
         resources whose subject no longer exists — orphans that violate no SHACL shape
@@ -612,12 +625,37 @@ paths:
 
         Deleting a concept that is not there is a `404`, not a silent success: a
         delete that always succeeds cannot tell a user they removed the wrong thing.
+
+        The delete also retracts every entailment in the collection. A deletion can
+        invalidate entailments that do not mention the deleted concept — removing the
+        middle of a hierarchy falsifies every transitive edge through it — and an
+        entailment whose premise is gone is a false statement rather than a stale one.
+        Identifying only the affected ones would mean tracking what each derived triple
+        was derived from; retracting all of them and marking the collection for
+        re-reasoning is correct without that machinery. The response says how many went.
       parameters:
         - $ref: '#/components/parameters/CollectionId'
         - $ref: '#/components/parameters/ConceptId'
       responses:
-        '204':
-          description: Deleted.
+        '200':
+          description: Deleted, and the collection's entailments were retracted.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [deleted, inferencesRetracted, reasoningStale]
+                properties:
+                  deleted:
+                    type: string
+                    format: uri
+                  inferencesRetracted:
+                    type: integer
+                    description: Derived triples removed along with the concept.
+                  reasoningStale:
+                    type: boolean
+                    description: |
+                      Always true: the collection now holds no entailments, which is
+                      not the same as holding current ones.
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '404': { $ref: '#/components/responses/NotFound' }
 
@@ -1109,6 +1147,121 @@ paths:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problem' }
 
+  /id/collection/{id}:
+    get:
+      tags: [Linked Data]
+      summary: Dereference a collection IRI
+      operationId: getCollectionResource
+      security: []
+      description: |
+        The persistent, dereferenceable URI of a published collection. Negotiates the
+        same four representations as `/id/concept/{id}`, on the same terms.
+
+        The representation lists the collection's concepts with their labels, so a
+        consumer that dereferences a collection can navigate into it. It does **not**
+        carry `dcterms:creator`: publishing a vocabulary states that the vocabulary is
+        public, not who made it. A pseudonymous owner IRI repeated across several
+        published collections would link one person's work together, so it is withheld
+        even though it is a pseudonym. `vox:inGraph` is withheld for a different
+        reason: it names the internal named graph, which is the one argument a reader
+        would need to scope a SPARQL query to this collection.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+          description: The collection's local name.
+        - name: format
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [html, turtle, jsonld, rdfxml]
+        - name: lang
+          in: query
+          required: false
+          schema: { type: string, enum: [en, ro] }
+      responses:
+        '200':
+          description: A representation of the published collection.
+          content:
+            text/html:
+              schema: { type: string }
+            text/turtle:
+              schema: { type: string }
+            application/ld+json:
+              schema: { type: object }
+            application/rdf+xml:
+              schema: { type: string }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          description: No such published collection.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+
+  /id/{localName}:
+    get:
+      tags: [Linked Data]
+      summary: Dereference any published identifier at its own IRI
+      operationId: getResource
+      security: []
+      description: |
+        The route that makes the published IRIs dereferenceable in the strict sense.
+
+        Instance identifiers are minted as `{VOX_BASE_URI}id/{localName}`, so an IRI
+        taken from the published RDF has one path segment after `/id/`, while
+        `/id/concept/{id}` and `/id/collection/{id}` have two. Before this route
+        existed, pasting an identifier out of a Turtle document returned 404 -- the
+        identifier resolved only at a different URL, which is the one thing a
+        dereferenceable URI must not do. The typed routes remain as documented
+        aliases.
+
+        The kind of resource is determined from the data, not from the identifier:
+        local names carry no type prefix, and deriving a type from a name would make
+        renaming a resource change what it is.
+
+        Resolving an IRI requires the server to be reachable at `VOX_BASE_URI`. In a
+        local run the base URI is `https://example.org/vox/` while the service listens
+        on `127.0.0.1`, so the route is exercised against the listening host; the IRIs
+        themselves resolve only in a deployment whose base URI is its own address.
+      parameters:
+        - name: localName
+          in: path
+          required: true
+          schema: { type: string }
+          description: The identifier's local name, as it appears after `id/` in the IRI.
+        - name: format
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [html, turtle, jsonld, rdfxml]
+        - name: lang
+          in: query
+          required: false
+          schema: { type: string, enum: [en, ro] }
+      responses:
+        '200':
+          description: A representation of the published concept or collection.
+          content:
+            text/html:
+              schema: { type: string }
+            text/turtle:
+              schema: { type: string }
+            application/ld+json:
+              schema: { type: object }
+            application/rdf+xml:
+              schema: { type: string }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          description: No such published resource.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+
 security:
   - VoxToken: []
 
@@ -1176,6 +1329,42 @@ components:
           example:
             title: Not authenticated
             detail: Send a bearer token in the Authorization header. Obtain one from POST /api/v1/auth/login, or create an account with POST /api/v1/auth/register.
+            errors: []
+
+    TooManyRequests:
+      description: |
+        The request was shed by a rate limiter. `Retry-After` carries the number of
+        seconds to wait.
+
+        Two limiters answer with this status and they protect different things.
+
+        A **per-address** fixed window (600 requests a minute by default) sheds a flood
+        before it reaches authentication, so a burst costs the service a counter lookup
+        rather than a signature check. Behind a reverse proxy this limiter is only as
+        good as the forwarded-header configuration: without one, every request appears
+        to come from the proxy and the limit applies to all callers together.
+
+        A **per-identifier** sign-in counter (10 failures in 5 minutes by default)
+        protects an account rather than an address, because one address is many
+        legitimate callers and one account is what a guessing attack is aimed at. It is
+        checked before the password is verified, since PBKDF2 at 600,000 iterations is
+        itself a denial-of-service lever. `/api/v1/auth/register` shares the counter:
+        otherwise its `409` would be an unlimited way to ask whether an account exists.
+        Failures are counted for identifiers that do not exist as well, so a throttled
+        response never reveals that one does.
+
+        The sign-in counter is held in memory. It does not survive a restart and is not
+        shared between instances, so it is a brake on guessing rather than a guarantee.
+      headers:
+        Retry-After:
+          description: Seconds to wait before retrying.
+          schema: { type: integer, minimum: 1 }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          example:
+            title: Too many attempts
+            detail: Too many failed sign-in attempts. Try again in 284 seconds.
             errors: []
 
     Conflict:
@@ -1911,7 +2100,7 @@ components:
 
     InferenceStatus:
       type: object
-      required: [collection, rules, pendingTotal]
+      required: [collection, rules, pendingTotal, inferredTriples, stale]
       properties:
         collection:
           type: string
@@ -1921,10 +2110,38 @@ components:
           items: { $ref: '#/components/schemas/RuleDescription' }
         pendingTotal:
           type: integer
+        inferredTriples:
+          type: integer
+          description: |
+            How many derived triples the collection's graph holds now. Counted from
+            the reified markings, not by counting `skos:broader` and its relatives: a
+            hierarchy is a mix of asserted and derived edges, and only the markings
+            say which is which.
+        materializedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: |
+            Absent when reasoning has never run on this collection, which is not the
+            same as having run and produced nothing.
+        staleSince:
+          type: string
+          format: date-time
+          nullable: true
+          description: |
+            When an assertion last changed without the entailments being recomputed.
+            Absent means they are current.
+        stale:
+          type: boolean
+          description: |
+            True when `staleSince` is set. Stale means the entailments may be
+            incomplete, not that they are wrong: a deletion retracts entailments
+            outright rather than leaving stale ones behind, because an entailment whose
+            premise is gone is a false statement rather than a missing one.
 
     InferenceResult:
       type: object
-      required: [collection, triplesAdded, rounds, byRule, elapsedMilliseconds]
+      required: [collection, triplesAdded, rounds, byRule, elapsedMilliseconds, triplesRetracted]
       properties:
         collection:
           type: string
@@ -1943,6 +2160,14 @@ components:
           description: Triples added, per rule name.
         elapsedMilliseconds:
           type: integer
+        triplesRetracted:
+          type: integer
+          description: |
+            Entailments removed before these were derived. `POST /inferences` is a
+            refresh, not an append: running the rules again over a graph whose
+            assertions have changed would otherwise leave the entailments of the old
+            assertions standing beside those of the new ones. A non-zero value equal to
+            `triplesAdded` means the refresh confirmed what was already there.
       example:
         collection: https://example.org/vox/id/collection-c84337fd
         triplesAdded: 17
@@ -1974,9 +2199,17 @@ components:
 
     ConceptGraph:
       type: object
-      required: [concept, language, edges]
+      required: [concept, label, language, edges]
       properties:
         concept: { type: string, format: uri }
+        label:
+          type: string
+          description: |
+            The centre concept's label, resolved in the requested language where it has
+            one and in another language where it does not — the client should not have
+            to resolve it, because the label language it is holding may not be the one
+            it asked this endpoint for. Falls back to the IRI for a concept with no
+            label at all, which SHACL does not permit but a hand-loaded graph may hold.
         language: { type: string }
         edges:
           type: array

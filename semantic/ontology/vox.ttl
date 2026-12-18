@@ -438,6 +438,30 @@ vox:BroaderTransitive a vox:Rule ;
     rdfs:label "broader transitive closure"@en ;
     rdfs:comment "skos:broaderTransitive is the transitive closure of skos:broader (SKOS S22, S23)."@en .
 
+vox:inferencesMaterializedAt a owl:DatatypeProperty ;
+    rdfs:label "inferences materialized at"@en , "inferențe materializate la"@ro ;
+    rdfs:comment """When the entailments in this collection's graph were last recomputed.
+
+Recorded on the collection, not on each inferred triple, because the question it
+answers is about the graph as a whole: are the entailments in it current with the
+assertions in it?"""@en ;
+    rdfs:domain vox:Collection ;
+    rdfs:range xsd:dateTime ;
+    rdfs:isDefinedBy vox: .
+
+vox:inferencesStaleSince a owl:DatatypeProperty ;
+    rdfs:label "inferences stale since"@en , "inferențe învechite din"@ro ;
+    rdfs:comment """When an assertion changed in a way that the materialized entailments
+have not yet caught up with.
+
+Present means the entailments may be incomplete; it does not mean they are wrong.
+A deletion retracts entailments outright rather than marking them, because a delete
+can invalidate arbitrarily many of them and leaving one behind would be a false
+statement rather than a missing one."""@en ;
+    rdfs:domain vox:Collection ;
+    rdfs:range xsd:dateTime ;
+    rdfs:isDefinedBy vox: .
+
 vox:RelatedSymmetric a vox:Rule ;
     rdfs:label "related is symmetric"@en ;
     rdfs:comment "skos:related is an owl:SymmetricProperty (SKOS S23)."@en .

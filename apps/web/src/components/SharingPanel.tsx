@@ -117,11 +117,28 @@ export function SharingPanel({ collectionId }: { collectionId: string }) {
             ))}
           </ul>
 
-          {pending.pendingTotal === 0 ? (
+          {/* What is stored, and whether it still follows from the data. Without
+              this the panel answered only "what would reasoning add", so a collection
+              whose entailments had been retracted by an edit looked the same as one
+              that had never needed any. */}
+          <p className="muted small">
+            {pending.materializedAt === null ? (
+              t("reason.never")
+            ) : (
+              <>
+                <strong>{pending.inferredTriples}</strong> {t("reason.present")} ·{" "}
+                {t("reason.lastRun")} {pending.materializedAt.slice(0, 16).replace("T", " ")}
+              </>
+            )}
+          </p>
+
+          {pending.stale && <div className="notice warn small">{t("reason.staleWarning")}</div>}
+
+          {pending.pendingTotal === 0 && !pending.stale ? (
             <p className="muted small">{t("reason.none")}</p>
           ) : (
             <button className="small" disabled={busy} onClick={() => void materialize()}>
-              {t("reason.run")}
+              {pending.stale ? t("reason.refresh") : t("reason.run")}
             </button>
           )}
         </>

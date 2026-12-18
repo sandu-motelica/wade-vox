@@ -5,7 +5,7 @@ import { ApiError, type CollectionSummary } from "../api/types";
 
 /** The collections this account owns, and a form to add one. */
 export function Collections({ onOpen }: { onOpen: (id: string) => void }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const [collections, setCollections] = useState<CollectionSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
@@ -98,7 +98,18 @@ export function Collections({ onOpen }: { onOpen: (id: string) => void }) {
                 return (
                   <tr key={c.uri}>
                     <td>
-                      <code className="small">{id}</code>
+                      {/* The title the owner gave it, in the interface language, with
+                          the other language as the fallback. The identifier stays, in
+                          smaller type: it is what appears in an exported IRI, so it is
+                          worth being able to read, but it is not the name. */}
+                      <div>
+                        <strong>
+                          {(language === "ro" ? c.titleRo : c.titleEn) ??
+                            (language === "ro" ? c.titleEn : c.titleRo) ??
+                            t("collections.untitled")}
+                        </strong>
+                      </div>
+                      <code className="small muted">{id}</code>
                     </td>
                     <td className="small muted">{c.created?.slice(0, 10) ?? "—"}</td>
                     <td style={{ textAlign: "right" }}>

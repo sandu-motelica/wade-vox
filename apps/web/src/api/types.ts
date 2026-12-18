@@ -11,6 +11,8 @@ export interface CollectionSummary {
   uri: string;
   graph: string;
   created: string | null;
+  titleEn: string | null;
+  titleRo: string | null;
 }
 
 export interface CreatedCollection {
@@ -171,6 +173,7 @@ export interface GraphEdge {
 
 export interface ConceptGraph {
   concept: string;
+  label: string;
   language: string;
   edges: GraphEdge[];
 }
@@ -192,6 +195,10 @@ export interface InferenceStatus {
   collection: string;
   rules: RuleDescription[];
   pendingTotal: number;
+  inferredTriples: number;
+  materializedAt: string | null;
+  staleSince: string | null;
+  stale: boolean;
 }
 
 export interface InferenceResult {

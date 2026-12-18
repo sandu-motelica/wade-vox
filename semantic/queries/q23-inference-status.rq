@@ -1,0 +1,31 @@
+# q23 — Whether a collection's materialized entailments are current.
+#
+# Purpose: the "after" half of a before/after demonstration, and the signal the
+# dashboard uses to tell a curator that reasoning needs re-running. Three facts in
+# one row: when the entailments were last recomputed, whether an assertion has
+# changed since, and how many derived triples the graph currently holds.
+#
+# Why the count comes from the markings rather than from counting skos:broader and
+# friends: a graph's hierarchy triples are a mix of asserted and derived, and only
+# the reifications say which are which. Counting predicates would report the size of
+# the hierarchy, not the size of the inference.
+#
+# An unbound ?staleSince means the entailments are current. An unbound
+# ?materializedAt means reasoning has never been run on this collection, which is
+# not the same as having been run and produced nothing.
+#
+# Parameters: ?collection (IRI).
+#
+# Expected on seed data with ?collection = id:demo-collection: 1 row
+# (reasoning has not been run there, so both timestamps are unbound and the count
+# is 0 — the query still answers, which is the point of grouping on them).
+
+PREFIX vox: <https://example.org/vox/vocab#>
+
+SELECT ?materializedAt ?staleSince (COUNT(DISTINCT ?statement) AS ?inferredTriples)
+WHERE {
+  OPTIONAL { ?collection vox:inferencesMaterializedAt ?materializedAt }
+  OPTIONAL { ?collection vox:inferencesStaleSince    ?staleSince }
+  OPTIONAL { ?statement  vox:inferredBy              ?rule }
+}
+GROUP BY ?materializedAt ?staleSince

@@ -1,4 +1,5 @@
 using System.Net.Mime;
+using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Mvc;
 using VDS.RDF;
 using VDS.RDF.Writing;
@@ -85,6 +86,7 @@ builder.Services.AddSingleton<VocabularyWriteService>();
 builder.Services.AddSingleton(voxOptions.Nlp);
 builder.Services.AddSingleton(voxOptions.Auth);
 builder.Services.AddSingleton<PasswordHasher>();
+builder.Services.AddSingleton<SignInThrottle>();
 builder.Services.AddSingleton<TokenService>();
 builder.Services.AddSingleton<AccountStore>();
 builder.Services.AddHttpContextAccessor();
@@ -142,6 +144,47 @@ builder.Services.AddHttpClient<NlpClient>(client =>
 // they need CORS. Only the methods and headers the API actually uses are allowed, and
 // credentials are not: the token travels in the Authorization header, never in a
 // cookie, so there is nothing for a cross-site request to replay.
+// A per-address ceiling on the whole API. This is the crude-flooding limit, not the
+// account-protection one: that is SignInThrottle, which counts failed sign-ins per
+// identifier because an address is the wrong thing to count when the target is one
+// account. See RateLimitOptions for why both exist.
+//
+// The window is deliberately generous. One address is many callers behind a NAT, a
+// lab or a CI runner, and a limit tight enough to inconvenience an attacker here would
+// lock out a classroom first.
+builder.Services.AddRateLimiter(limiter =>
+{
+    limiter.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+
+    limiter.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
+    {
+        if (!voxOptions.RateLimits.Enabled)
+            return RateLimitPartition.GetNoLimiter("disabled");
+
+        // The address as the framework sees it. A deployment behind a proxy must
+        // configure forwarded headers for this to mean anything; until it does, every
+        // request appears to come from the proxy, which is why this limit is a backstop
+        // and the sign-in throttle is the control that actually protects an account.
+        var address = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+
+        return RateLimitPartition.GetFixedWindowLimiter(address, _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = voxOptions.RateLimits.RequestsPerMinutePerAddress,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0,
+        });
+    });
+
+    limiter.OnRejected = async (context, token) =>
+    {
+        context.HttpContext.Response.Headers.RetryAfter = "60";
+        await context.HttpContext.Response.WriteAsJsonAsync(new ValidationProblem(
+            "Too many requests",
+            "This address has made too many requests. Try again in a minute.",
+            Array.Empty<object>()), token);
+    };
+});
+
 builder.Services.AddCors(cors => cors.AddPolicy("extension", policy => policy
     .SetIsOriginAllowed(_ => true)
     .WithMethods("GET", "POST", "PATCH", "DELETE", "OPTIONS")
@@ -224,6 +267,9 @@ app.UseExceptionHandler(errorApp => errorApp.Run(async context =>
 }));
 
 app.UseCors("extension");
+
+// Before authentication: a flood should be shed before it costs a signature check.
+app.UseRateLimiter();
 
 // Order matters: authentication fills in the caller's claims, authorization then
 // enforces the fallback policy against them.

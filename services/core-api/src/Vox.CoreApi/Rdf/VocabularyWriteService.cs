@@ -1,5 +1,6 @@
 using VDS.RDF;
 using Vox.CoreApi.Models;
+using Vox.CoreApi.Reasoning;
 using Vox.CoreApi.Security;
 using Vox.CoreApi.Semantic;
 
@@ -22,6 +23,7 @@ public sealed class VocabularyWriteService
     private readonly ShaclValidator _validator;
     private readonly VoxVocabulary _vocabulary;
     private readonly CollectionCatalog _catalog;
+    private readonly InferenceService _inference;
     private readonly ILogger<VocabularyWriteService> _logger;
 
     public VocabularyWriteService(
@@ -29,12 +31,14 @@ public sealed class VocabularyWriteService
         ShaclValidator validator,
         VoxVocabulary vocabulary,
         CollectionCatalog catalog,
+        InferenceService inference,
         ILogger<VocabularyWriteService> logger)
     {
         _store = store;
         _validator = validator;
         _vocabulary = vocabulary;
         _catalog = catalog;
+        _inference = inference;
         _logger = logger;
     }
 
@@ -179,8 +183,65 @@ public sealed class VocabularyWriteService
         validationGraph.Merge(graph);
         validationGraph.Merge(collectionDescription);
 
+        // The referenced concepts are merged for exactly the reason the collection
+        // description is. ConceptShape requires skos:broader and skos:related to
+        // resolve to a skos:Concept, and the stored neighbour's `a skos:Concept` triple
+        // lives in the graph this payload is joining, not in the payload. Without this,
+        // creating a concept under a parent in the caller's own collection was refused
+        // with "skos:broader must point to a skos:Concept IRI" -- which made the
+        // hierarchy, and therefore every entailment over it, unreachable through the
+        // API.
+        //
+        // A reference to something that is not a concept in this collection still
+        // fails, and should: nothing is added for it, so the class constraint is
+        // unsatisfied and the write is refused. This admits what is already there; it
+        // does not weaken the check.
+        //
+        // What is copied is exactly what ConceptShape asks of a node it targets, and
+        // no more: the type, the preferred labels and the scheme. Two narrower attempts
+        // failed in opposite directions. Merging the neighbour's whole description
+        // brought in its own skos:broader, whose object then needed its type, and so on
+        // up the hierarchy. Copying only the type made the neighbour a ConceptShape
+        // target with no label, so the shape rejected the neighbour instead. The
+        // neighbour's own relations are deliberately not copied: they are what would
+        // make this recursive, and the shape does not ask about them.
+        foreach (var neighbour in (request.BroaderConceptUris ?? []).Concat(request.RelatedConceptUris ?? []))
+        {
+            var neighbourUri = RequireAbsolute(neighbour, "neighbour");
+            var description = await _store.DescribeAsync(neighbourUri, namedGraph, cancellationToken);
+            var stored = description.CreateUriNode(neighbourUri);
+
+            var isConcept = description.GetTriplesWithSubjectPredicate(
+                    stored, description.CreateUriNode(new Uri(Ns.Rdf + "type")))
+                .Any(t => t.Object is IUriNode type && type.Uri.AbsoluteUri == Ns.Skos + "Concept");
+
+            if (!isConcept) continue;
+
+            var target = validationGraph.CreateUriNode(neighbourUri);
+            validationGraph.Assert(target,
+                validationGraph.CreateUriNode(new Uri(Ns.Rdf + "type")),
+                validationGraph.CreateUriNode(new Uri(Ns.Skos + "Concept")));
+
+            foreach (var required in new[] { "prefLabel", "inScheme" })
+            {
+                var predicate = new Uri(Ns.Skos + required);
+                foreach (var triple in description.GetTriplesWithSubjectPredicate(
+                             stored, description.CreateUriNode(predicate)))
+                {
+                    validationGraph.Assert(
+                        target, validationGraph.CreateUriNode(predicate), triple.Object);
+                }
+            }
+        }
+
         _validator.EnsureValid(validationGraph);
         await _store.InsertAsync(graph, namedGraph, cancellationToken);
+
+        // A new concept can carry skos:broader and skos:related, so entailments that
+        // were complete a moment ago may now be missing. Marked rather than
+        // recomputed: marking is one triple, recomputing is a few hundred
+        // milliseconds, and a write should not pay for a reasoner.
+        await _inference.MarkStaleAsync(namedGraph, collectionUri, cancellationToken);
 
         _logger.LogInformation(
             "Created concept {ConceptUri} in collection {CollectionUri}", conceptUri, collectionUri);

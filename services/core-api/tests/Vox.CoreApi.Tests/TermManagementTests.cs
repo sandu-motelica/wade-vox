@@ -181,8 +181,14 @@ public sealed class TermManagementTests
         var deleted = await client.DeleteAsync($"/api/v1/collections/{collection}/concepts/{concept}");
         var again = await client.DeleteAsync($"/api/v1/collections/{collection}/concepts/{concept}");
 
-        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
-        // Not 204 again: a delete that always succeeds cannot tell a user they removed
+        // 200 rather than 204 since P6: the response reports how many entailments the
+        // delete retracted, which a 204 has no body to say.
+        Assert.Equal(HttpStatusCode.OK, deleted.StatusCode);
+        var body = JsonDocument.Parse(await deleted.Content.ReadAsStringAsync()).RootElement;
+        Assert.True(body.GetProperty("reasoningStale").GetBoolean());
+        Assert.True(body.GetProperty("inferencesRetracted").GetInt32() >= 0);
+
+        // Not 200 again: a delete that always succeeds cannot tell a user they removed
         // the wrong thing, or that their id was a typo.
         Assert.Equal(HttpStatusCode.NotFound, again.StatusCode);
 

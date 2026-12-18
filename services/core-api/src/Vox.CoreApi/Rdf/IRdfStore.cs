@@ -99,6 +99,26 @@ public interface IRdfStore
     /// </summary>
     Task DeleteConceptAsync(Uri concept, Uri namedGraph, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Removes every triple in a graph that a rule produced, together with the
+    /// reifications that marked it, and reports how many plain triples went.
+    ///
+    /// This is the counterpart of materialization: it is what makes entailments
+    /// recomputable rather than permanent. It is reachable only because every
+    /// inferred triple was marked when it was written -- an unmarked derived triple
+    /// is indistinguishable from a curator's own statement and could not be retracted
+    /// without guessing.
+    ///
+    /// <para>One case is deliberately lossy. If a curator has since asserted by hand
+    /// the very triple a rule had already derived, the store holds one triple, not
+    /// two, and this removes it. The fact survives, because the rule that derived it
+    /// still fires on the next materialization; what is lost is the record that a
+    /// person also claimed it. Keeping the assertion instead would mean writing
+    /// inferred triples into a separate graph, which this project rejects for the
+    /// reason given on <c>InferenceService</c>.</para>
+    /// </summary>
+    Task<int> DeleteInferredAsync(Uri namedGraph, CancellationToken cancellationToken = default);
+
     Task<StoreHealth> CheckHealthAsync(CancellationToken cancellationToken = default);
 }
 

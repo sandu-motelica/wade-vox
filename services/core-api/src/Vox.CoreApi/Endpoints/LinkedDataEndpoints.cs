@@ -31,13 +31,7 @@ public static class LinkedDataEndpoints
             CancellationToken ct) =>
         {
             var language = (lang ?? PreferredLanguage(http.Request)).ToLowerInvariant();
-            if (!SupportedLanguages.Contains(language))
-                return Results.Json(new
-                {
-                    title = "Unsupported language",
-                    detail = $"Supported languages: {string.Join(", ", SupportedLanguages)}.",
-                    errors = Array.Empty<object>(),
-                }, statusCode: StatusCodes.Status400BadRequest);
+            if (!SupportedLanguages.Contains(language)) return UnsupportedLanguage();
 
             var concept = vocabulary.Id(id);
             var graph = await resources.DescribeAsync(concept, ct);
@@ -62,6 +56,94 @@ public static class LinkedDataEndpoints
         .AllowAnonymous()
         .WithTags("Linked Data")
         .WithSummary("Dereferences a published concept as HTML+RDFa, Turtle, JSON-LD or RDF/XML.");
+
+        app.MapGet("/id/collection/{id}", async (
+            string id, string? format, string? lang, HttpContext http,
+            PublicResourceService resources, VoxVocabulary vocabulary,
+            CancellationToken ct) =>
+        {
+            var language = (lang ?? PreferredLanguage(http.Request)).ToLowerInvariant();
+            if (!SupportedLanguages.Contains(language)) return UnsupportedLanguage();
+
+            var collection = vocabulary.Id(id);
+            var graph = await resources.DescribeCollectionAsync(collection, ct);
+            if (graph is null) return NotPublished();
+
+            if (WantsHtml(http.Request, format))
+            {
+                var described = resources.ToCollection(graph, collection, language);
+                if (described is null) return NotPublished();
+
+                return Results.Text(
+                    ResourcePageRenderer.Collection(described, vocabulary),
+                    "text/html", System.Text.Encoding.UTF8);
+            }
+
+            return RdfResults.Negotiated(graph, format, http.Request);
+        })
+        .AllowAnonymous()
+        .WithTags("Linked Data")
+        .WithSummary("Dereferences a published collection as HTML+RDFa, Turtle, JSON-LD or RDF/XML.");
+
+        // The identifier's own path. Instance IRIs are minted as {base}id/{localName},
+        // so /id/concept/{id} and /id/collection/{id} resolve an identifier at a path
+        // that is not the identifier -- a reader who pastes an IRI from the RDF got a
+        // 404, which is the one thing a dereferenceable URI must not do. This route
+        // serves the IRI itself and works out from the data which kind of thing it
+        // names, so the typed routes stay as documented aliases rather than becoming
+        // the only way in.
+        //
+        // No conflict with the typed routes: those match two segments after /id and
+        // this matches one, so routing separates them on shape alone.
+        app.MapGet("/id/{localName}", async (
+            string localName, string? format, string? lang, HttpContext http,
+            PublicResourceService resources, VoxVocabulary vocabulary,
+            CancellationToken ct) =>
+        {
+            var language = (lang ?? PreferredLanguage(http.Request)).ToLowerInvariant();
+            if (!SupportedLanguages.Contains(language)) return UnsupportedLanguage();
+
+            var resource = vocabulary.Id(localName);
+
+            switch (await resources.KindOfAsync(resource, ct))
+            {
+                case PublicResourceKind.Concept:
+                {
+                    var graph = await resources.DescribeAsync(resource, ct);
+                    if (graph is null) return NotPublished();
+
+                    if (!WantsHtml(http.Request, format))
+                        return RdfResults.Negotiated(graph, format, http.Request);
+
+                    var described = resources.ToResource(graph, resource, language);
+                    return described is null
+                        ? NotPublished()
+                        : Results.Text(ResourcePageRenderer.Concept(described, vocabulary),
+                            "text/html", System.Text.Encoding.UTF8);
+                }
+
+                case PublicResourceKind.Collection:
+                {
+                    var graph = await resources.DescribeCollectionAsync(resource, ct);
+                    if (graph is null) return NotPublished();
+
+                    if (!WantsHtml(http.Request, format))
+                        return RdfResults.Negotiated(graph, format, http.Request);
+
+                    var described = resources.ToCollection(graph, resource, language);
+                    return described is null
+                        ? NotPublished()
+                        : Results.Text(ResourcePageRenderer.Collection(described, vocabulary),
+                            "text/html", System.Text.Encoding.UTF8);
+                }
+
+                default:
+                    return NotPublished();
+            }
+        })
+        .AllowAnonymous()
+        .WithTags("Linked Data")
+        .WithSummary("Dereferences any published identifier at its own IRI, whatever it names.");
 
         // -- sharing ---------------------------------------------------------------
 
@@ -114,7 +196,7 @@ public static class LinkedDataEndpoints
 
         app.MapGet("/api/v1/collections/{collectionId}/inferences", async (
             string collectionId, RequestUser user, CollectionCatalog catalog,
-            InferenceService inference, CancellationToken ct) =>
+            InferenceService inference, VoxVocabulary vocabulary, CancellationToken ct) =>
         {
             var identity = await user.IdentityAsync(ct);
             if (identity is null) return Results.Unauthorized();
@@ -126,19 +208,24 @@ public static class LinkedDataEndpoints
             // add", which is the before half of a before/after. Running it is a side
             // effect and belongs on a POST.
             var pending = await inference.PreviewAsync(graph, ct);
+            var freshness = await inference.FreshnessAsync(graph, vocabulary.Id(collectionId), ct);
 
             return Results.Ok(new InferenceStatus(
                 collectionId,
                 inference.Rules.Select(r => new RuleDescription(r.Name, r.Uri.AbsoluteUri,
                     pending.GetValueOrDefault(r.Name))).ToList(),
-                pending.Values.Sum()));
+                pending.Values.Sum(),
+                freshness.InferredTriples,
+                freshness.MaterializedAt,
+                freshness.StaleSince,
+                freshness.IsStale));
         })
         .WithTags("Reasoning")
         .WithSummary("What each inference rule would add to a collection, without writing anything.");
 
         app.MapPost("/api/v1/collections/{collectionId}/inferences", async (
             string collectionId, RequestUser user, CollectionCatalog catalog,
-            InferenceService inference, CancellationToken ct) =>
+            InferenceService inference, VoxVocabulary vocabulary, CancellationToken ct) =>
         {
             var identity = await user.IdentityAsync(ct);
             if (identity is null) return Results.Unauthorized();
@@ -146,12 +233,16 @@ public static class LinkedDataEndpoints
             var graph = await catalog.ResolveReadableGraphAsync(identity.Owner, collectionId, ct);
             if (graph is null) return Results.NotFound();
 
-            var report = await inference.MaterializeAsync(graph, ct);
+            // Refresh, not materialize: running the rules again over a graph whose
+            // assertions have changed would leave the entailments of the old
+            // assertions standing beside the entailments of the new ones.
+            var report = await inference.RefreshAsync(graph, vocabulary.Id(collectionId), ct);
 
             return Results.Ok(new InferenceResult(
                 collectionId, report.TriplesAdded, report.Rounds,
                 report.ByRule.Select(kv => new RuleDescription(kv.Key, null, kv.Value)).ToList(),
-                report.ElapsedMilliseconds));
+                report.ElapsedMilliseconds,
+                report.TriplesRetracted));
         })
         .WithTags("Reasoning")
         .WithSummary("Materializes SKOS entailments into a collection the caller owns.");
@@ -204,7 +295,11 @@ public static class LinkedDataEndpoints
                 // nobody can audit.
                 Inferred: Text(row, "inferred") is "true")).ToList();
 
-            return Results.Ok(new ConceptGraph(concept, language, edges));
+            // Every row carries the same centre label; take it from the first.
+            var label = results.Results.Count > 0 ? Text(results.Results[0], "conceptLabel") : "";
+
+            return Results.Ok(new ConceptGraph(
+                concept, string.IsNullOrEmpty(label) ? concept : label, language, edges));
         })
         .WithTags("Knowledge graph")
         .WithSummary("One concept's neighbourhood as nodes and edges, for the graph view.");
@@ -309,6 +404,17 @@ public static class LinkedDataEndpoints
         return "en";
     }
 
+    /// <summary>
+    /// The same refusal for every dereference route, so a language a client cannot
+    /// have is reported identically whichever identifier it asked about.
+    /// </summary>
+    private static IResult UnsupportedLanguage() => Results.Json(new
+    {
+        title = "Unsupported language",
+        detail = $"Supported languages: {string.Join(", ", SupportedLanguages)}.",
+        errors = Array.Empty<object>(),
+    }, statusCode: StatusCodes.Status400BadRequest);
+
     private static IResult NotPublished() => Results.Json(new
     {
         title = "Not found",
@@ -324,7 +430,8 @@ public sealed record VisibilityRequest(string Visibility);
 public sealed record GraphEdge(
     string Source, string Edge, string Target, string TargetLabel, string TargetKind, bool Inferred);
 
-public sealed record ConceptGraph(string Concept, string Language, IReadOnlyList<GraphEdge> Edges);
+public sealed record ConceptGraph(
+    string Concept, string Label, string Language, IReadOnlyList<GraphEdge> Edges);
 
 /// <summary>A declarable topic, read from the store rather than hard-coded in the client.</summary>
 public sealed record Topic(string Uri, string Title, string Description, int Concepts);
@@ -336,10 +443,22 @@ public sealed record PublishedCollection(
 /// <summary>One rule and how many triples it would add, or did.</summary>
 public sealed record RuleDescription(string Name, string? Uri, int Triples);
 
-/// <summary>What reasoning would do to a collection.</summary>
-public sealed record InferenceStatus(string Collection, IReadOnlyList<RuleDescription> Rules, int PendingTotal);
+/// <summary>
+/// What reasoning would do to a collection, and whether what it already did is still
+/// in step with the collection's assertions.
+/// </summary>
+/// <param name="InferredTriples">How many derived triples the graph holds now.</param>
+/// <param name="MaterializedAt">Null means reasoning has never run here.</param>
+/// <param name="StaleSince">Null means the entailments are current.</param>
+public sealed record InferenceStatus(
+    string Collection, IReadOnlyList<RuleDescription> Rules, int PendingTotal,
+    int InferredTriples, string? MaterializedAt, string? StaleSince, bool Stale);
 
 /// <summary>What reasoning did to a collection.</summary>
+/// <param name="TriplesRetracted">
+/// Entailments removed before these were derived. A non-zero value here with an equal
+/// <c>TriplesAdded</c> means the refresh confirmed what was already there.
+/// </param>
 public sealed record InferenceResult(
     string Collection, int TriplesAdded, int Rounds,
-    IReadOnlyList<RuleDescription> ByRule, int ElapsedMilliseconds);
+    IReadOnlyList<RuleDescription> ByRule, int ElapsedMilliseconds, int TriplesRetracted);

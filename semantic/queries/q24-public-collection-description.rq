@@ -1,0 +1,62 @@
+# q24 — The publishable description of one collection, as a graph.
+#
+# Purpose: the body of a dereferenced collection URI. The counterpart of q22 and
+# built on the same principle: an allow-list of predicates, so a predicate added to
+# the collection model later is private until somebody adds it here on purpose.
+#
+# The deliberate omission is dcterms:creator. A collection carries it -- that is how
+# ownership is recorded and how the authorization scope is built -- and q24 does not
+# emit it. Publishing a vocabulary says "this vocabulary is public"; it does not say
+# "and here is who made it". The owner is a pseudonymous IRI rather than a name, but a
+# stable pseudonym across several published collections is still a way to link one
+# person's work together, so it stays out.
+#
+# Also absent: vox:inGraph, which names the internal named graph. It is an
+# implementation detail of the store, and publishing it would hand a reader the exact
+# argument a SPARQL endpoint would need to scope a query to this collection.
+#
+# Members are emitted with their labels only. That is what makes the collection page
+# navigable -- a reader can see what is in it and follow a concept -- without the page
+# becoming a second copy of every concept's full description.
+#
+# Parameters: ?collection (IRI).
+#
+# Expected on seed data with ?collection = id:web-knowledge: 45 triples (measured).
+
+PREFIX skos:    <http://www.w3.org/2004/02/skos/core#>
+PREFIX dcterms: <http://purl.org/dc/terms/>
+PREFIX vox:     <https://example.org/vox/vocab#>
+
+CONSTRUCT {
+  ?collection a skos:ConceptScheme ;
+              dcterms:title       ?title ;
+              dcterms:description ?description ;
+              dcterms:created     ?created ;
+              dcterms:license     ?license ;
+              vox:publishedAt     ?published ;
+              skos:hasTopConcept  ?member .
+
+  ?member a skos:Concept ;
+          skos:prefLabel ?memberLabel ;
+          skos:inScheme  ?collection .
+}
+WHERE {
+  ?collection a skos:ConceptScheme ;
+              dcterms:title ?title .
+
+  OPTIONAL { ?collection dcterms:description ?description }
+  OPTIONAL { ?collection dcterms:created     ?created }
+  OPTIONAL { ?collection dcterms:license     ?license }
+  OPTIONAL { ?collection vox:publishedAt     ?published }
+
+  # skos:hasTopConcept is the inverse direction of what the data stores, and is used
+  # here because a scheme that lists its members is what a consumer dereferencing a
+  # scheme expects to receive. It does not claim the member is a *top* concept in the
+  # taxonomic sense; SKOS offers no plain "has member" for a scheme, and inventing a
+  # vox: term for it would make the page's RDF less interoperable, not more.
+  OPTIONAL {
+    ?member skos:inScheme ?collection ;
+            a             skos:Concept .
+    OPTIONAL { ?member skos:prefLabel ?memberLabel }
+  }
+}

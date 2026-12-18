@@ -1,6 +1,7 @@
 using VDS.RDF;
 using Vox.CoreApi.Models;
 using Vox.CoreApi.Rdf;
+using Vox.CoreApi.Reasoning;
 using Vox.CoreApi.Security;
 using Vox.CoreApi.Semantic;
 
@@ -22,17 +23,20 @@ public sealed class ExtractionService
     private readonly IRdfStore _store;
     private readonly ShaclValidator _validator;
     private readonly VoxVocabulary _vocabulary;
+    private readonly InferenceService _inference;
     private readonly ILogger<ExtractionService> _logger;
 
     public ExtractionService(
         HtmlDocumentParser parser, NlpClient nlp, IRdfStore store,
-        ShaclValidator validator, VoxVocabulary vocabulary, ILogger<ExtractionService> logger)
+        ShaclValidator validator, VoxVocabulary vocabulary, InferenceService inference,
+        ILogger<ExtractionService> logger)
     {
         _parser = parser;
         _nlp = nlp;
         _store = store;
         _validator = validator;
         _vocabulary = vocabulary;
+        _inference = inference;
         _logger = logger;
     }
 
@@ -224,6 +228,10 @@ public sealed class ExtractionService
         _validator.EnsureValid(validationGraph);
 
         await _store.InsertAsync(graph, collectionGraph, cancellationToken);
+
+        // Saved terms become concepts, so the same reasoning applies as for a concept
+        // added by hand: entailments may now be incomplete. See VocabularyWriteService.
+        await _inference.MarkStaleAsync(collectionGraph, collectionUri, cancellationToken);
 
         _logger.LogInformation(
             "Saved {ConceptCount} concept(s) and {TripleCount} triple(s) from {Url} into {Graph}",
