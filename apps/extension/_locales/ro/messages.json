@@ -1,0 +1,14 @@
+{
+  "extensionName": {
+    "message": "VoX — Extractor de vocabular web",
+    "description": "The extension's name, shown in the browser's extension list."
+  },
+  "extensionDescription": {
+    "message": "Extrage un vocabular personal, multilingv, din paginile pe care le citești, legat de Wikidata și DBpedia.",
+    "description": "Shown under the name in the extension list."
+  },
+  "actionTitle": {
+    "message": "Extrage vocabular din această pagină",
+    "description": "The toolbar button's tooltip."
+  }
+}

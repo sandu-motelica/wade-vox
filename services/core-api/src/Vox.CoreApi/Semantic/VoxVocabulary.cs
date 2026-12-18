@@ -121,6 +121,18 @@ public sealed class VoxVocabulary
     public Uri LikedRecommendation    => Vocab("LikedRecommendation");
     public Uri DismissedRecommendation => Vocab("DismissedRecommendation");
 
+    // --- vox: terms for sharing and inference (P5) ------------------------------
+    public Uri Visibility    => Vocab("visibility");
+    public Uri VisibilityPublic  => Vocab("Public");
+    public Uri VisibilityPrivate => Vocab("Private");
+    public Uri PublishedAt   => Vocab("publishedAt");
+
+    public Uri InferredBy    => Vocab("inferredBy");
+    public Uri RuleBroaderNarrowerInverse => Vocab("BroaderNarrowerInverse");
+    public Uri RuleBroaderTransitive      => Vocab("BroaderTransitive");
+    public Uri RuleRelatedSymmetric       => Vocab("RelatedSymmetric");
+    public Uri RuleSchemeMembership       => Vocab("SchemeMembership");
+
     /// <summary>Registers readable prefixes on a graph before serialization.</summary>
     public void ApplyPrefixes(IGraph graph)
     {
@@ -145,6 +157,7 @@ public sealed class VoxVocabulary
          PREFIX schema:  <{Ns.Schema}>
          PREFIX dcterms: <{Ns.Dcterms}>
          PREFIX prov:    <{Ns.Prov}>
+         PREFIX rdf:     <{Ns.Rdf}>
          PREFIX rdfs:    <{Ns.Rdfs}>
          PREFIX xsd:     <{Ns.Xsd}>
 

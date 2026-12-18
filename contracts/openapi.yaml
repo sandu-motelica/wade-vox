@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: VoX Core API
-  version: 0.4.0-P4
+  version: 0.5.0-P5
   summary: Web Vocabulary Extractor — multilingual vocabularies from HTML, linked to knowledge models.
   description: |
     This document describes the endpoints implemented at the end of phase P3.
@@ -68,6 +68,20 @@ tags:
     description: Candidate entities from external knowledge bases.
   - name: Operations
     description: Health and contract.
+  - name: Linked Data
+    description: |
+      Dereferenceable public resources, and the sharing decision that creates them.
+
+      A concept IRI is only a name until its owner publishes the collection it
+      belongs to. Before that, `/id/concept/{id}` answers 404 for everyone except
+      nobody -- there is no authenticated view of this route, because a route whose
+      answer depends on who is asking is not a persistent identifier.
+  - name: Reasoning
+    description: SKOS and RDFS entailments materialized into a collection's own graph.
+  - name: Knowledge graph
+    description: |
+      The data behind the interactive graph view, and the topic catalogue that
+      replaced the dashboard's hard-coded topic list.
 
 paths:
   /api/v1/auth/register:
@@ -863,6 +877,238 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '422': { $ref: '#/components/responses/ShaclRejected' }
 
+  /api/v1/collections/{collectionId}/visibility:
+    parameters:
+      - $ref: '#/components/parameters/CollectionId'
+    get:
+      tags: [Linked Data]
+      summary: Whether this collection is published, and since when
+      operationId: getVisibility
+      responses:
+        '200':
+          description: The current sharing state.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ShareState' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Linked Data]
+      summary: Publish this collection, or withdraw it
+      operationId: setVisibility
+      description: |
+        Publishing makes every concept in the collection dereferenceable at
+        `/id/concept/{id}` to anyone, with no token. Withdrawing makes those URLs
+        answer 404 again; the data itself is untouched and the owner still sees all
+        of it.
+
+        The visibility statement is written to the catalog graph, beside the ownership
+        edge -- never into the collection's own graph. A collection must not be able
+        to assert that it is public, because that assertion is the thing publication
+        is decided on.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [visibility]
+              properties:
+                visibility:
+                  type: string
+                  enum: [public, private]
+      responses:
+        '200':
+          description: The new sharing state.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ShareState' }
+        '400':
+          description: The visibility value was not one of the two allowed words.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/collections/{collectionId}/inferences:
+    parameters:
+      - $ref: '#/components/parameters/CollectionId'
+    get:
+      tags: [Reasoning]
+      summary: Which rules apply, and what they would add
+      operationId: previewInferences
+      description: |
+        A dry run. Each rule is evaluated once against the collection and the triples
+        it *would* add are counted, without writing anything -- the "before" half of a
+        before-and-after.
+      responses:
+        '200':
+          description: The rules and their pending triple counts.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InferenceStatus' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Reasoning]
+      summary: Materialize entailments into this collection
+      operationId: materializeInferences
+      description: |
+        Runs the rules to a fixed point and writes the entailed triples into the
+        collection's own graph, each one accompanied by a reified statement recording
+        which rule produced it.
+
+        Reasoning is per collection graph and never across the dataset. A reasoner
+        over the union of all graphs could entail a triple in one user's collection
+        from another user's data, which would make inference a disclosure channel
+        between accounts.
+
+        Safe to repeat: every rule excludes what is already present, so a second call
+        on unchanged data adds nothing.
+      responses:
+        '200':
+          description: What was added.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InferenceResult' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/collections/{collectionId}/graph:
+    parameters:
+      - $ref: '#/components/parameters/CollectionId'
+    get:
+      tags: [Knowledge graph]
+      summary: One concept's neighbourhood, as nodes and edges
+      operationId: getConceptGraph
+      description: |
+        Everything one SKOS step from the given concept, plus the pages the term was
+        seen on, each row carrying the label in the requested language so the client
+        renders rather than resolves.
+
+        One step only. The transitive closure is materialized and available, but a view
+        that drew it would be unreadable -- every ancestor would connect to every
+        descendant.
+
+        `inferred` marks an edge that a rule derived rather than a person asserted. The
+        view draws the two differently: a derived link that looks identical to one the
+        user drew is a link nobody can audit.
+      parameters:
+        - name: concept
+          in: query
+          required: true
+          schema: { type: string, format: uri }
+          description: The concept to centre the view on.
+        - name: lang
+          in: query
+          required: false
+          schema: { type: string, enum: [en, ro] }
+      responses:
+        '200':
+          description: The neighbourhood.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConceptGraph' }
+        '400':
+          description: No concept given, or an unsupported language.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/topics:
+    get:
+      tags: [Knowledge graph]
+      summary: The topics a user can declare an interest in
+      operationId: getTopics
+      description: |
+        Every concept scheme in the caller's read scope: the public taxonomy, plus
+        their own collections, so a user can declare an interest in their own
+        vocabulary.
+
+        Until P5 the dashboard shipped five topic IRIs as a TypeScript constant, which
+        put the set of declarable interests in the client, let it drift from the
+        taxonomy, and meant it could not grow without a front-end rebuild.
+      parameters:
+        - name: lang
+          in: query
+          required: false
+          schema: { type: string, enum: [en, ro] }
+      responses:
+        '200':
+          description: The declarable topics, largest first.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Topic' }
+        '400':
+          description: Unsupported language.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+
+  /id/concept/{id}:
+    get:
+      tags: [Linked Data]
+      summary: Dereference a concept IRI
+      operationId: getConcept
+      security: []
+      description: |
+        The persistent, dereferenceable URI of a concept. No authentication: this
+        route serves exactly what has been published and nothing else.
+
+        Content negotiation. `Accept: text/html` returns a readable page carrying
+        RDFa 1.1 and Schema.org annotations; `text/turtle`, `application/ld+json` and
+        `application/rdf+xml` return the data. `Accept: */*` -- what curl sends -- is
+        answered with Turtle rather than HTML, since a client expressing no preference
+        is more usefully given data. `?format=` overrides the header.
+
+        Language. `?lang=` is strict: asking for a language the concept has no label
+        in returns that absence honestly rather than silently substituting another.
+        `Accept-Language` is lenient and falls back, with the substitution shown on
+        the page.
+
+        404 covers two cases deliberately: no such concept, and a concept whose
+        collection is not published. Distinguishing them would let anyone enumerate
+        private collections by probing identifiers.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+          description: The concept's local name, e.g. `database`.
+        - name: format
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [html, turtle, jsonld, rdfxml]
+        - name: lang
+          in: query
+          required: false
+          schema: { type: string, enum: [en, ro] }
+      responses:
+        '200':
+          description: A representation of the published concept.
+          content:
+            text/html:
+              schema: { type: string }
+            text/turtle:
+              schema: { type: string }
+            application/ld+json:
+              schema: { type: object }
+            application/rdf+xml:
+              schema: { type: string }
+        '404':
+          description: No such published concept.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+
 security:
   - VoxToken: []
 
@@ -1619,6 +1865,133 @@ components:
             - RejectedMapping
             - LikedRecommendation
             - DismissedRecommendation
+
+    ShareState:
+      type: object
+      required: [uri, isPublic]
+      properties:
+        uri:
+          type: string
+          format: uri
+        isPublic:
+          type: boolean
+        publishedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: When it was published; null while private.
+        publicUrl:
+          type: string
+          format: uri
+          nullable: true
+          description: |
+            Where a reader can start. Null while private. Present only on the
+            response to a successful publish, as a convenience -- it is derived from
+            the collection URI, not stored.
+      example:
+        uri: https://example.org/vox/id/collection-c84337fd
+        isPublic: true
+        publishedAt: "2026-12-17T20:18:44Z"
+        publicUrl: http://localhost:8081/id/collection/collection-c84337fd
+
+    RuleDescription:
+      type: object
+      required: [name, uri, pending]
+      properties:
+        name:
+          type: string
+          example: r02-broader-transitive
+        uri:
+          type: string
+          format: uri
+          description: The vox:Rule instance recorded as the provenance of triples this rule adds.
+        pending:
+          type: integer
+          description: How many triples this rule would add right now.
+
+    InferenceStatus:
+      type: object
+      required: [collection, rules, pendingTotal]
+      properties:
+        collection:
+          type: string
+          format: uri
+        rules:
+          type: array
+          items: { $ref: '#/components/schemas/RuleDescription' }
+        pendingTotal:
+          type: integer
+
+    InferenceResult:
+      type: object
+      required: [collection, triplesAdded, rounds, byRule, elapsedMilliseconds]
+      properties:
+        collection:
+          type: string
+          format: uri
+        triplesAdded:
+          type: integer
+        rounds:
+          type: integer
+          description: |
+            How many passes were needed to reach a fixed point. More than one means a
+            rule fed another -- the inverse rule supplying a hierarchy edge that the
+            transitive rule then closed over.
+        byRule:
+          type: object
+          additionalProperties: { type: integer }
+          description: Triples added, per rule name.
+        elapsedMilliseconds:
+          type: integer
+      example:
+        collection: https://example.org/vox/id/collection-c84337fd
+        triplesAdded: 17
+        rounds: 2
+        byRule:
+          r01-broader-narrower-inverse: 3
+          r02-broader-transitive: 12
+          r03-related-symmetric: 1
+          r04-scheme-membership: 1
+        elapsedMilliseconds: 299
+
+    GraphEdge:
+      type: object
+      required: [source, edge, target, targetLabel, targetKind, inferred]
+      properties:
+        source: { type: string, format: uri }
+        edge:
+          type: string
+          format: uri
+          description: skos:broader, skos:narrower, skos:related, or vox:onPage.
+        target: { type: string, format: uri }
+        targetLabel: { type: string }
+        targetKind:
+          type: string
+          enum: [concept, page]
+        inferred:
+          type: boolean
+          description: True when a rule derived this edge rather than a person asserting it.
+
+    ConceptGraph:
+      type: object
+      required: [concept, language, edges]
+      properties:
+        concept: { type: string, format: uri }
+        language: { type: string }
+        edges:
+          type: array
+          items: { $ref: '#/components/schemas/GraphEdge' }
+
+    Topic:
+      type: object
+      required: [uri, title, concepts]
+      properties:
+        uri: { type: string, format: uri }
+        title: { type: string }
+        description: { type: string }
+        concepts:
+          type: integer
+          description: How many concepts the scheme holds, in the caller's scope.
 
     InteractionRecord:
       type: object

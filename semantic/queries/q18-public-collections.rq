@@ -1,0 +1,26 @@
+# q18 — Collections their owner has published, and when.
+#
+# Purpose: authorization for *unauthenticated* reads. This is the public counterpart
+# of q11, and the two are deliberately symmetrical: both run against the catalog graph
+# alone, and both return the set of graphs a caller may read. q11 answers "what does
+# this owner own"; q18 answers "what has anyone chosen to publish".
+#
+# A collection appears here only if its owner asserted vox:visibility vox:Public. The
+# absence of a visibility statement is private -- there is no default that publishes,
+# and no query anywhere treats a missing value as public.
+#
+# Parameters: none. The result is the whole public set; the caller filters by IRI.
+#
+# Expected on seed data: 0 rows. The seed publishes nothing, because a fixture that
+# ships something public is how a demo collection ends up on the open web.
+
+PREFIX vox:     <https://example.org/vox/vocab#>
+PREFIX dcterms: <http://purl.org/dc/terms/>
+
+SELECT ?collection ?graph ?published
+WHERE {
+  ?collection vox:inGraph   ?graph ;
+              vox:visibility vox:Public .
+  OPTIONAL { ?collection vox:publishedAt ?published }
+}
+ORDER BY DESC(?published)

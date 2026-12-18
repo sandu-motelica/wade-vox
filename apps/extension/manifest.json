@@ -1,8 +1,9 @@
 {
   "manifest_version": 3,
-  "name": "VoX — Web Vocabulary Extractor",
-  "version": "0.2.0",
-  "description": "Extract a personal, multilingual vocabulary from the pages you read, linked to Wikidata and DBpedia.",
+  "name": "__MSG_extensionName__",
+  "version": "0.3.0",
+  "description": "__MSG_extensionDescription__",
+  "default_locale": "en",
   "minimum_chrome_version": "116",
 
   "permissions": ["activeTab", "scripting", "storage"],
@@ -11,7 +12,7 @@
 
   "action": {
     "default_popup": "popup.html",
-    "default_title": "Extract vocabulary from this page",
+    "default_title": "__MSG_actionTitle__",
     "default_icon": {
       "16": "icons/icon-16.png",
       "32": "icons/icon-32.png",

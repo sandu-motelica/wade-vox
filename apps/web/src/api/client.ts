@@ -1,5 +1,10 @@
 import {
   ApiError,
+  type ConceptGraph,
+  type InferenceResult,
+  type InferenceStatus,
+  type ShareState,
+  type Topic,
   type CandidateRanking,
   type CollectionSummary,
   type CreatedCollection,
@@ -224,4 +229,54 @@ export function getRecommendations(
   limit = 10,
 ): Promise<RecommendationResult> {
   return request<RecommendationResult>(`/rec/api/v1/recommendations?lang=${lang}&limit=${limit}`);
+}
+
+// -- P5: topics, graph, sharing and reasoning -------------------------------
+
+/**
+ * The declarable topics, read from the store.
+ *
+ * Until P5 this list was a TypeScript constant in the profile screen, which put the
+ * set of declarable interests in the client: it could drift from the taxonomy and
+ * could not grow without a front-end rebuild.
+ */
+export function listTopics(lang: string): Promise<Topic[]> {
+  return request<Topic[]>(`/api/v1/topics?lang=${lang}`);
+}
+
+export function getConceptGraph(
+  collectionId: string,
+  conceptUri: string,
+  lang: string,
+): Promise<ConceptGraph> {
+  return request<ConceptGraph>(
+    `/api/v1/collections/${collectionId}/graph` +
+      `?concept=${encodeURIComponent(conceptUri)}&lang=${lang}`,
+  );
+}
+
+export function getVisibility(collectionId: string): Promise<ShareState> {
+  return request<ShareState>(`/api/v1/collections/${collectionId}/visibility`);
+}
+
+export function setVisibility(collectionId: string, isPublic: boolean): Promise<ShareState> {
+  return request<ShareState>(`/api/v1/collections/${collectionId}/visibility`, {
+    method: "PUT",
+    body: JSON.stringify({ visibility: isPublic ? "public" : "private" }),
+  });
+}
+
+export function previewInferences(collectionId: string): Promise<InferenceStatus> {
+  return request<InferenceStatus>(`/api/v1/collections/${collectionId}/inferences`);
+}
+
+export function materializeInferences(collectionId: string): Promise<InferenceResult> {
+  return request<InferenceResult>(`/api/v1/collections/${collectionId}/inferences`, {
+    method: "POST",
+  });
+}
+
+/** Where a published concept can be read by anyone, with no token. */
+export function publicUrlFor(conceptUri: string): string {
+  return `/id/concept/${localName(conceptUri)}`;
 }

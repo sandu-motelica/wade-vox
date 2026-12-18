@@ -336,3 +336,118 @@ vox:ownedBy a owl:ObjectProperty ;
 
 The link is one-way and lives in the accounts graph: from a vocabulary you cannot
 reach an account, which is the point."""@en .
+
+
+#################################################################
+#    Sharing and visibility (P5)
+#
+#    Visibility is recorded in the CATALOG graph, beside the ownership edge, and
+#    never inside the collection's own graph. The reason is the same one that put
+#    vox:inGraph there: a collection must not be able to state that it is public,
+#    because that is the fact publication is decided on. Were it inside the
+#    collection graph, anything that could write a triple into a collection could
+#    publish it.
+#################################################################
+
+vox:Visibility a owl:Class ;
+    rdfs:label "Visibility"@en , "Vizibilitate"@ro ;
+    rdfs:comment "Whether a resource may be read without authentication."@en ;
+    rdfs:isDefinedBy vox: .
+
+vox:Private a vox:Visibility ;
+    rdfs:label "private"@en , "privat"@ro ;
+    rdfs:comment """Readable only by the owner, through an authenticated request.
+
+This is the default and the absence of a vox:visibility statement means exactly
+this. A resource is never public by omission."""@en .
+
+vox:Public a vox:Visibility ;
+    rdfs:label "public"@en , "public"@ro ;
+    rdfs:comment """Readable by anyone who has the link, with no authentication.
+
+Publishing is an act the owner performs and can undo. It applies to a collection's
+concepts, labels, definitions, mappings and source page references -- never to the
+owner's identity beyond an opaque local name, their preferences, or their recorded
+interactions, none of which live in a collection graph."""@en .
+
+vox:visibility a owl:ObjectProperty ;
+    rdfs:label "visibility"@en , "vizibilitate"@ro ;
+    rdfs:comment """States whether a collection is published.
+
+Asserted only in the catalog graph. Its absence means vox:Private."""@en ;
+    rdfs:domain skos:ConceptScheme ;
+    rdfs:range vox:Visibility ;
+    rdfs:isDefinedBy vox: .
+
+vox:publishedAt a owl:DatatypeProperty ;
+    rdfs:label "published at"@en , "publicat la"@ro ;
+    rdfs:comment "When the owner last made this resource public. Removed when it is withdrawn."@en ;
+    rdfs:domain skos:ConceptScheme ;
+    rdfs:range xsd:dateTime ;
+    rdfs:isDefinedBy vox: .
+
+
+#################################################################
+#    Inference provenance (P5)
+#
+#    VoX materializes a small, documented set of SKOS/RDFS entailments rather than
+#    running a reasoner over the store. Every inferred triple is marked, so an
+#    inference can be told from an assertion, recomputed, or withdrawn without
+#    touching what a person actually stated.
+#
+#    Why materialize instead of configuring Jena's reasoner on the dataset: a
+#    dataset-level reasoner in Fuseki operates over the union of named graphs. The
+#    union is precisely what this project's authorization model refuses to query,
+#    because it merges every user's collection. A reasoner there could entail a
+#    triple in one user's collection from a triple in another's -- turning the
+#    inference layer into a cross-collection disclosure channel. Materializing per
+#    graph keeps every entailment inside the graph whose data produced it.
+#################################################################
+
+vox:Inference a owl:Class ;
+    rdfs:label "Inference"@en , "Inferență"@ro ;
+    rdfs:comment """A record that one rule produced triples in one graph at one time.
+
+Modelled as a prov:Activity so that an inferred triple's origin is expressed in the
+same vocabulary as the rest of the project's provenance."""@en ;
+    rdfs:subClassOf prov:Activity ;
+    rdfs:isDefinedBy vox: .
+
+vox:inferredBy a owl:ObjectProperty ;
+    rdfs:label "inferred by"@en , "inferat de"@ro ;
+    rdfs:comment """Links a reified inferred statement to the rule that produced it.
+
+Inferred triples are asserted directly so that ordinary queries see them without
+knowing about inference, and are *additionally* reified and marked with this
+property so they can be found and removed again. Without the marking, recomputing
+entailments would be indistinguishable from deleting a user's own statements."""@en ;
+    rdfs:domain rdf:Statement ;
+    rdfs:range vox:Rule ;
+    rdfs:isDefinedBy vox: .
+
+vox:Rule a owl:Class ;
+    rdfs:label "Rule"@en , "Regulă"@ro ;
+    rdfs:comment "One named entailment rule, implemented as a SPARQL CONSTRUCT in semantic/rules/."@en ;
+    rdfs:isDefinedBy vox: .
+
+vox:BroaderNarrowerInverse a vox:Rule ;
+    rdfs:label "broader/narrower inverse"@en ;
+    rdfs:comment "skos:broader and skos:narrower are owl:inverseOf (SKOS S25)."@en .
+
+vox:BroaderTransitive a vox:Rule ;
+    rdfs:label "broader transitive closure"@en ;
+    rdfs:comment "skos:broaderTransitive is the transitive closure of skos:broader (SKOS S22, S23)."@en .
+
+vox:RelatedSymmetric a vox:Rule ;
+    rdfs:label "related is symmetric"@en ;
+    rdfs:comment "skos:related is an owl:SymmetricProperty (SKOS S23)."@en .
+
+vox:SchemeMembership a vox:Rule ;
+    rdfs:label "scheme membership through hierarchy"@en ;
+    rdfs:comment """A concept belongs to the scheme of its ancestors.
+
+SKOS does not entail this: skos:inScheme has no such axiom, and a narrower concept
+may legitimately sit in a different scheme. VoX materializes it only within one
+collection graph, where every concept is by construction a member of that
+collection's scheme, and marks it as a rule of this application rather than a SKOS
+entailment."""@en .

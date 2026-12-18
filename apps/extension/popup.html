@@ -9,55 +9,69 @@
   <header class="bar">
     <h1>VoX</h1>
     <div class="bar-actions">
-      <span id="status-dot" class="dot dot-unknown" title="Checking the API…"></span>
+      <span id="status-dot" class="dot dot-unknown" title="Checking the API…"
+            data-i18n-title="status.checking"></span>
       <button id="settings-toggle" class="icon-button" type="button"
-              aria-expanded="false" aria-controls="settings">Settings</button>
+              aria-expanded="false" aria-controls="settings"
+              data-i18n="settings.toggle">Settings</button>
     </div>
   </header>
 
   <!-- Settings -->
   <section id="settings" class="panel" hidden>
     <label class="field">
-      <span>API address</span>
+      <span data-i18n="settings.apiAddress">API address</span>
       <input id="base-url" type="url" spellcheck="false" placeholder="http://127.0.0.1:8081">
     </label>
 
     <label class="field">
-      <span>Your identifier</span>
+      <span data-i18n="settings.identifier">Your identifier</span>
       <input id="user-identifier" type="text" spellcheck="false" autocomplete="username"
              placeholder="e.g. student-01">
-      <small>A pseudonym, not an email address. It decides which collections you
-             can read and write.</small>
+      <small data-i18n="settings.identifierHint">A pseudonym, not an email address. It
+             decides which collections you can read and write.</small>
     </label>
 
     <label class="field">
-      <span>Password</span>
+      <span data-i18n="settings.password">Password</span>
       <input id="user-password" type="password" autocomplete="current-password"
              placeholder="at least 12 characters">
-      <small>Used to sign in and then discarded. The extension keeps only the
-             token the API issues, never the password.</small>
+      <small data-i18n="settings.passwordHint">Used to sign in and then discarded. The
+             extension keeps only the token the API issues, never the password.</small>
     </label>
 
     <span class="row">
-      <button id="sign-in" class="primary" type="button">Sign in</button>
-      <button id="register" class="ghost" type="button">Create account</button>
-      <button id="sign-out" class="ghost" type="button" hidden>Sign out</button>
+      <button id="sign-in" class="primary" type="button" data-i18n="settings.signIn">Sign in</button>
+      <button id="register" class="ghost" type="button" data-i18n="settings.register">Create account</button>
+      <button id="sign-out" class="ghost" type="button" hidden data-i18n="settings.signOut">Sign out</button>
     </span>
 
     <label class="field">
-      <span>Collection</span>
+      <span data-i18n="settings.collection">Collection</span>
       <span class="row">
         <select id="collection-select"><option value="">(none yet)</option></select>
-        <button id="refresh-collections" class="ghost" type="button">Reload</button>
+        <button id="refresh-collections" class="ghost" type="button"
+                data-i18n="settings.reload">Reload</button>
       </span>
     </label>
 
     <div class="row">
-      <input id="new-collection-title" type="text" placeholder="New collection name">
-      <button id="create-collection" class="ghost" type="button">Create</button>
+      <input id="new-collection-title" type="text" placeholder="New collection name"
+             data-i18n-placeholder="settings.newCollection">
+      <button id="create-collection" class="ghost" type="button"
+              data-i18n="settings.create">Create</button>
     </div>
 
-    <button id="save-settings" class="primary wide" type="button">Save settings</button>
+    <label class="field">
+      <span data-i18n="settings.language">Interface language</span>
+      <select id="ui-language">
+        <option value="en">English</option>
+        <option value="ro">Română</option>
+      </select>
+    </label>
+
+    <button id="save-settings" class="primary wide" type="button"
+            data-i18n="settings.save">Save settings</button>
     <p id="settings-message" class="message" hidden></p>
   </section>
 
@@ -65,21 +79,23 @@
   <section id="controls" class="panel">
     <div class="row">
       <label class="inline">
-        <span>Language</span>
+        <span data-i18n="controls.language">Language</span>
         <select id="language">
-          <option value="">Detect</option>
+          <option value="" data-i18n="controls.detect">Detect</option>
           <option value="en">English</option>
           <option value="ro">Română</option>
         </select>
       </label>
       <label class="inline">
-        <span>Min. score</span>
+        <span data-i18n="controls.minScore">Min. score</span>
         <input id="min-score" type="number" min="0" max="1" step="0.05" value="0.2">
       </label>
     </div>
 
-    <button id="extract" class="primary wide" type="button">Extract from this page</button>
-    <p class="hint">Select text on the page first to extract from just that part.</p>
+    <button id="extract" class="primary wide" type="button"
+            data-i18n="controls.extract">Extract from this page</button>
+    <p class="hint" data-i18n="controls.selectionHint">Select text on the page first to
+       extract from just that part.</p>
   </section>
 
   <!-- Feedback -->
@@ -100,14 +116,15 @@
     <p id="parsing-report" class="meta parsing"></p>
 
     <div class="row toolbar">
-      <button id="select-all" class="ghost" type="button">Select all</button>
-      <button id="select-none" class="ghost" type="button">Clear</button>
+      <button id="select-all" class="ghost" type="button" data-i18n="results.selectAll">Select all</button>
+      <button id="select-none" class="ghost" type="button" data-i18n="results.clear">Clear</button>
       <span id="selection-count" class="count"></span>
     </div>
 
     <ul id="term-list" class="terms"></ul>
 
-    <button id="save-terms" class="primary wide" type="button">Save selected terms</button>
+    <button id="save-terms" class="primary wide" type="button"
+            data-i18n="results.save">Save selected terms</button>
   </section>
 
   <script type="module" src="src/popup.js"></script>

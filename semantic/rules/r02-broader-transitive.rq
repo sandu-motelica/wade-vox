@@ -1,0 +1,37 @@
+# Rule: skos:broaderTransitive is the transitive closure of skos:broader.
+#
+# Authority: SKOS Reference §8.3 — skos:broader is a sub-property of
+# skos:broaderTransitive (S22), which is transitive (S23). So every chain of
+# broader links entails a broaderTransitive link between its endpoints.
+#
+# Why it is worth materializing: it is what makes "show me everything under
+# Databases" answerable. SPARQL can express the closure with a property path
+# (skos:broader+), but a path is evaluated per query, over whatever graphs are in
+# scope, every time. Materializing it once means the ancestor set is a plain triple
+# pattern -- and, more importantly, it is visible in the data, so a reviewer can read
+# the inferences rather than trust that a path was written correctly in every query
+# that needed one.
+#
+# As in r01, the two directions are emitted from separate branches so that the count
+# of inferred triples is the number actually added.
+PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+
+CONSTRUCT {
+    ?descendant skos:broaderTransitive  ?ancestor .
+    ?forebear   skos:narrowerTransitive ?offspring .
+}
+WHERE {
+    {
+        ?descendant skos:broader+ ?ancestor .
+        # Without this, a cycle in the asserted data (which SHACL does not currently
+        # reject) would entail that every concept in the cycle is its own ancestor.
+        FILTER (?descendant != ?ancestor)
+        FILTER NOT EXISTS { ?descendant skos:broaderTransitive ?ancestor }
+    }
+    UNION
+    {
+        ?offspring skos:broader+ ?forebear .
+        FILTER (?offspring != ?forebear)
+        FILTER NOT EXISTS { ?forebear skos:narrowerTransitive ?offspring }
+    }
+}

@@ -1,0 +1,64 @@
+# q22 — The publishable description of one concept, as a graph.
+#
+# Purpose: the single definition of what publication exposes. Both the HTML+RDFa page
+# and the Turtle, JSON-LD and RDF/XML representations are built from this one result,
+# so the four cannot disagree about what was published.
+#
+# This query is an allow-list, not a filter. It names the predicates that may be
+# published and emits nothing else, so a predicate added to the model in a later phase
+# is private until somebody deliberately adds it here. A DESCRIBE would have the
+# opposite property: it returns whatever is attached to the subject, which means a new
+# predicate becomes public the moment it is written.
+#
+# What is therefore absent by construction:
+#   - dcterms:creator on the concept, so the owner is not named;
+#   - vox:TermOccurrence and its contexts, so the user's captured reading is private
+#     even for a published vocabulary;
+#   - every vox:Interaction and vox:TopicPreference, which live in a profile graph
+#     that the public scope never contains in the first place;
+#   - unconfirmed mappings: only skos:exactMatch is emitted, and that relation is
+#     materialized only on confirmation or manual entry.
+#
+# Parameters: ?concept (IRI).
+#
+# Expected on seed data with ?concept = id:semantic-web: 20 triples (measured).
+
+PREFIX skos:    <http://www.w3.org/2004/02/skos/core#>
+PREFIX dcterms: <http://purl.org/dc/terms/>
+PREFIX rdf:     <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+PREFIX vox:     <https://example.org/vox/vocab#>
+
+CONSTRUCT {
+  ?concept a skos:Concept ;
+           skos:prefLabel ?label ;
+           skos:altLabel ?altLabel ;
+           skos:definition ?definition ;
+           skos:inScheme ?scheme ;
+           skos:exactMatch ?match ;
+           skos:broader ?broader ;
+           skos:narrower ?narrower ;
+           skos:related ?related ;
+           dcterms:modified ?modified .
+
+  ?scheme a skos:ConceptScheme ; dcterms:title ?schemeTitle .
+
+  # Neighbours are published with their labels only. Enough to render a link and for
+  # a consumer to follow it; not enough to republish a neighbour's whole description
+  # from a page about something else.
+  ?broader  skos:prefLabel ?broaderLabel .
+  ?narrower skos:prefLabel ?narrowerLabel .
+  ?related  skos:prefLabel ?relatedLabel .
+}
+WHERE {
+  ?concept a skos:Concept ; skos:prefLabel ?label .
+
+  OPTIONAL { ?concept skos:altLabel ?altLabel }
+  OPTIONAL { ?concept skos:definition ?definition }
+  OPTIONAL { ?concept dcterms:modified ?modified }
+  OPTIONAL { ?concept skos:exactMatch ?match }
+  OPTIONAL { ?concept skos:inScheme ?scheme .
+             OPTIONAL { ?scheme dcterms:title ?schemeTitle } }
+  OPTIONAL { ?concept skos:broader  ?broader  . OPTIONAL { ?broader  skos:prefLabel ?broaderLabel  } }
+  OPTIONAL { ?concept skos:narrower ?narrower . OPTIONAL { ?narrower skos:prefLabel ?narrowerLabel } }
+  OPTIONAL { ?concept skos:related  ?related  . OPTIONAL { ?related  skos:prefLabel ?relatedLabel  } }
+}

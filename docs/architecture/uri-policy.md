@@ -33,14 +33,37 @@ resources, because then occurrences of the same term on the same page would appe
 unrelated. The natural key is the URL, so the identifier is derived from it:
 SHA-256 truncated to 128 bits, which is opaque in exactly the same way.
 
-The same applies to a user: the pseudonymous identifier maps deterministically to one
-`schema:Person` resource.
+It used to apply to a user as well, and that was a defect. Until P4 the pseudonymous
+identifier mapped deterministically to one owner resource, which meant every
+collection ever stored under the name `alice` resolved to the owner IRI that
+registering "alice" produced: the first person to claim a name inherited whatever had
+been stored under it, and a freed name carried its contents to its next holder.
+Ownership is now a **minted** IRI, generated at registration and unpredictable from
+the name. Only the `vox:Account` resource, which is what a login looks up, is still
+derived from the identifier -- it has to be, because the identifier is the key the
+lookup has. The account points at the owner; nothing computes the owner from a name.
+See `ProfileAndOwnershipTests`.
 
-## Content negotiation (P5)
+## Content negotiation (P5, implemented)
 
-`GET /id/{type}/{id}` will serve HTML+RDFa by default and Turtle, JSON-LD or RDF/XML
-according to the `Accept` header, with the same identifier in every representation.
-The export endpoint already serves four serializations from the same CONSTRUCT.
+`GET /id/concept/{id}` serves HTML+RDFa, Turtle, JSON-LD or RDF/XML from one
+identifier, chosen by the `Accept` header and overridable with `?format=`.
+
+A bare `Accept: */*` -- what curl sends -- is answered with Turtle, not HTML. A client
+that expresses no preference at a resource IRI is far more likely to be a data client
+than a browser, and the alternative is that every script has to opt out of a web page
+it cannot use.
+
+The identifier is the same in every representation, and it does not carry the API
+version: `/id/` sits outside `/api/v1/` precisely because a versioned identifier stops
+resolving when the version changes, which is the one thing a persistent URI must not
+do.
+
+Dereferencing is also the point at which publication is enforced. The URI exists from
+the moment the concept does, but it resolves only while its collection is published;
+before that, and for an identifier that was never minted, the answer is the same 404.
+Distinguishing the two would let anyone enumerate private collections by probing
+identifiers and reading status codes.
 
 ## What must never appear in a URI
 

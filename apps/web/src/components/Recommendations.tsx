@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import * as api from "../api/client";
+import { useI18n } from "../i18n";
 import { ApiError, type InteractionKind, type Recommendation, type RecommendationResult } from "../api/types";
 import { ScoreBreakdown } from "./ScoreBreakdown";
 
@@ -13,6 +14,7 @@ import { ScoreBreakdown } from "./ScoreBreakdown";
  * was considered, not only what won.
  */
 export function Recommendations({ onBack }: { onBack: () => void }) {
+  const { t } = useI18n();
   const [language, setLanguage] = useState("en");
   const [result, setResult] = useState<RecommendationResult | null>(null);
   const [busy, setBusy] = useState(true);
@@ -54,12 +56,12 @@ export function Recommendations({ onBack }: { onBack: () => void }) {
     <section>
       <div className="row">
         <button className="small" onClick={onBack}>
-          &larr; Collections
+          &larr; {t("nav.collections")}
         </button>
-        <h2>Recommendations</h2>
+        <h2>{t("rec.heading")}</h2>
         <span className="spacer" />
         <label className="small">
-          Language{" "}
+          {t("common.contentLanguage")}{" "}
           <select value={language} onChange={(event) => setLanguage(event.target.value)}>
             <option value="en">English</option>
             <option value="ro">Română</option>
@@ -76,27 +78,23 @@ export function Recommendations({ onBack }: { onBack: () => void }) {
       {result && (
         <div className="strategy" role="status">
           <p>
-            <strong>{result.coldStart ? "Popular starting points" : "Personalized for you"}</strong>{" "}
+            <strong>{result.coldStart ? t("rec.coldStart") : t("rec.personalized")}</strong>{" "}
             <span className="muted">— {result.strategy}</span>
           </p>
           <p className="muted small">
-            {result.candidatesConsidered} concept(s) considered
+            {result.candidatesConsidered} {t("rec.considered")}
             {result.candidatesSuppressed > 0 && (
-              <>, {result.candidatesSuppressed} already acted on and left out</>
+              <>, {result.candidatesSuppressed} {t("rec.suppressed")}</>
             )}
-            , ranked in {result.elapsedMilliseconds} ms.
+            , {t("rec.rankedIn")} {result.elapsedMilliseconds} ms.
           </p>
           {result.coldStart && (
-            <p className="muted small">
-              Nothing is known about your interests yet, so these are ranked by how widely
-              attested each concept is. Set your interests under <em>Profile</em>, or save and
-              dismiss a few of these, and the ranking becomes personal.
-            </p>
+            <p className="muted small">{t("rec.coldStartHint")}</p>
           )}
         </div>
       )}
 
-      {busy && <p className="muted">Ranking…</p>}
+      {busy && <p className="muted">{t("rec.ranking")}</p>}
 
       {!busy && result?.recommendations.length === 0 && (
         <p className="muted">
@@ -117,7 +115,7 @@ export function Recommendations({ onBack }: { onBack: () => void }) {
                 )}
               </h3>
               <span className="spacer" />
-              <span className="score" title="Hybrid score, 0 to 1">
+              <span className="score" title={t("rec.scoreTitle")}>
                 {item.score.toFixed(3)}
               </span>
             </div>
@@ -133,7 +131,7 @@ export function Recommendations({ onBack }: { onBack: () => void }) {
             />
 
             <details>
-              <summary className="small">Why these numbers</summary>
+              <summary className="small">{t("rec.whyNumbers")}</summary>
               <ul className="signals">
                 {item.signals.map((signal) => (
                   <li key={signal.name}>
@@ -154,22 +152,22 @@ export function Recommendations({ onBack }: { onBack: () => void }) {
                 disabled={acting === item.conceptUri}
                 onClick={() => void give(item, "LikedRecommendation")}
               >
-                Useful
+                {t("rec.useful")}
               </button>
               <button
                 className="secondary"
                 disabled={acting === item.conceptUri}
                 onClick={() => void give(item, "DismissedRecommendation")}
               >
-                Not for me
+                {t("rec.notForMe")}
               </button>
               <button
                 className="small"
                 disabled={acting === item.conceptUri}
                 onClick={() => void give(item, "Viewed")}
-                title="Records that you looked at this, a weak positive signal."
+                title={t("rec.markSeenHint")}
               >
-                Mark as seen
+                {t("rec.markSeen")}
               </button>
             </div>
           </li>

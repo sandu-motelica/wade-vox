@@ -59,16 +59,64 @@ no user concept and no write access, so a bug there cannot corrupt the vocabular
 and in deployment it is reachable only on the internal Docker network. The SPARQL
 Update endpoint is never exposed through the reverse proxy.
 
-## Current state (end of P4)
+## Current state (end of P5)
 
 | Container | State |
 |---|---|
-| Triple store | Implemented, persistent, SHACL-validated, 10 queries |
-| Core API | Implemented for the P2 surface: collections (list and create), concepts, extraction, saving extracted terms, terms, gaps, provenance, export, candidates, health. Every read is graph-scoped |
+| Triple store | Implemented, persistent, SHACL-validated. **22 queries and 4 inference rules**, all in files under `semantic/`, baked into the Core API image |
+| Core API | Collections, concepts, extraction, saving extracted terms, terms, gaps, provenance, export, candidates, profile, health. **P5 adds** the anonymous `/id/concept/{id}` resource pages with content negotiation, the visibility (publish/withdraw) routes, the reasoning preview and materialization routes, the knowledge-graph query and the topic catalogue. Every authenticated read is graph-scoped; the anonymous read is scoped to published graphs only |
 | NLP service | **Running** (P2): FastAPI + spaCy 3.8.7, `en_core_web_sm` and `ro_core_news_sm` baked into the image. No published port, no credentials, no store address |
-| Browser extension | **Implemented** (P2): Chrome Manifest V3, `activeTab` capture of the page or the selection, term review with scores and contexts, save |
-| Dashboard | **Implemented** (P3, extended P4): sign-in, collections, term review, mapping review with score breakdowns, and — added in P4 — a recommendations screen with per-signal explanations and save/like/dismiss, and a profile screen for weighted interests. The graph view is still P5 |
+| Browser extension | **Implemented** (P2, localized P5): Chrome Manifest V3, `activeTab` capture of the page or the selection, term review with scores and contexts, save. **Romanian and English**, through `_locales/` for the strings Chrome renders and its own dictionary for the popup |
+| Dashboard | **Implemented** (P3, extended P4 and P5): sign-in, collections, term review, mapping review with score breakdowns, recommendations with per-signal explanations, and a profile screen whose topics are now **read from the store** rather than hard-coded. **P5 adds** the interactive knowledge-graph view (radial SVG, filtering, breadcrumb navigation, inferred edges drawn dashed) and the sharing/reasoning panel, and localizes the whole interface into **Romanian and English** |
 | Recommendation service | **Implemented** (P4): its own image, port 8082, read-only configuration, five SPARQL queries (`q11`, `q14`–`q17`), hybrid content + profile + behaviour ranking with published weights, 42 tests |
+
+## Publication boundary (P5)
+
+The authorization boundary below answers "which graphs may this caller read". P5 adds
+a second, independent question: "which graphs may *anyone* read".
+
+A collection is published by an explicit owner decision, recorded as a
+`vox:visibility` statement in the **catalog graph**, beside the ownership edge — never
+in the collection's own graph. A collection must not be able to assert that it is
+public, because that assertion is the fact publication is decided on.
+
+`/id/concept/{id}` is the only anonymous read surface in the system and the only route
+outside `/api/v1/`. It is outside deliberately: these URLs are identifiers that appear
+inside published RDF and are meant to stay valid as long as the data does, and a
+versioned identifier stops resolving when the version changes.
+
+What it discloses is constrained three times over, each layer independently sufficient:
+
+1. **Scope** — the dataset contains only the graphs of published collections.
+2. **Query** — `q22-public-concept-description` is a CONSTRUCT with an allow-list of
+   predicates, so a triple nobody listed cannot escape even from a graph in scope.
+3. **Record shape** — `PublicResource` has no field for an owner, an interaction or a
+   preference, so there is nothing for a renderer to print by accident.
+
+Withdrawal deletes the visibility statement. The URL stops resolving; the data is
+untouched, and the owner still sees all of it.
+
+## Reasoning boundary (P5)
+
+Entailments are materialized **into one named graph at a time**, by the Core API,
+through SPARQL CONSTRUCT rules read from `semantic/rules/`.
+
+There is no Fuseki dataset reasoner in the stack, and that is a security decision
+rather than a performance one. A dataset-level reasoner operates over the union default
+graph, so it could entail a triple inside one user's collection from another user's
+data — making inference a disclosure channel between accounts, underneath the
+authorization boundary that the rest of this document describes. Reasoning per graph
+cannot do that, because a rule never sees two users' data at once.
+
+The public taxonomy is materialized by the Core API at start-up. It belongs to no user,
+so no owner could trigger it, and it is the graph the recommender draws every candidate
+from. Putting that step in the load script instead would have made something other than
+the Core API a writer.
+
+Every inferred triple is accompanied by a reified `rdf:Statement` carrying
+`vox:inferredBy` and `prov:generatedAtTime`. That is what lets the graph view draw a
+derived edge differently from an asserted one: an inference indistinguishable from an
+assertion is an inference nobody can audit.
 
 ## Authorization boundary
 

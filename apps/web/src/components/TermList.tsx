@@ -1,19 +1,31 @@
 import { useCallback, useEffect, useState } from "react";
 import * as api from "../api/client";
+import { useI18n, type MessageKey } from "../i18n";
+import { SharingPanel } from "./SharingPanel";
 import { ApiError, type SearchResult, type SearchTermRow } from "../api/types";
 import { MappingReview } from "./MappingReview";
 import { TermEditor } from "./TermEditor";
 
-const FILTERS = [
-  { value: "any", label: "All terms" },
-  { value: "unmapped", label: "Not linked" },
-  { value: "mapped", label: "Linked" },
-  { value: "confirmed", label: "Confirmed" },
-  { value: "rejected", label: "Rejected candidate" },
+const FILTERS: { value: string; label: MessageKey }[] = [
+  { value: "any", label: "terms.filterAny" },
+  { value: "unmapped", label: "terms.filterUnmapped" },
+  { value: "mapped", label: "terms.filterMapped" },
+  { value: "confirmed", label: "terms.filterConfirmed" },
+  { value: "rejected", label: "terms.filterRejected" },
 ];
 
 /** One collection's terms: search, filter, edit, delete and link. */
-export function TermList({ collectionId, onBack }: { collectionId: string; onBack: () => void }) {
+export function TermList({
+  collectionId,
+  onBack,
+  onOpenGraph,
+}: {
+  collectionId: string;
+  onBack: () => void;
+  /** Opens the knowledge-graph view centred on one concept. */
+  onOpenGraph: (concept: { uri: string; label: string }) => void;
+}) {
+  const { t } = useI18n();
   const [query, setQuery] = useState("");
   const [language, setLanguage] = useState("en");
   const [status, setStatus] = useState("any");
@@ -32,7 +44,7 @@ export function TermList({ collectionId, onBack }: { collectionId: string; onBac
       setError(
         failure instanceof ApiError
           ? `${failure.title}: ${failure.message}`
-          : "Could not load this collection.",
+          : t("terms.loadFailed"),
       );
     }
   }, [collectionId, query, language, status]);
@@ -50,7 +62,7 @@ export function TermList({ collectionId, onBack }: { collectionId: string; onBac
       if (linking?.conceptUri === term.conceptUri) setLinking(null);
       await reload();
     } catch (failure) {
-      setError(failure instanceof ApiError ? failure.message : "Could not delete it.");
+      setError(failure instanceof ApiError ? failure.message : t("terms.deleteFailed"));
     }
   }
 
@@ -58,9 +70,9 @@ export function TermList({ collectionId, onBack }: { collectionId: string; onBac
     <>
       <div className="row">
         <button className="small" onClick={onBack}>
-          ← Collections
+          ← {t("nav.collections")}
         </button>
-        <h1 style={{ margin: 0 }}>Terms</h1>
+        <h1 style={{ margin: 0 }}>{t("terms.heading")}</h1>
       </div>
       <p className="muted small">
         <code>{collectionId}</code>
@@ -71,28 +83,28 @@ export function TermList({ collectionId, onBack }: { collectionId: string; onBac
       <div className="card">
         <div className="row">
           <label className="stack small" style={{ flex: 2, minWidth: 220 }}>
-            Search
+            {t("terms.search")}
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Matches labels in both languages"
+              placeholder={t("terms.searchHint")}
               maxLength={200}
             />
           </label>
 
           <label className="stack small">
-            Show
+            {t("terms.show")}
             <select value={status} onChange={(e) => setStatus(e.target.value)}>
               {FILTERS.map((f) => (
                 <option key={f.value} value={f.value}>
-                  {f.label}
+                  {t(f.label)}
                 </option>
               ))}
             </select>
           </label>
 
           <label className="stack small">
-            Labels in
+            {t("terms.labelsIn")}
             <select value={language} onChange={(e) => setLanguage(e.target.value)}>
               <option value="en">English</option>
               <option value="ro">Română</option>
@@ -122,14 +134,16 @@ export function TermList({ collectionId, onBack }: { collectionId: string; onBac
         />
       )}
 
+      <SharingPanel collectionId={collectionId} />
+
       <div className="card">
-        {result === null && !error && <p className="muted">Loading…</p>}
+        {result === null && !error && <p className="muted">{t("common.loading")}</p>}
 
         {result?.total === 0 && (
           <div className="empty">
             {result.query || result.status !== "any"
-              ? "No term matches this search and filter."
-              : "This collection has no terms yet. Capture a page with the browser extension."}
+              ? t("terms.noMatch")
+              : t("terms.emptyCollection")}
           </div>
         )}
 
@@ -137,9 +151,9 @@ export function TermList({ collectionId, onBack }: { collectionId: string; onBac
           <table>
             <thead>
               <tr>
-                <th scope="col">Term</th>
-                <th scope="col">Mentions</th>
-                <th scope="col">Linked to</th>
+                <th scope="col">{t("terms.colTerm")}</th>
+                <th scope="col">{t("terms.colMentions")}</th>
+                <th scope="col">{t("terms.colLinkedTo")}</th>
                 <th scope="col" />
               </tr>
             </thead>
@@ -193,37 +207,43 @@ export function TermList({ collectionId, onBack }: { collectionId: string; onBac
                           </div>
                         </>
                       ) : (
-                        <span className="badge none">not linked</span>
+                        <span className="badge none">{t("terms.notLinked")}</span>
                       )}
                     </td>
 
                     <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
                       {isConfirming ? (
                         <span className="row" style={{ justifyContent: "flex-end" }}>
-                          <span className="small">Delete this term?</span>
+                          <span className="small">{t("terms.confirmDelete")}</span>
                           <button className="danger small" onClick={() => void remove(term)}>
-                            Delete
+                            {t("terms.delete")}
                           </button>
                           <button className="small" onClick={() => setConfirmingDelete(null)}>
-                            Keep
+                            {t("terms.keep")}
                           </button>
                         </span>
                       ) : (
                         <span className="row" style={{ justifyContent: "flex-end" }}>
+                          <button
+                            className="small"
+                            onClick={() => onOpenGraph({ uri: term.conceptUri, label: term.label })}
+                          >
+                            {t("terms.graph")}
+                          </button>
                           <button className="small" onClick={() => setLinking(term)}>
-                            Link
+                            {t("terms.link")}
                           </button>
                           <button
                             className="small"
                             onClick={() => setEditing(isEditing ? null : term.conceptUri)}
                           >
-                            {isEditing ? "Close" : "Edit"}
+                            {isEditing ? t("common.close") : t("terms.edit")}
                           </button>
                           <button
                             className="danger small"
                             onClick={() => setConfirmingDelete(term.conceptUri)}
                           >
-                            Delete
+                            {t("terms.delete")}
                           </button>
                         </span>
                       )}

@@ -38,10 +38,18 @@ jobs:
               print('\nFAILURES:'); [print(' -', f) for f in failures]; sys.exit(1)
           PY
 
-      - name: Seed data conforms to the SHACL shapes
+      - name: Every shipped graph conforms to the SHACL shapes
         run: |
-          pyshacl -s semantic/shapes/vox-shapes.ttl -df turtle -sf turtle -a \
-            semantic/seed/demo-collection.ttl
+          # All three, not just the demo collection. A shape added in P5 targeted a
+          # vocabulary term rather than instance data and broke both seed graphs at
+          # once; only the demo collection was checked here, so CI would have stayed
+          # green on a public taxonomy that no longer validated.
+          for graph in semantic/ontology/vox.ttl \
+                       semantic/seed/demo-collection.ttl \
+                       semantic/seed/public-taxonomy.ttl; do
+            echo "--- $graph"
+            pyshacl -s semantic/shapes/vox-shapes.ttl -df turtle -sf turtle -a "$graph"
+          done
 
       - name: The invalid fixture is rejected by the SHACL shapes
         run: |
@@ -56,6 +64,28 @@ jobs:
 
       - name: Every SPARQL query parses and returns its documented row count
         run: python tests/integration/check_queries.py
+
+      - name: Every inference rule parses as SPARQL
+        run: |
+          python - <<'PY'
+          import pathlib, sys
+          from rdflib.plugins.sparql import prepareQuery
+
+          # The rules are CONSTRUCTs loaded by the same library as the queries, so a
+          # syntax error in one surfaces only when a collection is reasoned over.
+          failures = []
+          rules = sorted(pathlib.Path('semantic/rules').glob('*.rq'))
+          if not rules:
+              print('No rule files found.'); sys.exit(1)
+          for path in rules:
+              try:
+                  prepareQuery(path.read_text(encoding='utf-8'))
+                  print(f'{path.name}: ok')
+              except Exception as exc:
+                  failures.append(f'{path.name}: {exc}')
+          if failures:
+              print('\nFAILURES:'); [print(' -', f) for f in failures]; sys.exit(1)
+          PY
 
       - name: OpenAPI contract is valid and has no duplicate keys
         run: |

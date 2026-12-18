@@ -11,12 +11,16 @@ source_dir="$root/apps/extension"
 output_dir="${1:-$root/dist/extension}"
 
 rm -rf "$output_dir"
-mkdir -p "$output_dir/src" "$output_dir/icons"
+mkdir -p "$output_dir/src" "$output_dir/icons" "$output_dir/_locales/en" "$output_dir/_locales/ro"
 
 cp "$source_dir/manifest.json" "$output_dir/"
 cp "$source_dir/popup.html" "$source_dir/popup.css" "$output_dir/"
 cp "$source_dir"/src/*.js "$output_dir/src/"
 cp "$source_dir"/icons/*.png "$output_dir/icons/"
+# Without these the manifest's __MSG_extensionName__ placeholders stay unresolved and
+# Chrome refuses the load, so they are checked below like any other required file.
+cp "$source_dir"/_locales/en/messages.json "$output_dir/_locales/en/"
+cp "$source_dir"/_locales/ro/messages.json "$output_dir/_locales/ro/"
 
 # Every file the manifest and popup reference must exist in the output, or Chrome
 # fails the load with an error that does not name the missing file.
@@ -31,6 +35,9 @@ src/background.js
 src/popup.js
 src/api.js
 src/capture.js
+src/i18n.js
+_locales/en/messages.json
+_locales/ro/messages.json
 icons/icon-16.png
 icons/icon-32.png
 icons/icon-128.png

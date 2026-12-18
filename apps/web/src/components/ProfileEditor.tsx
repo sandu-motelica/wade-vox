@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import * as api from "../api/client";
-import { ApiError, type Profile, type TopicPreference } from "../api/types";
+import { ApiError, type Profile, type Topic, type TopicPreference } from "../api/types";
+import { useI18n } from "../i18n";
 
 /**
  * The topics the recommender is told to care about, and how much.
@@ -10,16 +11,16 @@ import { ApiError, type Profile, type TopicPreference } from "../api/types";
  * merely filter. The topics themselves are the public taxonomy's schemes, so a
  * declared interest is an IRI that matches concepts directly instead of a string
  * somebody has to spell the same way twice.
+ *
+ * P5 replaced a hard-coded list of five topic IRIs here with /api/v1/topics, which
+ * reads them from the triple store. The constant meant the set of declarable
+ * interests lived in the client: it could drift from the taxonomy, it silently
+ * excluded the user's own collections, and the P5 expansion from five schemes to six
+ * would not have appeared without a front-end rebuild.
  */
-const TOPICS: { uri: string; label: string }[] = [
-  { uri: "https://example.org/vox/id/topic-semantic-web", label: "Semantic Web" },
-  { uri: "https://example.org/vox/id/topic-web-platform", label: "Web platform" },
-  { uri: "https://example.org/vox/id/topic-data-systems", label: "Data systems" },
-  { uri: "https://example.org/vox/id/topic-language-technology", label: "Language technology" },
-  { uri: "https://example.org/vox/id/topic-trust-and-access", label: "Trust and access" },
-];
-
 export function ProfileEditor({ onBack }: { onBack: () => void }) {
+  const { t, language: uiLanguage } = useI18n();
+  const [topics, setTopics] = useState<Topic[]>([]);
   const [weights, setWeights] = useState<Record<string, number>>({});
   const [language, setLanguage] = useState<string>("en");
   const [busy, setBusy] = useState(true);
@@ -28,15 +29,23 @@ export function ProfileEditor({ onBack }: { onBack: () => void }) {
 
   useEffect(() => {
     void (async () => {
+      setBusy(true);
       try {
-        apply(await api.getProfile());
+        // Both in one pass: the topic list and the weights already set on it. Loading
+        // the weights first would briefly render every slider against an empty list.
+        const [catalogue, profile] = await Promise.all([
+          api.listTopics(uiLanguage),
+          api.getProfile(),
+        ]);
+        setTopics(catalogue);
+        apply(profile);
       } catch (failure) {
         setError(failure instanceof ApiError ? failure : new ApiError(0, "Could not load", String(failure)));
       } finally {
         setBusy(false);
       }
     })();
-  }, []);
+  }, [uiLanguage]);
 
   function apply(profile: Profile) {
     setWeights(Object.fromEntries(profile.topics.map((t: TopicPreference) => [t.topic, t.weight])));
@@ -69,16 +78,12 @@ export function ProfileEditor({ onBack }: { onBack: () => void }) {
     <section>
       <div className="row">
         <button className="small" onClick={onBack}>
-          &larr; Collections
+          &larr; {t("nav.collections")}
         </button>
-        <h2>Profile</h2>
+        <h2>{t("profile.heading")}</h2>
       </div>
 
-      <p className="muted">
-        What you declare here is stored as RDF in your own profile graph and read by the
-        recommendation service. Nothing else reads it, and it holds no personal data —
-        only topics and a language.
-      </p>
+      <p className="muted">{t("profile.stored")}</p>
 
       {error && (
         <p className="error" role="alert">
@@ -87,12 +92,19 @@ export function ProfileEditor({ onBack }: { onBack: () => void }) {
       )}
 
       <fieldset disabled={busy}>
-        <legend>Topics of interest</legend>
-        {TOPICS.map((topic) => {
+        <legend>{t("profile.title")}</legend>
+        <p className="muted small">{t("profile.topicsFromStore")}</p>
+        {topics.length === 0 && !busy && <p className="muted small">{t("common.none")}</p>}
+        {topics.map((topic) => {
           const weight = weights[topic.uri] ?? 0;
           return (
             <div className="row preference" key={topic.uri}>
-              <label htmlFor={`w-${topic.uri}`}>{topic.label}</label>
+              <label htmlFor={`w-${topic.uri}`}>
+                {topic.title}{" "}
+                <span className="muted small">
+                  ({topic.concepts} {t("profile.conceptCount")})
+                </span>
+              </label>
               <input
                 id={`w-${topic.uri}`}
                 type="range"
@@ -105,7 +117,7 @@ export function ProfileEditor({ onBack }: { onBack: () => void }) {
                 }
               />
               <span className="value" aria-live="off">
-                {weight === 0 ? "not interested" : weight.toFixed(1)}
+                {weight === 0 ? t("profile.notInterested") : weight.toFixed(1)}
               </span>
             </div>
           );
@@ -113,11 +125,8 @@ export function ProfileEditor({ onBack }: { onBack: () => void }) {
       </fieldset>
 
       <fieldset disabled={busy}>
-        <legend>Label language</legend>
-        <p className="muted small">
-          One language, because the semantic model allows one. It selects which labels are
-          shown; where a label is missing in it, the fallback is marked rather than hidden.
-        </p>
+        <legend>{t("profile.labelLanguage")}</legend>
+        <p className="muted small">{t("profile.labelLanguageHint")}</p>
         <label>
           <input
             type="radio"
@@ -142,11 +151,11 @@ export function ProfileEditor({ onBack }: { onBack: () => void }) {
 
       <div className="row">
         <button onClick={() => void save()} disabled={busy}>
-          {busy ? "Saving…" : "Save preferences"}
+          {busy ? t("profile.saving") : t("profile.save")}
         </button>
         {saved && (
           <span className="muted small" role="status">
-            Saved. Your recommendations have changed.
+            {t("profile.savedDetail")}
           </span>
         )}
       </div>

@@ -76,6 +76,19 @@ public interface IRdfStore
     Task DeleteSubjectAsync(Uri subject, Uri namedGraph, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Removes every value of one property on one subject, leaving the subject's
+    /// other statements untouched.
+    ///
+    /// Needed because withdrawing a published collection must delete exactly its
+    /// visibility statement. DeleteSubjectAsync would also take the ownership edge
+    /// with it, so un-publishing would orphan the collection from its owner -- the
+    /// data would survive and become unreachable, which is a worse outcome than the
+    /// one being prevented.
+    /// </summary>
+    Task DeletePropertyAsync(Uri subject, Uri predicate, Uri namedGraph,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Removes a concept and everything that exists only to describe it: its
     /// occurrences and its mappings.
     ///

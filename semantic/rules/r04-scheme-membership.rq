@@ -1,0 +1,38 @@
+# Rule: a concept belongs to the scheme of its ancestors.
+#
+# Authority: NONE in SKOS. This is a VoX application rule and is labelled as one
+# in the ontology (vox:SchemeMembership).
+#
+# SKOS deliberately does not entail this. skos:inScheme carries no such axiom,
+# because in the general case a narrower concept may legitimately belong to a
+# different scheme than its broader one — that is how schemes are linked.
+#
+# It holds *here* because of how VoX writes data: a collection graph contains
+# exactly one concept scheme, and every concept written into it is a member of that
+# collection. Within one collection graph, an ancestor's scheme is the concept's
+# scheme. The rule is only ever run against a single named graph, never across the
+# union, and the Core API is what guarantees that.
+#
+# Why it is worth having: a concept saved through the extension before its parent
+# was filed can end up without an explicit inScheme. It then vanishes from every
+# scheme-scoped query — including the recommender's candidate pool, where a concept
+# with no scheme simply never appears.
+#
+# The FILTER fills a gap; it does not add a second scheme. This was wrong at first:
+# the filter excluded only the scheme being added, so in a graph holding more than
+# one scheme the rule happily gave a concept a second membership. The public taxonomy
+# is exactly such a graph -- five schemes in one -- and the rule put SPARQL into "Data
+# systems" because it is narrower than "Query language", which lives there. SKOS
+# allows a concept in two schemes, so nothing complained; it simply made a topic mean
+# something its curator had not said. Asking for no scheme at all keeps the rule doing
+# the job described above and makes it safe wherever it is run.
+PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+
+CONSTRUCT {
+    ?concept skos:inScheme ?scheme .
+}
+WHERE {
+    ?concept skos:broaderTransitive ?ancestor .
+    ?ancestor skos:inScheme ?scheme .
+    FILTER NOT EXISTS { ?concept skos:inScheme ?anyScheme }
+}

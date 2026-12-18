@@ -1,0 +1,42 @@
+# q19 — Everything publishable about one concept, for its public page.
+#
+# Purpose: the body of a dereferenced resource. What this query returns is exactly
+# what a public page shows and exactly what its RDF representations contain, so the
+# HTML and the Turtle cannot disagree about what was published.
+#
+# What it deliberately does NOT return, even though a scoped query could reach it:
+#   - the owner's identity beyond the collection's own creator statement;
+#   - any vox:Interaction, so no view, like or dismissal can be read off a page;
+#   - any vox:TopicPreference, so nobody's declared interests become public;
+#   - any vox:Account triple, which no read scope reaches in any case.
+# Those exclusions are enforced again by the endpoint, because a query is the wrong
+# and only place to enforce privacy: this is the inner of two checks, not the sole one.
+#
+# Parameters: ?concept (IRI), ?lang (language tag for the chosen label).
+#
+# Expected on seed data with ?concept = id:semantic-web, ?lang = "en": 1 row.
+
+PREFIX skos:    <http://www.w3.org/2004/02/skos/core#>
+PREFIX dcterms: <http://purl.org/dc/terms/>
+PREFIX vox:     <https://example.org/vox/vocab#>
+
+SELECT ?concept ?label ?labelLang ?definition ?scheme ?schemeLabel ?modified
+WHERE {
+  ?concept a skos:Concept ;
+           skos:prefLabel ?label .
+  OPTIONAL { ?concept skos:inScheme ?scheme .
+             OPTIONAL { ?scheme skos:prefLabel ?schemeLabel FILTER (lang(?schemeLabel) = ?lang) } }
+  OPTIONAL { ?concept skos:definition ?definition FILTER (lang(?definition) = ?lang) }
+  OPTIONAL { ?concept dcterms:modified ?modified }
+
+  BIND (lang(?label) AS ?labelLang)
+
+  # Prefer the requested language, but return the concept either way: a page that
+  # 404s because a label is missing in one language is worse than one that shows the
+  # label it has and says which language that is.
+  FILTER (lang(?label) = ?lang || NOT EXISTS {
+      ?concept skos:prefLabel ?preferred FILTER (lang(?preferred) = ?lang)
+  })
+}
+ORDER BY ?labelLang
+LIMIT 1

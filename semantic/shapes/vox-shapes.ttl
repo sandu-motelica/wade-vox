@@ -15,6 +15,7 @@
 @prefix prov:    <http://www.w3.org/ns/prov#> .
 @prefix xsd:     <http://www.w3.org/2001/XMLSchema#> .
 @prefix rdfs:    <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix rdf:     <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
 
 # --------------------------------------------------------------------------
 # Concept: must be labelled, must belong to a scheme, at most one prefLabel
@@ -463,4 +464,148 @@ voxsh:NoCredentialsOnAPersonShape
         sh:path vox:passwordSalt ;
         sh:maxCount 0 ;
         sh:message "A salt must not be attached to a person resource."@en ;
+    ] .
+
+# ==========================================================================
+# P5: completing the coverage.
+#
+# Before this phase, nine shapes covered the classes that carry user data.
+# What they did not cover were the *controlled value* classes -- mapping
+# status, knowledge source, interaction type -- and the new sharing and
+# inference terms. Those are the vocabulary's closed sets, and an unchecked
+# closed set is how a typo becomes a value that silently matches nothing.
+#
+# The style here differs from the shapes above on purpose. A concept shape
+# constrains instances somebody writes; these constrain the *definitions*
+# shipped with the ontology, so they run over the ontology graph and would
+# catch an editing mistake in semantic/ontology/vox.ttl itself.
+# ==========================================================================
+
+voxsh:MappingStatusShape
+    a sh:NodeShape ;
+    sh:targetClass vox:MappingStatus ;
+    rdfs:label "Mapping status is one of the four defined values"@en ;
+    sh:property [
+        sh:path rdfs:label ;
+        sh:minCount 1 ;
+        sh:message "Every controlled value needs a label; it is shown to users."@en ;
+    ] ;
+    # Closed enumeration. A fifth status would be a modelling decision, not a typo,
+    # and should be made here deliberately rather than by writing one into data.
+    sh:in ( vox:Candidate vox:Confirmed vox:Rejected vox:Manual ) ;
+    sh:message "Unknown mapping status. The defined values are candidate, confirmed, rejected and manual."@en .
+
+voxsh:KnowledgeSourceShape
+    a sh:NodeShape ;
+    sh:targetClass vox:KnowledgeSource ;
+    rdfs:label "A knowledge source is named and licensed"@en ;
+    sh:property [
+        sh:path rdfs:label ;
+        sh:minCount 1 ;
+        sh:message "A knowledge source must be named."@en ;
+    ] ;
+    # Attribution is a licence obligation for Wikidata and DBpedia alike, and a
+    # source whose licence nobody recorded cannot be attributed correctly.
+    sh:property [
+        sh:path dcterms:license ;
+        sh:minCount 1 ;
+        sh:nodeKind sh:IRI ;
+        sh:message "A knowledge source must record its licence as an IRI."@en ;
+    ] .
+
+voxsh:InteractionTypeShape
+    a sh:NodeShape ;
+    sh:targetClass vox:InteractionType ;
+    rdfs:label "Interaction type is one of the six defined values"@en ;
+    sh:property [
+        sh:path rdfs:label ;
+        sh:minCount 1 ;
+        sh:message "Every interaction type needs a label."@en ;
+    ] ;
+    # The recommendation service weights these by name. A seventh value would be
+    # stored happily and then weighted at zero by every scorer, which looks like
+    # feedback being ignored rather than like a modelling error.
+    sh:in (
+        vox:Viewed vox:Saved vox:AcceptedMapping
+        vox:RejectedMapping vox:LikedRecommendation vox:DismissedRecommendation
+    ) ;
+    sh:message "Unknown interaction type."@en .
+
+# --------------------------------------------------------------------------
+# Sharing (P5).
+#
+# Visibility lives in the catalog graph, so this shape is applied there and not
+# to collection graphs. It is the one shape whose violation would be a privacy
+# incident rather than a data-quality problem.
+# --------------------------------------------------------------------------
+
+voxsh:VisibilityShape
+    a sh:NodeShape ;
+    sh:targetClass vox:Visibility ;
+    rdfs:label "Visibility is public or private, and nothing else"@en ;
+    sh:in ( vox:Public vox:Private ) ;
+    sh:message "Visibility must be vox:Public or vox:Private."@en .
+
+voxsh:CollectionVisibilityShape
+    a sh:NodeShape ;
+    # Applies to anything carrying a visibility statement, wherever it is written.
+    sh:targetSubjectsOf vox:visibility ;
+    rdfs:label "A visibility statement is well formed"@en ;
+    sh:property [
+        sh:path vox:visibility ;
+        sh:maxCount 1 ;
+        sh:nodeKind sh:IRI ;
+        sh:in ( vox:Public vox:Private ) ;
+        sh:message "A resource has exactly one visibility, public or private."@en ;
+    ] ;
+    # A published resource records when it was published. Without it, "withdraw and
+    # republish" is indistinguishable from "has always been public", and the owner
+    # cannot tell how long something was exposed.
+    sh:property [
+        sh:path vox:publishedAt ;
+        sh:maxCount 1 ;
+        sh:datatype xsd:dateTime ;
+        sh:message "publishedAt must be a single xsd:dateTime."@en ;
+    ] .
+
+# --------------------------------------------------------------------------
+# Inference bookkeeping (P5).
+# --------------------------------------------------------------------------
+
+voxsh:RuleShape
+    a sh:NodeShape ;
+    sh:targetClass vox:Rule ;
+    rdfs:label "An inference rule is named and explained"@en ;
+    sh:property [
+        sh:path rdfs:label ;
+        sh:minCount 1 ;
+        sh:message "A rule must be named."@en ;
+    ] ;
+    # A materialized entailment that nobody can explain is indistinguishable from a
+    # bug in the writer. The comment is what makes the before/after reviewable.
+    sh:property [
+        sh:path rdfs:comment ;
+        sh:minCount 1 ;
+        sh:message "A rule must say what it entails and on what authority."@en ;
+    ] .
+
+voxsh:InferredStatementShape
+    a sh:NodeShape ;
+    sh:targetSubjectsOf vox:inferredBy ;
+    rdfs:label "An inferred statement is fully reified and attributed"@en ;
+    # All four are required together: a reified statement missing any one of them
+    # cannot be matched against the triple it describes, so it could neither be
+    # verified nor withdrawn.
+    sh:property [ sh:path rdf:subject   ; sh:minCount 1 ; sh:maxCount 1 ; sh:nodeKind sh:IRI ] ;
+    sh:property [ sh:path rdf:predicate ; sh:minCount 1 ; sh:maxCount 1 ; sh:nodeKind sh:IRI ] ;
+    sh:property [ sh:path rdf:object    ; sh:minCount 1 ; sh:maxCount 1 ; sh:nodeKind sh:IRI ] ;
+    sh:property [
+        sh:path vox:inferredBy ;
+        sh:minCount 1 ; sh:maxCount 1 ; sh:nodeKind sh:IRI ;
+        sh:message "An inferred statement must name the rule that produced it."@en ;
+    ] ;
+    sh:property [
+        sh:path prov:generatedAtTime ;
+        sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:dateTime ;
+        sh:message "An inferred statement must record when it was derived, so stale entailments can be found."@en ;
     ] .

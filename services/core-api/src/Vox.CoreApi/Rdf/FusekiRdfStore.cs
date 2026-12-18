@@ -215,6 +215,24 @@ public sealed class FusekiRdfStore : IRdfStore
         await UpdateClient().UpdateAsync(command.ToString(), cancellationToken);
     }
 
+    public async Task DeletePropertyAsync(
+        Uri subject, Uri predicate, Uri namedGraph, CancellationToken cancellationToken = default)
+    {
+        var command = new SparqlParameterizedString("""
+            WITH @graph
+            DELETE { @subject @predicate ?o }
+            WHERE  { @subject @predicate ?o }
+            """);
+        command.SetUri("graph", namedGraph);
+        command.SetUri("subject", subject);
+        command.SetUri("predicate", predicate);
+
+        await UpdateClient().UpdateAsync(command.ToString(), cancellationToken);
+
+        _logger.LogInformation(
+            "Removed {Predicate} from {Subject} in {Graph}", predicate, subject, namedGraph);
+    }
+
     public async Task DeleteConceptAsync(
         Uri concept, Uri namedGraph, CancellationToken cancellationToken = default)
     {

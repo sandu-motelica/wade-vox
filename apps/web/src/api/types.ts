@@ -149,3 +149,55 @@ export interface RecommendationResult {
   recommendations: Recommendation[];
   elapsedMilliseconds: number;
 }
+
+// -- P5: linked data, reasoning and the knowledge graph ---------------------
+
+export interface Topic {
+  uri: string;
+  title: string;
+  description: string;
+  concepts: number;
+}
+
+export interface GraphEdge {
+  source: string;
+  edge: string;
+  target: string;
+  targetLabel: string;
+  targetKind: "concept" | "page";
+  /** True when a rule derived this edge rather than a person asserting it. */
+  inferred: boolean;
+}
+
+export interface ConceptGraph {
+  concept: string;
+  language: string;
+  edges: GraphEdge[];
+}
+
+export interface ShareState {
+  uri: string;
+  isPublic: boolean;
+  publishedAt: string | null;
+  publicUrl: string | null;
+}
+
+export interface RuleDescription {
+  name: string;
+  uri: string | null;
+  triples: number;
+}
+
+export interface InferenceStatus {
+  collection: string;
+  rules: RuleDescription[];
+  pendingTotal: number;
+}
+
+export interface InferenceResult {
+  collection: string;
+  triplesAdded: number;
+  rounds: number;
+  byRule: RuleDescription[];
+  elapsedMilliseconds: number;
+}

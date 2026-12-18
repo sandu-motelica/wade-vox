@@ -1,0 +1,25 @@
+# Rule: skos:related is symmetric.
+#
+# Authority: SKOS Reference §8.1 — skos:related is an owl:SymmetricProperty.
+#
+# Why it is worth materializing: "related concepts" in the dashboard and the
+# neighbour features the recommender reads both start from one concept and look
+# outward. Without the symmetric closure, whether B appears among A's related
+# concepts depends on which of the two the curator happened to be editing.
+PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+
+CONSTRUCT {
+    ?b skos:related ?a .
+}
+WHERE {
+    ?a skos:related ?b .
+    FILTER NOT EXISTS { ?b skos:related ?a }
+
+    # SKOS S27 disjoins related from the hierarchical relations: two concepts may
+    # not be both related and broader/narrower. Asserting the symmetric twin of a
+    # statement that already violates that would spread the violation rather than
+    # report it, so those pairs are left alone for validation to catch.
+    FILTER NOT EXISTS { ?a skos:broaderTransitive ?b }
+    FILTER NOT EXISTS { ?b skos:broaderTransitive ?a }
+    FILTER (?a != ?b)
+}

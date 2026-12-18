@@ -14,6 +14,7 @@
  */
 
 import { api, getSettings, isSignedIn, saveSettings, signIn, signOut, VoxError } from './api.js';
+import { apply as applyTranslations, loadLanguage, setLanguage } from './i18n.js';
 
 const el = (id) => document.getElementById(id);
 
@@ -32,6 +33,7 @@ const ui = {
   newCollectionTitle: el('new-collection-title'),
   createCollection: el('create-collection'),
   saveSettings: el('save-settings'),
+  uiLanguage: el('ui-language'),
   settingsMessage: el('settings-message'),
   language: el('language'),
   minScore: el('min-score'),
@@ -56,6 +58,12 @@ let current = { preview: null, selected: new Set() };
 // --- start-up ---------------------------------------------------------------
 
 document.addEventListener('DOMContentLoaded', async () => {
+  // Before anything is rendered, so the popup never flashes English at a Romanian
+  // user on the way to being translated.
+  ui.uiLanguage.value = await loadLanguage();
+  applyTranslations();
+  ui.uiLanguage.addEventListener('change', () => void setLanguage(ui.uiLanguage.value));
+
   const settings = await getSettings();
   ui.baseUrl.value = settings.baseUrl;
   ui.userIdentifier.value = settings.userIdentifier;

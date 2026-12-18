@@ -19,10 +19,11 @@ a proposed match is a candidate until a person confirms it.
 
 ## Status
 
-**Phases P0 to P4 are complete.** The semantic foundation works end to end: RDF is
-stored persistently in Apache Jena Fuseki, SHACL validates every write, seventeen
-SPARQL queries drive real endpoints, and entity linking against Wikidata and DBpedia
-is live and reviewable.
+**Phases P0 to P5 are complete.** The semantic foundation works end to end: RDF is
+stored persistently in Apache Jena Fuseki, SHACL validates every write, twenty-two
+SPARQL queries drive real endpoints, four SKOS reasoning rules derive what the data
+already entails, and entity linking against Wikidata and DBpedia is live and
+reviewable.
 
 What runs today: a Chrome MV3 extension that captures a page or a selection, a
 FastAPI/spaCy service that extracts multi-word terms in English and Romanian, a Core
@@ -31,11 +32,22 @@ read-only recommendation microservice that ranks concepts from semantic structur
 declared interests and recorded behaviour and explains every score it gives, and a
 React dashboard for searching, editing, linking and discovering vocabulary.
 
-RDFa-rendered public pages, QR sharing and deployment are **not built yet**
-(phases P5–P7).
+P5 added the Linked Data surface. A collection can be published by its owner, after
+which every concept in it is dereferenceable at `/id/concept/{id}` to anyone, with no
+sign-in, as HTML+RDFa, Turtle, JSON-LD or RDF/XML from the same identifier. Withdrawing
+publication stops the URL resolving and touches no data. What a published page
+discloses is constrained three times over — scope, a CONSTRUCT allow-list, and a record
+type with no field for an owner, an interaction or a preference.
 
-**284 automated tests, all passing**, plus 25 end-to-end checks against the live
-stack. Extraction quality is measured against a hand-annotated evaluation set rather
+P5 also added SKOS reasoning (materialized per collection graph, never dataset-wide,
+so inference can never become a disclosure channel between accounts), an interactive
+knowledge-graph view that draws derived edges differently from asserted ones, and
+**Romanian and English localization of both the dashboard and the extension**.
+
+QR sharing and deployment are **not built yet** (phases P6–P7).
+
+**304 automated tests, all passing**, plus 25 end-to-end checks and 36 Linked Data
+validation checks against the live stack. Extraction quality is measured against a hand-annotated evaluation set rather
 than asserted — see
 `tests/fixtures/evaluation/ANNOTATION-GUIDE.md` for what that measurement is and is
 not worth.
@@ -104,7 +116,8 @@ python -m venv .venv-tools && ./.venv-tools/Scripts/pip install pyshacl==0.40.2
 semantic/      the heart of the project
   ontology/      the VoX vocabulary — only terms SKOS and friends do not already have
   shapes/        SHACL shapes, enforced before every write
-  queries/       seventeen versioned SPARQL queries, each with its expected result
+  queries/       twenty-two versioned SPARQL queries, each with its expected result
+  rules/         four SKOS/RDFS inference rules as SPARQL CONSTRUCTs, each citing its authority
   seed/          demo collection and the shared public taxonomy, with verified QIDs
 services/
   core-api/            ASP.NET Core 10 + dotNetRDF. The only writer to the graph

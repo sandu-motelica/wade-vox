@@ -23,8 +23,8 @@ Source: <https://profs.info.uaic.ro/sabin.buraga/teach/courses/wade/projects/ind
 | V02 | Extracts vocabulary from an HTML document | AngleSharp parsing with no requester registered (inert, no network), boilerplate and form removal, then spaCy over the extracted blocks | DONE | Five real public pages, EN and RO, 2.3%–7.6% of HTML kept as text (docs/test-evidence/P2-verification-run.md §1); 23 `HtmlParsingTests`, most asserting that scripts, navigation, forms, ads, cookie banners, hidden text and citation markers are *absent*; `Parsing_makes_no_network_request` (docs/test-evidence/P2-verification-run.md §4) |
 | V03 | Vocabularies are multilingual | SKOS language-tagged labels (EN/RO), at most one `skos:prefLabel` per language enforced by SHACL; label resolution with explicit fallback; per-language NLP models | DONE | Extraction now runs in both languages on real pages, with Romanian-specific handling for enclitic definite articles, cedilla/comma-below diacritics and the capitalisation that defeats the lemmatizer (docs/test-evidence/P2-verification-run.md §3); 32 language tests; `q02` returns one concept denoted in EN and RO; `q08` reports coverage gaps |
 | V04 | Each term is associated with a knowledge model: taxonomy, schema.org, DBpedia and/or Wikidata | `vox:ConceptMapping` with target IRI, source, method, score, status, explanation and provenance; SKOS relation materialised only on confirmation or manual entry | DONE | Context-aware ranking over live Wikidata and DBpedia with per-signal explainable scores (`GET …/concepts/{id}/candidates`); confirm, reject and manual correction (`POST …/mappings`), each written with `prov:generatedAtTime`, `prov:wasAttributedTo` and `vox:mappingMethod`. Observed ranking and exported provenance in docs/test-evidence/P3-verification-run.md §3; 17 `TermManagementTests` and 7 `DisambiguationTests`. A rejection is stored, not deleted, so a refused candidate is not re-proposed; only confirmed and manual mappings are exported |
-| V05 | At least one prototype application focused on a specific domain | Domain: Learning & Research | PARTIAL | Domain fixed in `VoX_Implementation_Plan.md` §1; seed data is a research-domain concept scheme. P3 added the dashboard (`apps/web/`, React + TypeScript + Vite): sign-in, collection management, term search/filter/edit/delete and the candidate-review workflow. It type-checks and builds, and every endpoint it calls is covered by HTTP tests. P4 added the recommendations and profile screens. **The running UI is now screenshotted** — Chrome reached the dev server this phase, where it could not in P2/P3 — see `docs/test-evidence/P4-screenshots/`, including a score decomposition that sums to the displayed figure. Still PARTIAL: the domain prototype itself is thin, being a seed scheme and a 20-concept public taxonomy rather than a substantial research vocabulary |
-| V06 | Internationalization aspects taken into consideration | Language tags throughout RDF, explicit fallback rather than silent substitution, closed language list validated before query time, Unicode preserved; detection treats a page's `lang` as a hint, not the truth | PARTIAL | `q01` returns `usedFallback` per row; unsupported tag returns 400, not an empty result; a page declaring `lang="en"` with Romanian text is analysed as Romanian, and both verdicts are reported (docs/test-evidence/P2-verification-run.md §3). P3 stores the knowledge source's own labels and definitions on confirmation, in whatever languages it supplies, so a Romanian reader gets the Romanian label Wikidata knows. **Both client interfaces are still English-only** — UI i18n remains outstanding. Term search folds case but not diacritics (SPARQL 1.1 has no normalization function): `baza` does not match `bază`, recorded in `q13-search-terms.rq` and the user guide |
+| V05 | At least one prototype application focused on a specific domain | Domain: Learning & Research | PARTIAL | Domain fixed in `VoX_Implementation_Plan.md` §1; seed data is a research-domain concept scheme. P3 added the dashboard (`apps/web/`, React + TypeScript + Vite): sign-in, collection management, term search/filter/edit/delete and the candidate-review workflow. It type-checks and builds, and every endpoint it calls is covered by HTTP tests. P4 added the recommendations and profile screens. **The running UI is now screenshotted** — Chrome reached the dev server this phase, where it could not in P2/P3 — see `docs/test-evidence/P4-screenshots/`, including a score decomposition that sums to the displayed figure. Still PARTIAL: the domain prototype itself is thin, being a seed scheme and a **54-concept** public taxonomy rather than a substantial research vocabulary. P5 expanded it from 20 and gave it the hierarchy it lacked, and added the knowledge-graph view (`P5-screenshots/01-knowledge-graph-en.jpg`) |
+| V06 | Internationalization aspects taken into consideration | Language tags throughout RDF, explicit fallback rather than silent substitution, closed language list validated before query time, Unicode preserved; detection treats a page's `lang` as a hint, not the truth | PARTIAL | `q01` returns `usedFallback` per row; unsupported tag returns 400, not an empty result; a page declaring `lang="en"` with Romanian text is analysed as Romanian, and both verdicts are reported (docs/test-evidence/P2-verification-run.md §3). P3 stores the knowledge source's own labels and definitions on confirmation, in whatever languages it supplies, so a Romanian reader gets the Romanian label Wikidata knows. P5 **localized both client interfaces** into Romanian and English: the dashboard through `apps/web/src/i18n.tsx` (a typed dictionary whose key type is derived from the English one, so a key missing in Romanian fails the build rather than silently rendering English) with a switch in the header that persists and honours `navigator.languages` on first visit; the extension through `_locales/` for the strings Chrome itself renders (name, description, toolbar tooltip) plus `apps/extension/src/i18n.js` with its own switch, because `chrome.i18n` follows the *browser's* UI language and cannot be changed from inside an extension. Interface language is deliberately independent of content language — reading an English vocabulary through a Romanian interface is a normal thing to want, and the graph view exposes both selectors side by side (`P5-screenshots/02-knowledge-graph-ro.jpg`). Term search folds case but not diacritics (SPARQL 1.1 has no normalization function): `baza` does not match `bază`, recorded in `q13-search-terms.rq` and the user guide |
 
 ## B. Requirements taken from the official requirements & deliverables page (G01–G11)
 
@@ -35,8 +35,8 @@ Source: <https://profs.info.uaic.ro/sabin.buraga/teach/courses/wade/web-projects
 | G01 | (Micro-)service-based web application | Core API, NLP service, Recommendation service and Fuseki as separate containers on an internal network | DONE | **Four containers** run and report healthy. The NLP service publishes no port, holds no credentials and is not given the store's address; the recommendation service has the query endpoint only. "The Core API is the only writer" is therefore structural in both directions rather than a convention. The dashboard calls the recommender directly, not through the Core API, so neither service depends on the other being up (`docs/architecture/c4-container.md`) |
 | G02 | Mandatory micro-service giving content-based recommendations using tags, user profile and user behaviour | Dedicated `services/recommendation-api`, read-only SPARQL access | DONE | Separate image and process on port 8082, with **no update or graph-store setting and no code that could use one** (`FusekiReadOptions`). All three required inputs are real and separately weighted: tags (SKOS scheme, neighbours and confirmed `skos:exactMatch` identifiers, `q15`), profile (weighted topic preferences and language, `q16`) and behaviour (time-decayed interactions by kind, `q17`), combined 0.50/0.30/0.20 with renormalisation when a signal has no evidence. Method adapted from the recommended paper, arXiv:1203.0332, with every divergence recorded in `docs/architecture/recommendation-method.md`. 42 tests; 25 end-to-end checks over live HTTP (`tests/integration/recommendation_e2e.py`); contract in `contracts/openapi-recommendation.yaml`; evidence in docs/test-evidence/P4-verification-run.md |
 | G03 | All data managed by the application described in RDF, based on existing knowledge models | Fuseki/TDB2 is the only domain store, no SQL anywhere; SKOS, Schema.org, Dublin Core Terms and PROV-O reused, own `vox:` vocabulary only where no standard term exists | DONE (for the data that exists today) | Persistence gate: 414 triples survived container **destruction and recreation** (`docs/test-evidence/P1-integration-run.md` §8); write path in `VocabularyWriteService`; `docs/spike/P1-rdf-store.md` |
-| G04 | Queries must use SPARQL | Seventeen versioned, parameterized queries in files, executed by the Core API; property paths, aggregation, `EXISTS`/`NOT EXISTS` filtering and CONSTRUCT all used | DONE (for the features that exist today) | Every read endpoint is served by a query file; all thirteen execute against Fuseki (`Every_query_in_the_library_executes_against_the_store`) and against rdflib (`tests/integration/check_queries.py`). P3 added `q12` (account lookup) and `q13` (term search), the latter applying the dashboard's text search and status filter **inside SPARQL** rather than in application code. P4 added `q14`–`q17` (candidate pool, concept features, user preferences, user interactions), which are what the recommendation service ranks from: there is no fallback list and nothing hard-coded, so every recommendation traces to rows read from the store |
-| G05 | Valid HTML output plus schema.org and RDFa constructs | Server-rendered public resource pages | NOT DONE | Planned P5 |
+| G04 | Queries must use SPARQL | **Twenty-two** versioned, parameterized queries plus four inference rules, all in files, executed by the Core API; property paths, aggregation, `EXISTS`/`NOT EXISTS` filtering and CONSTRUCT all used | DONE (for the features that exist today) | Every read endpoint is served by a query file; all thirteen execute against Fuseki (`Every_query_in_the_library_executes_against_the_store`) and against rdflib (`tests/integration/check_queries.py`). P3 added `q12` (account lookup) and `q13` (term search), the latter applying the dashboard's text search and status filter **inside SPARQL** rather than in application code. P4 added `q14`–`q17` (candidate pool, concept features, user preferences, user interactions), which are what the recommendation service ranks from: there is no fallback list and nothing hard-coded, so every recommendation traces to rows read from the store. P5 added `q18`–`q22` (public collections, public resource, concept graph, topic catalogue, and the CONSTRUCT allow-list that defines what publication discloses) and `semantic/rules/r01`–`r04`, which are SPARQL CONSTRUCTs loaded by the same library. All 22 are checked by `tests/integration/check_queries.py` |
+| G05 | Valid HTML output plus schema.org and RDFa constructs | Server-rendered public resource pages at `/id/concept/{id}`, with content negotiation | DONE | `GET /id/concept/{id}` serves HTML+RDFa 1.1, Turtle, JSON-LD and RDF/XML from one identifier. Validated by `tests/integration/validate_linked_data.py`, **36 checks, all passing**: the HTML parses under html5lib **strict**; **pyRdfa 3.6.3 extracts 16 triples**; every SKOS statement in the RDFa is backed by the Turtle; `schema:DefinedTerm` and `schema:DefinedTermSet` are checked against schema.org's live published type list. Two defects the validator caught were fixed: pyRdfa needed an explicit `media_type` (without it the page parses as XML and extraction silently yields zero), and the page was emitting both `http://schema.org/name` and `https://schema.org/...` until `schema:` was declared explicitly. Evidence: `docs/test-evidence/P5-verification-run.md` §7 |
 | G06 | Each resource of interest exposed and shared via generated URL and/or QR code | Opaque, stable URIs under a configurable `VOX_BASE_URI`; export in four serializations | PARTIAL | `docs/architecture/uri-policy.md`, `VoxUri`; export endpoint works. Content negotiation on `/id/{type}/{id}` and QR are P5 |
 | G07 | REST and/or GraphQL API, documented with OpenAPI, with usage examples | REST + OpenAPI contract in `contracts/openapi.yaml` | PARTIAL | Updated to 0.3.0-P3: **17 paths, 33 schemas**, HTTP bearer security scheme, and 400/401/404/409/422/503 documented with examples. Validated by `openapi-spec-validator`, and — new in P3 — by `ContractTests`, which reads the routes from the **running application** and asserts the two match in both directions. That test exists because a working P2 endpoint was silently absent from the contract after a duplicate YAML key overwrote it. P4 raised it to **0.4.0-P4** (20 paths, 38 schemas) with the profile and interaction endpoints, and added a second document, `contracts/openapi-recommendation.yaml` (0.1.0-P4), for the independently deployable recommendation service — which has its own `ContractTests` pair, matching the Core API's. Covers the implemented surface only; graph and sharing endpoints are P5 |
 | G08 | Web engineering practice: documentation, TDD, modularity, bug reporting, source control | xUnit + pytest + GitHub Actions CI in five jobs (semantic assets, Core API against a real triple store, NLP service with both spaCy models, extension manifest and injection gates, compose build with a persistence gate and a stack health gate) | PARTIAL | `.github/workflows/ci.yml`; **284 tests, all passing, none skipped** (182 Core API + 42 Recommendation API + 60 NLP; docs/test-evidence/P4-verification-run.md), plus 25 end-to-end checks against the live stack. Extraction quality is measured against a hand-annotated gold set rather than asserted. Sixteen defects found and fixed during P3 are listed with how each surfaced (§6). Wiki and issue tracking not yet published |
@@ -456,3 +456,142 @@ rather than being handed to a stranger.
   both directions.
 - The profile graph must stay out of the recommendable candidate scope, so a stray
   profile triple can never become a recommendable concept.
+
+---
+
+## J. Phase P5 summary
+
+**Linked Data, SHACL and semantic reasoning.** Evidence:
+`docs/test-evidence/P5-verification-run.md` and `docs/test-evidence/P5-screenshots/`.
+
+### Status after P5
+
+| Status | Count | Requirements |
+|---|---|---|
+| DONE | **9** | V02, V03, V04, G01, G02, G03, G04, G05, G09 |
+| PARTIAL | **6** | V01, V05, V06, G06, G07, G08 |
+| NOT DONE | **2** | G10, G11 |
+
+Counted from the rows above, not estimated. P4 ended 8 / 6 / 3.
+
+### Changed status in P5
+
+| Requirement | Was | Now | Why |
+|---|---|---|---|
+| G05 HTML + schema.org + RDFa | NOT DONE | **DONE** | Dereferenceable resource pages with RDFa 1.1 and Schema.org, validated by html5lib strict, pyRdfa and schema.org's own type list — 36 checks |
+
+### Strengthened without changing status
+
+| Requirement | What P5 added |
+|---|---|
+| V05 domain prototype | Public taxonomy 20 → **54 concepts** with a real hierarchy; the knowledge-graph view with filtering and navigation. Still PARTIAL: 54 concepts is a teaching vocabulary, not a research one |
+| V06 internationalization | **Both interfaces localized** into Romanian and English, with interface language separate from content language. Still PARTIAL: diacritic-insensitive search remains unsolved (SPARQL 1.1 has no normalization function), and the NLP service's own messages are not translated |
+| G06 resource sharing | `/id/concept/{id}` is the shared URL, created by an explicit owner decision and revocable; the data is still exported in four serializations. Still PARTIAL: no QR code, and only concepts dereference — collections do not yet have their own page |
+| G07 OpenAPI | Raised to **0.5.0-P5**: five new paths (`/id/concept/{id}`, visibility ×2, inferences ×2, graph, topics), six new schemas. Both contract tests still pass in both directions |
+| G08 practice | **304 automated tests** (202 + 42 + 60), up from 284; two new integration gates; ten defects recorded with how each surfaced |
+
+### The reasoning requirement, specifically
+
+The brief asked for SKOS/RDFS reasoning with *demonstrated* inferences, before-and-after
+examples, and inferred relations used in *real* functionality. All three are evidenced
+in §4 and §5 of the verification run:
+
+- **Before/after** on a purpose-built fixture: 17 triples added in 2 rounds, listed
+  individually with the rule that produced each.
+- **Authority stated per rule.** r01 is SKOS §8.1, r02 is S22/S23, r03 is the symmetry
+  of `skos:related` with the S27 disjointness respected. **r04 is not a SKOS entailment**
+  and says so in its own header and in the ontology.
+- **Used for real:** the recommender's neighbour features went 15 → 118 over the public
+  taxonomy, and the graph view marks derived edges dashed so an inference remains
+  auditable rather than passing as something a person asserted.
+
+### Decisions recorded
+
+- **Reasoning is materialized per collection graph, never dataset-wide.** A reasoner over
+  the union default graph could entail a triple in one user's collection from another
+  user's data, which would turn inference into a disclosure channel between accounts.
+  This is why there is no Fuseki dataset reasoner in the stack and no route that reasons
+  over more than one graph.
+- **Visibility lives in the catalog graph, beside the ownership edge** — never in the
+  collection's own graph. A collection must not be able to assert that it is public,
+  because that assertion is the thing publication is decided on.
+- **404 covers both "no such concept" and "not published".** Distinguishing them would
+  let anyone enumerate private collections by probing identifiers and reading status codes.
+- **`Accept: */*` is answered with Turtle, not HTML.** A client expressing no preference
+  at a resource IRI is far more likely to be a data client than a browser.
+- **The public taxonomy is materialized by the Core API at start-up**, not by the load
+  script, because the Core API is the only writer to the triple store and the taxonomy
+  belongs to no user who could trigger it.
+- **Identifiers resolved from Wikipedia article titles, not label search.** An enwiki
+  title is a unique key by construction, so the mapping needs no tie-breaking heuristic.
+  One of 35 did not resolve and was dropped rather than guessed.
+- **Interface language is independent of content language**, in both clients.
+
+### The legacy ownership issue — confirmed resolved
+
+P4 replaced the derived owner IRI with a minted one. P5 re-confirms it rather than
+assuming it:
+
+- `ProfileAndOwnershipTests` passes in the 202-test run, including
+  `Two_accounts_registered_with_the_same_name_in_turn_do_not_share_data` (owner IRIs
+  differ rather than being a function of the name) and the orphan test (a collection
+  written under a legacy derived IRI stays unreadable — the safe direction to fail in).
+- `docs/architecture/uri-policy.md` **had been left stating the opposite** — that "the
+  pseudonymous identifier maps deterministically to one `schema:Person` resource" — which
+  was true in P3 and false from P4. The section is rewritten to describe the defect, the
+  minted IRI, and the one thing still derived from the identifier: the `vox:Account`
+  resource a login looks up, which has to be, because the identifier is the key the
+  lookup has.
+
+### Defects found and fixed during P5
+
+Ten, listed with how each surfaced in `P5-verification-run.md` §11. The one worth
+reading is **#9**: `r04-scheme-membership` filtered only the scheme being added rather
+than any scheme, so in a graph holding several schemes it granted a concept a second
+membership — putting SPARQL into "Data systems" when run over the public taxonomy,
+exactly the situation its own header said it must not be run in. SKOS permits a concept
+in two schemes, so no validator complained; it simply made a topic mean something its
+curator had not said. It was caught by the recommendation end-to-end gate reporting a
+candidate pool of 55 where 54 was expected.
+
+### Known limitations after P5
+
+- **Only concepts dereference.** `/id/collection/{id}` and `/id/page/{id}` are not
+  implemented, so the "In" link on a resource page points at an IRI that does not
+  resolve. The publication machinery is per collection; only the page is missing.
+- **The public resource page does not mark inferred relations.** The graph view does,
+  but `q22` does not carry the provenance flag, so a reader of the public page cannot
+  tell a derived `skos:broader` from an asserted one.
+- **Reasoning is manual per collection.** An owner must press the button; nothing
+  re-materializes after a later edit, so a collection can drift out of date until it is
+  run again. Only the public taxonomy is materialized automatically, at start-up.
+- **No incremental retraction.** Rules only add. If a user deletes an asserted
+  `skos:narrower`, the inferred `skos:broader` and the transitive closure built on it
+  stay until the graph is reloaded. Nothing in the UI says so.
+- **The NLP service's messages are not localized**, and neither are API error titles,
+  which both clients display verbatim. Interface localization covers the two front ends
+  only.
+- **Diacritic-insensitive search is still unsolved** (V06): `baza` does not match `bază`.
+- **Manual extension validation is partial.** The extension builds (13 files) and its
+  locale files are checked into the build's completeness gate, but it was not loaded
+  into Chrome and driven through a capture this phase; the popup's Romanian rendering is
+  unverified in the browser.
+- **Schema.org validation used the published type list, not the Rich Results Test.**
+  Google's validator is not reachable from an automated local run, so `DefinedTerm` and
+  `DefinedTermSet` are confirmed to exist as real Schema.org types rather than confirmed
+  to produce a rich result.
+- **W3C's Nu HTML validator was not used.** Validation was done locally with html5lib in
+  strict mode, which parses the document and reports errors, but it is not the same tool
+  and does not check every conformance rule the W3C service does.
+
+### What P6 must not break
+
+- Reasoning stays per named graph. No dataset-level reasoner, no rule run over a union.
+- Visibility stays in the catalog graph; nothing may let a collection assert its own
+  publication.
+- The three privacy layers behind `/id/`: scope, the `q22` allow-list, and the
+  `PublicResource` record shape. Adding a field to that record is a publication decision.
+- 404 must keep covering both the missing and the unpublished case.
+- `/id/` must stay outside `/api/v1/` and keep its anonymous read.
+- The key type derived from the English dictionary, so a missing Romanian string stays a
+  build failure rather than a silent English fallback.

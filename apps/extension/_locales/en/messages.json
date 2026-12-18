@@ -1,0 +1,14 @@
+{
+  "extensionName": {
+    "message": "VoX — Web Vocabulary Extractor",
+    "description": "The extension's name, shown in the browser's extension list."
+  },
+  "extensionDescription": {
+    "message": "Extract a personal, multilingual vocabulary from the pages you read, linked to Wikidata and DBpedia.",
+    "description": "Shown under the name in the extension list."
+  },
+  "actionTitle": {
+    "message": "Extract vocabulary from this page",
+    "description": "The toolbar button's tooltip."
+  }
+}

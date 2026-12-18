@@ -1,0 +1,34 @@
+# q21 — The topics a user can declare an interest in, read from the store.
+#
+# Purpose: replaces a hard-coded list in the dashboard. Until P5 the profile screen
+# shipped five topic IRIs as a TypeScript constant, which meant the set of declarable
+# interests lived in the client, could drift from the taxonomy, and could not grow
+# without a rebuild of the front end.
+#
+# Every concept scheme that is visible to the caller is a declarable topic. Scoping
+# does the work: run against the public taxonomy graph it yields the shared topics,
+# and run against a caller's own scope it additionally yields their collections, so a
+# user can declare an interest in their own vocabulary.
+#
+# Parameters: ?lang.
+#
+# A scheme is titled with dcterms:title, not skos:prefLabel. SKOS gives prefLabel no
+# domain, so either would parse, but the project's ConceptSchemeShape requires a title
+# and the writer asserts one -- a query asking for prefLabel here returned zero rows
+# and looked like "no topics exist" rather than like a wrong predicate.
+#
+# Expected on the public taxonomy with ?lang = "en": 5 rows, one per scheme.
+
+PREFIX skos:    <http://www.w3.org/2004/02/skos/core#>
+PREFIX dcterms: <http://purl.org/dc/terms/>
+
+SELECT ?topic ?label ?description (COUNT(DISTINCT ?concept) AS ?conceptCount)
+WHERE {
+  ?topic a skos:ConceptScheme ;
+         dcterms:title ?label .
+  FILTER (lang(?label) = ?lang)
+  OPTIONAL { ?topic dcterms:description ?description FILTER (lang(?description) = ?lang) }
+  OPTIONAL { ?concept skos:inScheme ?topic }
+}
+GROUP BY ?topic ?label ?description
+ORDER BY DESC(?conceptCount) ?label

@@ -1,0 +1,55 @@
+# q20 — One concept's semantic neighbourhood, as nodes and edges.
+#
+# Purpose: the knowledge-graph view. Returns the concept, everything one SKOS step
+# away, and the source pages the concept was found on, each row already carrying the
+# label in the requested language so the client renders rather than resolves.
+#
+# ?inferred marks whether the edge was asserted by a person or materialized by one of
+# the rules in semantic/rules/. The visualization draws the two differently, because a
+# user who moved a concept should be able to see which links they made and which the
+# system derived -- an inference that looks identical to an assertion is an inference
+# nobody can audit.
+#
+# Parameters: ?concept (IRI), ?lang.
+#
+# Expected on seed data with ?concept = id:semantic-web, ?lang = "en": 3 rows
+# (measured; the demo concept has three one-step neighbours and no page rows that
+# carry an English page name).
+
+PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+PREFIX vox:  <https://example.org/vox/vocab#>
+PREFIX schema: <https://schema.org/>
+PREFIX rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+
+SELECT DISTINCT ?source ?edge ?target ?targetLabel ?targetKind ?inferred
+WHERE {
+  {
+    # Hierarchy and association, in both directions, one step only. The transitive
+    # closure is materialized and available, but a graph view that drew it would be
+    # unreadable: every ancestor would connect to every descendant.
+    VALUES ?edge { skos:broader skos:narrower skos:related }
+    ?concept ?edge ?target .
+    ?target skos:prefLabel ?targetLabel .
+    FILTER (lang(?targetLabel) = ?lang)
+    BIND (?concept AS ?source)
+    BIND ("concept" AS ?targetKind)
+    BIND (EXISTS {
+      ?statement rdf:subject ?concept ; rdf:predicate ?edge ; rdf:object ?target ;
+                 vox:inferredBy ?rule .
+    } AS ?inferred)
+  }
+  UNION
+  {
+    # Where the term was actually seen. This is what makes the view a map of the
+    # user's own reading rather than an abstract taxonomy.
+    ?occurrence vox:denotesConcept ?concept ;
+                vox:onPage ?target .
+    OPTIONAL { ?target schema:name ?pageName }
+    BIND (COALESCE(?pageName, STR(?target)) AS ?targetLabel)
+    BIND (?concept AS ?source)
+    BIND (vox:onPage AS ?edge)
+    BIND ("page" AS ?targetKind)
+    BIND (false AS ?inferred)
+  }
+}
+ORDER BY ?targetKind ?targetLabel

@@ -1,0 +1,39 @@
+# Rule: skos:broader and skos:narrower are inverse properties.
+#
+# Authority: SKOS Reference §8.1 — skos:narrower is owl:inverseOf skos:broader.
+# This is a genuine SKOS entailment, not a VoX convention.
+#
+# Why it is worth materializing: curators state the direction that is natural to
+# them. Someone building a hierarchy top-down writes narrower; someone filing a new
+# term under an existing one writes broader. A query that looks only for broader
+# silently misses half the hierarchy, and the half it misses depends on who typed it.
+#
+# Each UNION branch binds a different pair of variables, so the branch that matched
+# emits exactly one triple and the other template line stays unbound and produces
+# nothing. Written the obvious way -- one template emitting both directions -- the
+# rule re-states the triple it was triggered by, and the count of "inferred" triples
+# comes out twice what was actually added.
+#
+# Expected: one inferred triple per asserted statement whose inverse is absent.
+PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+
+CONSTRUCT {
+    ?missingBroader  skos:broader  ?hasNarrower .
+    ?missingNarrower skos:narrower ?hasBroader .
+}
+WHERE {
+    {
+        ?hasNarrower skos:narrower ?missingBroader .
+        FILTER NOT EXISTS { ?missingBroader skos:broader ?hasNarrower }
+        # A concept is never its own broader term. SKOS forbids it (S27: the
+        # hierarchy is acyclic), but data can say anything, and a self-loop here
+        # would be copied straight into the transitive rule and loop there instead.
+        FILTER (?hasNarrower != ?missingBroader)
+    }
+    UNION
+    {
+        ?hasBroader skos:broader ?missingNarrower .
+        FILTER NOT EXISTS { ?missingNarrower skos:narrower ?hasBroader }
+        FILTER (?hasBroader != ?missingNarrower)
+    }
+}

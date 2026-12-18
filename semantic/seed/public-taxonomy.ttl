@@ -234,3 +234,323 @@ id:pub-web-accessibility a skos:Concept ;
     skos:inScheme id:topic-trust-and-access ;
     skos:related id:pub-css ;
     skos:exactMatch wd:Q808932 .
+
+
+# ==========================================================================
+# P5 expansion.
+#
+# Thirty-four further concepts, and the hierarchy that was missing. The P4 pool
+# was flat: twenty concepts, five broader links between them and nothing deeper,
+# which meant the SKOS reasoning added in P5 had almost nothing to work on and the
+# "related concepts" view had almost nothing to show.
+#
+# Provenance of the external identifiers, which differs from the method used above
+# and is better. Each wd: identifier here was resolved from an **English Wikipedia
+# article title** through the Wikidata API (action=wbgetentities, sites=enwiki) on
+# 2026-12-17. An enwiki title is a unique key by construction -- one article, one
+# Wikidata item -- so the mapping needs no tie-breaking heuristic at all, where the
+# label search used in P4 needed one and a wrong tie-break would write a false
+# skos:exactMatch into a published vocabulary. Thirty-five titles were submitted;
+# thirty-four resolved. "Lemmatisation" did not resolve to an item and is therefore
+# absent from this file rather than present with a guessed identifier.
+#
+# Romanian labels: where Wikidata carries a Romanian label the term here agrees with
+# it. Where it does not -- noted per concept -- the Romanian is project-originated
+# translation, CC BY 4.0, and is marked as such rather than presented as sourced.
+#
+# Diacritics are written with comma-below (ș, ț), the correct Romanian forms.
+# ==========================================================================
+
+# -- Semantic Web ----------------------------------------------------------
+
+id:pub-semantic-web a skos:Concept ;
+    skos:prefLabel "Semantic Web"@en , "Web semantic"@ro ;
+    skos:definition "An extension of the web in which data carries machine-readable meaning."@en ;
+    skos:definition "O extensie a web-ului în care datele poartă un înțeles interpretabil de mașini."@ro ;
+    skos:inScheme id:topic-semantic-web ;
+    skos:narrower id:pub-rdf , id:pub-linked-data , id:pub-knowledge-graph ;
+    skos:exactMatch wd:Q54837 .
+
+id:pub-rdf a skos:Concept ;
+    skos:prefLabel "Resource Description Framework"@en , "Resource Description Framework"@ro ;
+    skos:altLabel "RDF"@en , "RDF"@ro ;
+    skos:definition "A model that states facts as subject-predicate-object triples."@en ;
+    skos:definition "Un model care exprimă fapte ca triplete subiect-predicat-obiect."@ro ;
+    skos:inScheme id:topic-semantic-web ;
+    skos:narrower id:pub-rdfa ;
+    skos:related id:pub-sparql , id:pub-triplestore ;
+    skos:exactMatch wd:Q54872 .
+
+id:pub-rdfa a skos:Concept ;
+    skos:prefLabel "RDFa"@en , "RDFa"@ro ;
+    skos:definition "Attributes that embed RDF statements inside HTML markup."@en ;
+    skos:definition "Atribute care încorporează afirmații RDF în marcajul HTML."@ro ;
+    skos:inScheme id:topic-semantic-web ;
+    skos:related id:pub-html ;
+    skos:exactMatch wd:Q507673 .
+
+id:pub-linked-data a skos:Concept ;
+    skos:prefLabel "Linked data"@en , "Date interconectate"@ro ;
+    skos:definition "Publishing data so that identifiers resolve and datasets can be joined."@en ;
+    skos:definition "Publicarea datelor astfel încât identificatorii să se poată dereferenția."@ro ;
+    skos:inScheme id:topic-semantic-web ;
+    skos:related id:pub-uri ;
+    skos:exactMatch wd:Q515701 .
+
+id:pub-knowledge-graph a skos:Concept ;
+    skos:prefLabel "Knowledge graph"@en , "Graf de cunoștințe"@ro ;
+    skos:definition "A graph of entities and the relationships between them."@en ;
+    skos:definition "Un graf de entități și relațiile dintre ele."@ro ;
+    skos:inScheme id:topic-semantic-web ;
+    skos:related id:pub-ontology , id:pub-graph-database ;
+    skos:exactMatch wd:Q33002955 .
+
+id:pub-ontology a skos:Concept ;
+    skos:prefLabel "Ontology"@en , "Ontologie"@ro ;
+    skos:definition "A formal account of the classes and relations in a domain."@en ;
+    skos:definition "O descriere formală a claselor și relațiilor dintr-un domeniu."@ro ;
+    skos:inScheme id:topic-semantic-web ;
+    skos:narrower id:pub-owl ;
+    skos:exactMatch wd:Q324254 .
+
+id:pub-triplestore a skos:Concept ;
+    # Wikidata carries no Romanian label for this item; the Romanian below is a
+    # project translation.
+    skos:prefLabel "Triplestore"@en , "Depozit de triplete"@ro ;
+    skos:definition "A database built to store and query RDF triples."@en ;
+    skos:definition "O bază de date construită pentru a stoca și interoga triplete RDF."@ro ;
+    skos:inScheme id:topic-semantic-web ;
+    skos:related id:pub-database ;
+    skos:exactMatch wd:Q3539533 .
+
+id:pub-uri a skos:Concept ;
+    skos:prefLabel "Uniform Resource Identifier"@en , "Identificator uniform de resursă"@ro ;
+    skos:altLabel "URI"@en , "URI"@ro ;
+    skos:definition "A string that identifies a resource, which may also locate it."@en ;
+    skos:definition "Un șir care identifică o resursă și o poate și localiza."@ro ;
+    skos:inScheme id:topic-semantic-web ;
+    skos:exactMatch wd:Q61694 .
+
+# -- Web platform ----------------------------------------------------------
+
+id:pub-www a skos:Concept ;
+    skos:prefLabel "World Wide Web"@en , "World Wide Web"@ro ;
+    skos:definition "The system of interlinked hypertext documents served over the internet."@en ;
+    skos:definition "Sistemul de documente hipertext interconectate servite prin internet."@ro ;
+    skos:inScheme id:topic-web-platform ;
+    skos:narrower id:pub-html , id:pub-web-browser , id:pub-web-server ;
+    skos:exactMatch wd:Q466 .
+
+id:pub-html a skos:Concept ;
+    skos:prefLabel "HTML"@en , "HTML"@ro ;
+    skos:definition "The markup language that gives web documents their structure."@en ;
+    skos:definition "Limbajul de marcare care dă structură documentelor web."@ro ;
+    skos:inScheme id:topic-web-platform ;
+    skos:narrower id:pub-dom ;
+    skos:related id:pub-css ;
+    skos:exactMatch wd:Q8811 .
+
+id:pub-dom a skos:Concept ;
+    skos:prefLabel "Document Object Model"@en , "Document Object Model"@ro ;
+    skos:altLabel "DOM"@en , "DOM"@ro ;
+    skos:definition "The tree a browser builds from a document, which scripts can change."@en ;
+    skos:definition "Arborele pe care un browser îl construiește dintr-un document."@ro ;
+    skos:inScheme id:topic-web-platform ;
+    skos:related id:pub-javascript ;
+    skos:exactMatch wd:Q2093 .
+
+id:pub-javascript a skos:Concept ;
+    # No Romanian label on Wikidata; the name is not translated in Romanian usage.
+    skos:prefLabel "JavaScript"@en , "JavaScript"@ro ;
+    skos:definition "The programming language browsers run."@en ;
+    skos:definition "Limbajul de programare pe care îl execută browserele."@ro ;
+    skos:inScheme id:topic-web-platform ;
+    skos:exactMatch wd:Q2005 .
+
+id:pub-web-browser a skos:Concept ;
+    skos:prefLabel "Web browser"@en , "Navigator web"@ro ;
+    skos:definition "The program that fetches, renders and lets a person use web pages."@en ;
+    skos:definition "Programul care aduce, redă și permite utilizarea paginilor web."@ro ;
+    skos:inScheme id:topic-web-platform ;
+    skos:exactMatch wd:Q6368 .
+
+id:pub-web-server a skos:Concept ;
+    skos:prefLabel "Web server"@en , "Server web"@ro ;
+    skos:definition "The program that answers HTTP requests with representations."@en ;
+    skos:definition "Programul care răspunde cererilor HTTP cu reprezentări."@ro ;
+    skos:inScheme id:topic-web-platform ;
+    skos:related id:pub-http ;
+    skos:exactMatch wd:Q11288 .
+
+id:pub-https a skos:Concept ;
+    skos:prefLabel "HTTPS"@en , "HTTPS"@ro ;
+    skos:definition "HTTP carried over an encrypted and authenticated connection."@en ;
+    skos:definition "HTTP transportat printr-o conexiune criptată și autentificată."@ro ;
+    skos:inScheme id:topic-web-platform ;
+    skos:broader id:pub-http ;
+    skos:related id:pub-tls ;
+    skos:exactMatch wd:Q44484 .
+
+# -- Data systems ----------------------------------------------------------
+
+id:pub-database a skos:Concept ;
+    skos:prefLabel "Database"@en , "Bază de date"@ro ;
+    skos:definition "An organized collection of data with a system to manage it."@en ;
+    skos:definition "O colecție organizată de date, împreună cu sistemul care o administrează."@ro ;
+    skos:inScheme id:topic-data-systems ;
+    skos:narrower id:pub-relational-database , id:pub-nosql , id:pub-graph-database ;
+    skos:related id:pub-database-schema ;
+    skos:exactMatch wd:Q8513 .
+
+id:pub-sql a skos:Concept ;
+    skos:prefLabel "SQL"@en , "SQL"@ro ;
+    skos:definition "The standard query language of relational databases."@en ;
+    skos:definition "Limbajul de interogare standard al bazelor de date relaționale."@ro ;
+    skos:inScheme id:topic-data-systems ;
+    skos:broader id:pub-query-language ;
+    skos:related id:pub-relational-database ;
+    skos:exactMatch wd:Q47607 .
+
+id:pub-query-language a skos:Concept ;
+    skos:prefLabel "Query language"@en , "Limbaj de interogare"@ro ;
+    skos:definition "A language for asking a data system for the data that matches a description."@en ;
+    skos:definition "Un limbaj prin care se cer unui sistem datele care corespund unei descrieri."@ro ;
+    skos:inScheme id:topic-data-systems ;
+    skos:narrower id:pub-sparql ;
+    skos:exactMatch wd:Q845739 .
+
+id:pub-nosql a skos:Concept ;
+    # No Romanian label on Wikidata; project translation of the explanatory part only.
+    skos:prefLabel "NoSQL"@en , "NoSQL"@ro ;
+    skos:definition "Database systems that do not use the relational model."@en ;
+    skos:definition "Sisteme de baze de date care nu folosesc modelul relațional."@ro ;
+    skos:inScheme id:topic-data-systems ;
+    skos:exactMatch wd:Q82231 .
+
+id:pub-graph-database a skos:Concept ;
+    # No Romanian label on Wikidata; project translation.
+    skos:prefLabel "Graph database"@en , "Bază de date orientată pe grafuri"@ro ;
+    skos:definition "A database whose model is nodes and the edges between them."@en ;
+    skos:definition "O bază de date al cărei model este format din noduri și muchii."@ro ;
+    skos:inScheme id:topic-data-systems ;
+    skos:related id:pub-triplestore ;
+    skos:exactMatch wd:Q595971 .
+
+id:pub-database-schema a skos:Concept ;
+    # No Romanian label on Wikidata; project translation.
+    skos:prefLabel "Database schema"@en , "Schemă de bază de date"@ro ;
+    skos:definition "The declared structure a database's contents must follow."@en ;
+    skos:definition "Structura declarată pe care conținutul unei baze de date trebuie să o respecte."@ro ;
+    skos:inScheme id:topic-data-systems ;
+    skos:exactMatch wd:Q632285 .
+
+# -- Language technology ---------------------------------------------------
+
+id:pub-computational-linguistics a skos:Concept ;
+    skos:prefLabel "Computational linguistics"@en , "Lingvistică computațională"@ro ;
+    skos:definition "The study of language with computational models and methods."@en ;
+    skos:definition "Studiul limbii cu modele și metode computaționale."@ro ;
+    skos:inScheme id:topic-language-technology ;
+    skos:narrower id:pub-nlp ;
+    skos:exactMatch wd:Q182557 .
+
+id:pub-pos-tagging a skos:Concept ;
+    # No Romanian label on Wikidata; project translation.
+    skos:prefLabel "Part-of-speech tagging"@en , "Etichetarea părților de vorbire"@ro ;
+    skos:definition "Labelling each word in a text with its grammatical category."@en ;
+    skos:definition "Etichetarea fiecărui cuvânt dintr-un text cu categoria sa gramaticală."@ro ;
+    skos:inScheme id:topic-language-technology ;
+    skos:broader id:pub-nlp ;
+    skos:exactMatch wd:Q1271424 .
+
+id:pub-text-mining a skos:Concept ;
+    skos:prefLabel "Text mining"@en , "Extragerea informației din text"@ro ;
+    skos:definition "Deriving structured information from unstructured text."@en ;
+    skos:definition "Obținerea de informație structurată din text nestructurat."@ro ;
+    skos:inScheme id:topic-language-technology ;
+    skos:related id:pub-information-retrieval ;
+    skos:exactMatch wd:Q676880 .
+
+id:pub-sentiment-analysis a skos:Concept ;
+    skos:prefLabel "Sentiment analysis"@en , "Analiza sentimentelor"@ro ;
+    skos:definition "Determining the attitude a text expresses towards its subject."@en ;
+    skos:definition "Determinarea atitudinii pe care un text o exprimă față de subiectul său."@ro ;
+    skos:inScheme id:topic-language-technology ;
+    skos:broader id:pub-nlp ;
+    skos:exactMatch wd:Q2271421 .
+
+id:pub-speech-recognition a skos:Concept ;
+    skos:prefLabel "Speech recognition"@en , "Recunoașterea vorbirii"@ro ;
+    skos:definition "Turning spoken language into text."@en ;
+    skos:definition "Transformarea limbii vorbite în text."@ro ;
+    skos:inScheme id:topic-language-technology ;
+    skos:related id:pub-nlp ;
+    skos:exactMatch wd:Q189436 .
+
+# -- Trust and access ------------------------------------------------------
+
+id:pub-computer-security a skos:Concept ;
+    skos:prefLabel "Computer security"@en , "Securitate informatică"@ro ;
+    skos:definition "Protecting systems and data from unauthorized access and damage."@en ;
+    skos:definition "Protejarea sistemelor și a datelor împotriva accesului neautorizat."@ro ;
+    skos:inScheme id:topic-trust-and-access ;
+    skos:narrower id:pub-cryptography , id:pub-authentication ;
+    skos:exactMatch wd:Q3510521 .
+
+id:pub-cryptography a skos:Concept ;
+    skos:prefLabel "Cryptography"@en , "Criptografie"@ro ;
+    skos:definition "The study of techniques for securing communication."@en ;
+    skos:definition "Studiul tehnicilor de securizare a comunicării."@ro ;
+    skos:inScheme id:topic-trust-and-access ;
+    skos:narrower id:pub-encryption , id:pub-digital-signature , id:pub-public-key-cryptography ;
+    skos:exactMatch wd:Q8789 .
+
+id:pub-encryption a skos:Concept ;
+    skos:prefLabel "Encryption"@en , "Criptare"@ro ;
+    skos:definition "Encoding data so that only an authorized party can read it."@en ;
+    skos:definition "Codificarea datelor astfel încât doar o parte autorizată să le poată citi."@ro ;
+    skos:inScheme id:topic-trust-and-access ;
+    skos:exactMatch wd:Q141090 .
+
+id:pub-digital-signature a skos:Concept ;
+    skos:prefLabel "Digital signature"@en , "Semnătură digitală"@ro ;
+    skos:definition "A value that proves a message's author and that it was not altered."@en ;
+    skos:definition "O valoare care dovedește autorul unui mesaj și că acesta nu a fost modificat."@ro ;
+    skos:inScheme id:topic-trust-and-access ;
+    skos:related id:pub-public-key-cryptography ;
+    skos:exactMatch wd:Q220849 .
+
+id:pub-authentication a skos:Concept ;
+    skos:prefLabel "Authentication"@en , "Autentificare"@ro ;
+    skos:definition "Establishing that someone is who they claim to be."@en ;
+    skos:definition "Stabilirea faptului că cineva este cine pretinde că este."@ro ;
+    skos:inScheme id:topic-trust-and-access ;
+    skos:exactMatch wd:Q212108 .
+
+id:pub-tls a skos:Concept ;
+    skos:prefLabel "Transport Layer Security"@en , "Transport Layer Security"@ro ;
+    skos:altLabel "TLS"@en , "TLS"@ro ;
+    skos:definition "The protocol that encrypts and authenticates connections on the web."@en ;
+    skos:definition "Protocolul care criptează și autentifică conexiunile pe web."@ro ;
+    skos:inScheme id:topic-trust-and-access ;
+    skos:broader id:pub-cryptography ;
+    skos:exactMatch wd:Q206494 .
+
+id:pub-sql-injection a skos:Concept ;
+    # No Romanian label on Wikidata; project translation.
+    skos:prefLabel "SQL injection"@en , "Injecție SQL"@ro ;
+    skos:definition "An attack that places attacker-controlled text into a database query."@en ;
+    skos:definition "Un atac care introduce text controlat de atacator într-o interogare."@ro ;
+    skos:inScheme id:topic-trust-and-access ;
+    skos:related id:pub-sql , id:pub-xss ;
+    skos:exactMatch wd:Q506059 .
+
+id:pub-csrf a skos:Concept ;
+    # No Romanian label on Wikidata; project translation.
+    skos:prefLabel "Cross-site request forgery"@en , "Falsificarea cererilor între situri"@ro ;
+    skos:altLabel "CSRF"@en , "CSRF"@ro ;
+    skos:definition "An attack that makes a browser send an unintended authenticated request."@en ;
+    skos:definition "Un atac care face browserul să trimită o cerere autentificată neintenționată."@ro ;
+    skos:inScheme id:topic-trust-and-access ;
+    skos:related id:pub-xss ;
+    skos:exactMatch wd:Q15401472 .
