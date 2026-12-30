@@ -24,6 +24,7 @@ ROOT = Path(__file__).resolve().parents[2]
 ERROR_CODES = ROOT / "services/core-api/src/Vox.CoreApi/Models/ErrorCodes.cs"
 I18N = ROOT / "apps/web/src/i18n.tsx"
 CONTRACT = ROOT / "contracts/openapi.yaml"
+EXTENSION_I18N = ROOT / "apps/extension/src/i18n.js"
 
 failures: list[str] = []
 checks = 0
@@ -56,6 +57,19 @@ def dictionary_codes(name: str) -> set[str]:
     end = source.index("\n};", start.end())
     block = source[start.end():end]
     return set(re.findall(r'"error\.([a-z_]+)"', block))
+
+
+def extension_errors(name: str) -> dict[str, str]:
+    """The error.* entries of one of the popup's two dictionaries, code to message."""
+    source = EXTENSION_I18N.read_text(encoding="utf-8")
+
+    start = re.search(rf"^  {name}: \{{$", source, re.MULTILINE)
+    if start is None:
+        raise SystemExit(f"could not find the '{name}' dictionary in {EXTENSION_I18N}")
+
+    end = source.index("\n  },", start.end())
+    block = source[start.end():end]
+    return dict(re.findall(r"'error\.([a-z_]+)':\s*'([^']*)'", block))
 
 
 def main() -> int:
@@ -98,6 +112,21 @@ def main() -> int:
     check(len(with_placeholder) == 2,
           "the retry message keeps its {seconds} placeholder in both languages"
           f" (found in {len(with_placeholder)} of 2 entries)")
+
+    popup = {"English": extension_errors("en"), "Romanian": extension_errors("ro")}
+    print(f"\nExtension dictionaries: en {len(popup['English'])}, ro {len(popup['Romanian'])}")
+
+    for language, messages in popup.items():
+        missing = sorted(codes - set(messages))
+        check(not missing, f"the extension's {language} covers every server code"
+                           + (f" (missing: {', '.join(missing)})" if missing else ""))
+
+        stray = sorted(set(messages) - codes - allowed_extra)
+        check(not stray, f"the extension's {language} defines no key without a code"
+                         + (f" (stray: {', '.join(stray)})" if stray else ""))
+
+        check("{seconds}" in messages.get("too_many_attempts", ""),
+              f"the extension's {language} retry message keeps its {{seconds}} placeholder")
 
     # The contract is the thing another team would build against, so a code that is
     # not in it is a code they cannot handle.

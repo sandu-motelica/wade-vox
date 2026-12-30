@@ -11,7 +11,11 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 
   captureTab(message.tabId)
     .then((result) => sendResponse({ ok: true, result }))
-    .catch((error) => sendResponse({ ok: false, error: String(error?.message || error) }));
+    .catch((error) => {
+      // Chrome's own reason is English; the popup gets a code and words it itself.
+      console.warn(error);
+      sendResponse({ ok: false, code: 'client.nothing_captured' });
+    });
 
   // Keeps the message channel open for the asynchronous reply.
   return true;
@@ -24,12 +28,7 @@ async function captureTab(tabId) {
   });
 
   const result = injection?.[0]?.result;
-  if (!result) {
-    throw new Error(
-      'Nothing could be captured from this tab. Chrome blocks extensions on its own ' +
-        'pages (chrome://, the Web Store); try an ordinary web page.',
-    );
-  }
+  if (!result) throw new Error('The capture script returned nothing.');
 
   return result;
 }

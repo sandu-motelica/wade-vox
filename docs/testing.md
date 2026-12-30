@@ -22,8 +22,8 @@ The scripts are in `tests/integration/`. Run them from the repository root.
 | Script | What it checks | Needs the running stack | Result |
 |---|---|---|---|
 | `check_queries.py` | Every SPARQL query parses and returns its documented row count | No | 29 queries passed |
-| `check_extension.py` | Extension manifest, permissions, translations, no inline scripts | No | 26 checks passed |
-| `check_error_codes.py` | API error codes match the dashboard translations and the contract | No | 10 checks passed |
+| `check_extension.py` | Extension manifest, permissions, translations, no inline scripts | No | 27 checks passed |
+| `check_error_codes.py` | API error codes match the dashboard translations and the contract | No | 16 checks passed |
 | `check_routes.py` | The running Core API answers every operation in its OpenAPI contract, and none crashes | Yes | 32 operations passed |
 | `check_production_config.py` | The production configuration does not expose the triple store or the NLP service | Docker Compose only | 21 checks passed |
 | `e2e_journeys.py` | Eight user journeys over HTTP, from registration to public sharing | Yes | 95 checks passed |

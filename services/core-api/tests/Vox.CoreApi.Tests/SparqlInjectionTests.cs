@@ -1,3 +1,5 @@
+using VDS.RDF;
+using VDS.RDF.Query;
 using Vox.CoreApi.Rdf;
 using Vox.CoreApi.Security;
 using Xunit;
@@ -25,6 +27,21 @@ public class SparqlInjectionTests
     /// </summary>
     private GraphScope SeedScope =>
         GraphScope.Of(_fuseki.Vocabulary.GraphForCollection("web-knowledge"));
+
+    /// <summary>
+    /// The triples in the seed collection. Only that graph is counted: the store as a
+    /// whole changes while tests running in parallel write to their own collections.
+    /// </summary>
+    private async Task<long> CountSeedTriplesAsync()
+    {
+        var client = new SparqlQueryClient(new HttpClient(), new Uri(_fuseki.QueryUrl));
+        client.DefaultGraphs.Add(SeedScope.Graphs.Single().AbsoluteUri);
+
+        var results = await client.QueryWithResultSetAsync(
+            "SELECT (COUNT(*) AS ?n) WHERE { ?s ?p ?o }");
+
+        return long.Parse(((ILiteralNode)results.Results.Single()["n"]).Value);
+    }
 
     [Theory]
     [InlineData("en\" } INSERT DATA { <https://example.org/evil> <https://example.org/p> \"owned\" } #")]
@@ -88,8 +105,8 @@ public class SparqlInjectionTests
     {
         Skip.IfNot(_fuseki.Available, _fuseki.SkipReason);
 
-        var before = await _fuseki.Store.CheckHealthAsync();
-        Assert.True(before.Reachable);
+        var before = await CountSeedTriplesAsync();
+        Assert.True(before > 0, "the seed collection is empty; run scripts/load-semantic-assets.sh");
 
         // A scheme IRI that is syntactically valid but contains a payload after it.
         // Bound as one IRI node, it simply matches nothing.
@@ -101,10 +118,8 @@ public class SparqlInjectionTests
 
         Assert.Empty(results.Results);
 
-        // The store still holds everything it held before: nothing was dropped.
-        var after = await _fuseki.Store.CheckHealthAsync();
-        Assert.True(after.Reachable);
-        Assert.Equal(before.TripleCount, after.TripleCount);
+        // The seed collection still holds everything it held before: nothing was dropped.
+        Assert.Equal(before, await CountSeedTriplesAsync());
     }
 
     [SkippableFact]
@@ -115,12 +130,12 @@ public class SparqlInjectionTests
         // Defence in depth: even if a query name were somehow replaced by update text,
         // the read endpoint must not execute it. This is why query and update are
         // configured as separate endpoints rather than one read-write service.
-        var before = await _fuseki.Store.CheckHealthAsync();
+        var before = await CountSeedTriplesAsync();
+        Assert.True(before > 0, "the seed collection is empty; run scripts/load-semantic-assets.sh");
 
         await Assert.ThrowsAnyAsync<Exception>(() =>
             _fuseki.Store.AskAsync("} DROP ALL; ASK {", SparqlParameters.Empty, SeedScope));
 
-        var after = await _fuseki.Store.CheckHealthAsync();
-        Assert.Equal(before.TripleCount, after.TripleCount);
+        Assert.Equal(before, await CountSeedTriplesAsync());
     }
 }

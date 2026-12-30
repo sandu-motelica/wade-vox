@@ -30,6 +30,7 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 EXT = ROOT / "apps" / "extension"
+BLOCK_KINDS = ROOT / "services/core-api/src/Vox.CoreApi/Extraction/HtmlDocumentParser.cs"
 
 problems: list[str] = []
 checks = 0
@@ -148,6 +149,21 @@ def main() -> None:
     for source in (EXT / "src").glob("*.js"):
         text = source.read_text(encoding="utf-8")
         asked |= set(re.findall(r"""\bt\(\s*['"]([a-zA-Z0-9_.]+)['"]""", text))
+
+    # Some keys are only put together at run time, so no call names them in full.
+    for source in (EXT / "src").glob("*.js"):
+        text = source.read_text(encoding="utf-8")
+        # A count: tn('base', n) asks for one of three forms.
+        for base in re.findall(r"""\btn\(\s*['"]([a-zA-Z0-9_.]+)['"]""", text):
+            asked |= {f"{base}{form}" for form in ("One", "Few", "Many")}
+        # A client-side failure is thrown, or sent by the worker, as its own key.
+        asked |= set(re.findall(r"""['"](client\.[a-z_]+)['"]""", text))
+
+    # A context's block kind comes from the API, so the list is the parser's enum.
+    kinds = re.search(r"enum BlockKind\s*\{([^}]*)\}", BLOCK_KINDS.read_text(encoding="utf-8"))
+    check(kinds is not None, "the parser's block kinds were found")
+    if kinds:
+        asked |= {f"blockKind.{kind.strip()}" for kind in kinds.group(1).split(",")}
 
     check(asked <= popup_en,
           "every popup string the markup asks for is translated",

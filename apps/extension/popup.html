@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>VoX — Extract vocabulary</title>
+  <title data-i18n="popup.title">VoX — Extract vocabulary</title>
   <link rel="stylesheet" href="popup.css">
 </head>
 <body>
@@ -27,7 +27,7 @@
     <label class="field">
       <span data-i18n="settings.identifier">Your identifier</span>
       <input id="user-identifier" type="text" spellcheck="false" autocomplete="username"
-             placeholder="e.g. student-01">
+             placeholder="e.g. student-01" data-i18n-placeholder="settings.identifierPlaceholder">
       <small data-i18n="settings.identifierHint">A pseudonym, not an email address. It
              decides which collections you can read and write.</small>
     </label>
@@ -35,7 +35,7 @@
     <label class="field">
       <span data-i18n="settings.password">Password</span>
       <input id="user-password" type="password" autocomplete="current-password"
-             placeholder="at least 12 characters">
+             placeholder="at least 12 characters" data-i18n-placeholder="settings.passwordPlaceholder">
       <small data-i18n="settings.passwordHint">Used to sign in and then discarded. The
              extension keeps only the token the API issues, never the password.</small>
     </label>
@@ -49,7 +49,7 @@
     <label class="field">
       <span data-i18n="settings.collection">Collection</span>
       <span class="row">
-        <select id="collection-select"><option value="">(none yet)</option></select>
+        <select id="collection-select"><option value="" data-i18n="collection.none">(none yet)</option></select>
         <button id="refresh-collections" class="ghost" type="button"
                 data-i18n="settings.reload">Reload</button>
       </span>

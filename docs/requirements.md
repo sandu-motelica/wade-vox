@@ -19,7 +19,7 @@ Source: [WADe project proposals](https://profs.info.uaic.ro/sabin.buraga/teach/c
 | V03 | Multilingual vocabularies | English and Romanian SKOS labels with language tags, one preferred label per language | Done | NLP tests, SHACL shapes, queries `q02` and `q08` |
 | V04 | Associate terms with a knowledge model | Ranked Wikidata and DBpedia candidates, confirmed or rejected by the user; any other IRI entered manually | Done | `DisambiguationTests`, `TermManagementTests` |
 | V05 | Prototype focused on a specific domain | Learning & Research: dashboard, demo collection, public taxonomy | Partial: the taxonomy has only 54 concepts | `e2e_journeys.py` |
-| V06 | Internationalization | Interfaces in English and Romanian, language fallback marked, diacritic-insensitive search | Done; some extension popup messages are still English only | `check_error_codes.py`, `check_extension.py`, `SearchTextTests` |
+| V06 | Internationalization | Interfaces in English and Romanian, language fallback marked, diacritic-insensitive search | Done; term explanations are still in English | `check_error_codes.py`, `check_extension.py`, `SearchTextTests` |
 | V07 | Manage the extracted vocabularies | Create collections; search, edit, link and delete terms; export; publish | Done; collections cannot be renamed or deleted | `TermManagementTests`, `e2e_journeys.py` |
 
 ## General requirements

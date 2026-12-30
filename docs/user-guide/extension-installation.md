@@ -34,7 +34,7 @@ The extension appears as **VoX — Web Vocabulary Extractor**. If its card has a
 
 Your identifier is a pseudonym, not an email address. The extension keeps the session token but never your password. After 12 hours it asks you to sign in again.
 
-The dot next to **Settings** is green when the API is available. **Interface language** switches the popup between English and Romanian. Some messages are still only in English.
+The dot next to **Settings** is green when the API is available. **Interface language** switches the popup between English and Romanian. Term explanations are still in English.
 
 ## 5. Extract terms
 

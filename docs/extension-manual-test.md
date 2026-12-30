@@ -90,7 +90,7 @@ Use a separate identifier for step 4, because that identifier stays blocked for 
 - The extraction summary is in Romanian and contains no empty places where a number should be.
 - If no term reaches the minimum score, the popup says **Niciun termen găsit**.
 
-**Known gap:** some messages are still only in English, including API errors, **Signed in as**, **Save N terms** and the selection counter.
+**Known gap:** term explanations are still in English.
 
 ## T8. API unavailable
 

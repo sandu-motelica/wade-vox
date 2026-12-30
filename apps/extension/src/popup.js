@@ -14,7 +14,9 @@
  */
 
 import { api, getSettings, isSignedIn, saveSettings, signIn, signOut, VoxError } from './api.js';
-import { apply as applyTranslations, loadLanguage, setLanguage, t } from './i18n.js';
+import {
+  apply as applyTranslations, has, live, loadLanguage, setLanguage, t, tn,
+} from './i18n.js';
 
 const el = (id) => document.getElementById(id);
 
@@ -73,7 +75,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   if (!signedIn) {
     openSettings();
-    showFeedback(t('auth.signInToBegin'), t('auth.signInExplain'));
+    showFeedback(() => t('auth.signInToBegin'), () => t('auth.signInExplain'));
   }
 
   checkHealth();
@@ -93,13 +95,13 @@ async function authenticate(register) {
   const identifier = ui.userIdentifier.value.trim();
   const password = ui.userPassword.value;
 
-  if (!identifier) return settingsMessage(t('auth.identifierRequired'), false);
+  if (!identifier) return settingsMessage(() => t('auth.identifierRequired'), false);
   if (identifier.includes('@')) {
     // Refused rather than hashed: an email address is personal data, and VoX stores
     // pseudonyms. The API refuses it too; saying so here avoids a confusing 400.
-    return settingsMessage(t('auth.notAnEmail'), false);
+    return settingsMessage(() => t('auth.notAnEmail'), false);
   }
-  if (!password) return settingsMessage(t('auth.passwordRequired'), false);
+  if (!password) return settingsMessage(() => t('auth.passwordRequired'), false);
 
   // Persist the address first, so the sign-in request goes to the API the user
   // just typed rather than the previous one.
@@ -108,11 +110,11 @@ async function authenticate(register) {
   try {
     const who = await signIn(identifier, password, register);
     reflectSignIn(true);
-    settingsMessage(`Signed in as ${who}.`, true);
+    settingsMessage(() => t('auth.signedInAs', { who }), true);
     checkHealth();
     loadCollections(ui.collectionSelect.value);
   } catch (error) {
-    settingsMessage(error instanceof VoxError ? error.detail : String(error), false);
+    settingsMessage(() => describeError(error), false);
   }
 }
 
@@ -122,7 +124,7 @@ ui.register.addEventListener('click', () => authenticate(true));
 ui.signOut.addEventListener('click', async () => {
   await signOut();
   reflectSignIn(false);
-  settingsMessage(t('auth.signedOut'), true);
+  settingsMessage(() => t('auth.signedOut'), true);
 });
 
 async function checkHealth() {
@@ -131,24 +133,38 @@ async function checkHealth() {
     const ok = health.status === 'healthy';
     ui.statusDot.className = `dot ${ok ? 'dot-ok' : 'dot-degraded'}`;
 
-    // The tooltip names which dependency is unhappy. "Degraded" alone sends people
-    // to the wrong logs.
-    const parts = [`API ${health.status}`];
-    if (health.tripleStore) {
-      parts.push(health.tripleStore.reachable
-        ? `store ${health.tripleStore.tripleCount ?? '?'} triples`
-        : `store unreachable: ${health.tripleStore.error || 'unknown'}`);
-    }
-    if (health.nlp) {
-      parts.push(health.nlp.reachable
-        ? `NLP ${(health.nlp.languages || []).join(', ') || 'no models'}`
-        : `NLP unreachable: ${health.nlp.error || 'unknown'}`);
-    }
-    ui.statusDot.title = parts.join(' · ');
+    live(ui.statusDot, () => { ui.statusDot.title = describeHealth(health); });
   } catch (error) {
     ui.statusDot.className = 'dot dot-bad';
-    ui.statusDot.title = error instanceof VoxError ? error.detail : String(error);
+    live(ui.statusDot, () => { ui.statusDot.title = describeError(error); });
   }
+}
+
+/**
+ * The tooltip names which dependency is unhappy. "Degraded" alone sends people to the
+ * wrong logs. A dependency's own error text stays as the service wrote it.
+ */
+function describeHealth(health) {
+  const parts = [t(health.status === 'healthy' ? 'health.healthy' : 'health.degraded')];
+
+  const store = health.tripleStore;
+  if (store?.reachable) {
+    parts.push(store.tripleCount == null
+      ? t('health.storeReachable')
+      : tn('health.triples', store.tripleCount));
+  } else if (store) {
+    parts.push(t('health.storeUnreachable', { error: store.error || t('health.unknownError') }));
+  }
+
+  const nlp = health.nlp;
+  if (nlp?.reachable) {
+    const languages = (nlp.languages || []).join(', ');
+    parts.push(languages ? t('health.nlp', { languages }) : t('health.nlpNoModels'));
+  } else if (nlp) {
+    parts.push(t('health.nlpUnreachable', { error: nlp.error || t('health.unknownError') }));
+  }
+
+  return parts.join(' · ');
 }
 
 // --- settings ---------------------------------------------------------------
@@ -176,7 +192,7 @@ ui.saveSettings.addEventListener('click', async () => {
     collectionId: ui.collectionSelect.value,
   });
 
-  settingsMessage('Saved.', true);
+  settingsMessage(() => t('settings.saved'), true);
   checkHealth();
   if (await isSignedIn()) loadCollections(ui.collectionSelect.value);
 });
@@ -189,7 +205,9 @@ async function loadCollections(preferredId) {
     ui.collectionSelect.replaceChildren();
 
     if (collections.length === 0) {
-      ui.collectionSelect.append(new Option('(none yet — create one below)', ''));
+      const none = new Option('', '');
+      live(none, () => { none.textContent = t('collection.noneYet'); });
+      ui.collectionSelect.append(none);
       return;
     }
 
@@ -203,13 +221,13 @@ async function loadCollections(preferredId) {
 
     if (preferredId) ui.collectionSelect.value = preferredId;
   } catch (error) {
-    settingsMessage(error instanceof VoxError ? error.detail : String(error), false);
+    settingsMessage(() => describeError(error), false);
   }
 }
 
 ui.createCollection.addEventListener('click', async () => {
   const title = ui.newCollectionTitle.value.trim();
-  if (!title) return settingsMessage(t('collection.nameRequired'), false);
+  if (!title) return settingsMessage(() => t('collection.nameRequired'), false);
 
   ui.createCollection.disabled = true;
   try {
@@ -217,16 +235,16 @@ ui.createCollection.addEventListener('click', async () => {
     await saveSettings({ collectionId: created.id });
     ui.newCollectionTitle.value = '';
     await loadCollections(created.id);
-    settingsMessage(`Created "${title}".`, true);
+    settingsMessage(() => t('collection.created', { title }), true);
   } catch (error) {
-    settingsMessage(error instanceof VoxError ? error.detail : String(error), false);
+    settingsMessage(() => describeError(error), false);
   } finally {
     ui.createCollection.disabled = false;
   }
 });
 
-function settingsMessage(text, ok) {
-  ui.settingsMessage.textContent = text;
+function settingsMessage(write, ok) {
+  text(ui.settingsMessage, write);
   ui.settingsMessage.className = `message ${ok ? 'ok' : 'bad'}`;
   ui.settingsMessage.hidden = false;
 }
@@ -237,17 +255,17 @@ ui.extract.addEventListener('click', async () => {
   hideFeedback();
   ui.results.hidden = true;
   ui.extract.disabled = true;
-  ui.extract.textContent = t('extract.capturing');
+  text(ui.extract, () => t('extract.capturing'));
 
   try {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    if (!tab?.id) throw new Error(t('extract.noActiveTab'));
+    if (!tab?.id) throw new VoxError('client.no_active_tab');
 
     const capture = await captureVia(tab.id);
 
-    ui.extract.textContent = capture.isSelection
-      ? `Analysing selection (${capture.selectionLength} chars)…`
-      : t('extract.analysing');
+    text(ui.extract, () => (capture.isSelection
+      ? tn('extract.analysingSelection', capture.selectionLength)
+      : t('extract.analysing')));
 
     const preview = await api.extract(
       capture,
@@ -260,19 +278,19 @@ ui.extract.addEventListener('click', async () => {
     preview.isSelection = capture.isSelection;
     renderPreview(preview);
   } catch (error) {
-    if (error instanceof VoxError) showFeedback(error.title, error.detail, true);
-    else showFeedback(t('extract.failed'), String(error?.message || error), true);
+    showFailure(() => t('extract.failed'), error);
   } finally {
     ui.extract.disabled = false;
-    ui.extract.textContent = t('controls.extract');
+    text(ui.extract, () => t('controls.extract'));
   }
 });
 
 function captureVia(tabId) {
   return new Promise((resolve, reject) => {
     chrome.runtime.sendMessage({ type: 'VOX_CAPTURE', tabId }, (response) => {
-      if (chrome.runtime.lastError) return reject(new Error(chrome.runtime.lastError.message));
-      if (!response?.ok) return reject(new Error(response?.error || t('extract.captureFailed')));
+      if (chrome.runtime.lastError || !response?.ok) {
+        return reject(new VoxError(response?.code ?? 'client.nothing_captured'));
+      }
       resolve(response.result);
     });
   });
@@ -285,43 +303,16 @@ function renderPreview(preview) {
 
   ui.pageTitle.textContent = preview.title || preview.capturedTitle || preview.url;
 
-  const detection = preview.languageDetection;
-  const metaParts = [
-    t(preview.isSelection ? 'report.selection' : 'report.wholePage'),
-    t('report.language', { language: preview.language }),
-  ];
-  if (detection && !detection.confident) {
-    // An unconfident detection is surfaced, not hidden: it is the most likely reason
-    // for a page of odd-looking terms, and the user can override it and re-run.
-    metaParts.push(t('report.detectionUncertain'));
-  }
-  ui.pageMeta.textContent = metaParts.join(' · ');
-
-  const parsing = preview.parsing;
-  const stats = preview.statistics;
-  if (parsing) {
-    const bits = [
-      t('report.contentFrom', { selector: parsing.contentSelector }),
-      t('report.removed', { count: parsing.removedElements }),
-      t('report.kept', { percent: parsing.keptPercentage }),
-      t('report.blocks', { count: parsing.blocks }),
-    ];
-    if (stats) {
-      bits.push(t('report.dedup', {
-        before: stats.candidatesBeforeDeduplication,
-        after: stats.termsAfterDeduplication,
-      }));
-    }
-    ui.parsingReport.textContent = bits.join(' · ');
-  }
+  text(ui.pageMeta, () => describePage(preview));
+  text(ui.parsingReport, () => describeParsing(preview));
 
   ui.termList.replaceChildren();
 
   if (!preview.terms || preview.terms.length === 0) {
     ui.results.hidden = true;
     showFeedback(
-      t('extract.noTerms'),
-      preview.note || t('extract.noTermsExplain'),
+      () => t('extract.noTerms'),
+      () => preview.note || t('extract.noTermsExplain'),
     );
     return;
   }
@@ -336,6 +327,38 @@ function renderPreview(preview) {
   syncSelection();
 
   ui.results.hidden = false;
+}
+
+function describePage(preview) {
+  const parts = [
+    t(preview.isSelection ? 'report.selection' : 'report.wholePage'),
+    t('report.language', { language: preview.language }),
+  ];
+  const detection = preview.languageDetection;
+  if (detection && !detection.confident) {
+    // An unconfident detection is surfaced, not hidden: it is the most likely reason
+    // for a page of odd-looking terms, and the user can override it and re-run.
+    parts.push(t('report.detectionUncertain'));
+  }
+  return parts.join(' · ');
+}
+
+function describeParsing({ parsing, statistics }) {
+  if (!parsing) return '';
+
+  const parts = [
+    t('report.contentFrom', { selector: parsing.contentSelector }),
+    tn('report.removed', parsing.removedElements),
+    t('report.kept', { percent: parsing.keptPercentage }),
+    tn('report.blocks', parsing.blocks),
+  ];
+  if (statistics) {
+    parts.push(t('report.dedup', {
+      before: statistics.candidatesBeforeDeduplication,
+      after: statistics.termsAfterDeduplication,
+    }));
+  }
+  return parts.join(' · ');
 }
 
 function renderTerm(term, index) {
@@ -380,12 +403,16 @@ function renderTerm(term, index) {
 
   const tags = document.createElement('div');
   tags.className = 'term-tags';
-  tags.append(tag(term.language, 'lang'));
-  tags.append(tag(`${term.frequency}×`));
-  if (term.inTitle) tags.append(tag('in title'));
-  if (term.inHeading) tags.append(tag('in heading'));
-  if (term.lemma && term.lemma !== term.label.toLowerCase()) tags.append(tag(`lemma: ${term.lemma}`));
-  for (const form of (term.surfaceForms || []).slice(1, 3)) tags.append(tag(`also: ${form}`));
+  tags.append(tag(() => term.language, 'lang'));
+  tags.append(tag(() => `${term.frequency}×`));
+  if (term.inTitle) tags.append(tag(() => t('term.inTitle')));
+  if (term.inHeading) tags.append(tag(() => t('term.inHeading')));
+  if (term.lemma && term.lemma !== term.label.toLowerCase()) {
+    tags.append(tag(() => t('term.lemma', { lemma: term.lemma })));
+  }
+  for (const form of (term.surfaceForms || []).slice(1, 3)) {
+    tags.append(tag(() => t('term.also', { form })));
+  }
 
   item.append(head, why, tags);
 
@@ -393,7 +420,7 @@ function renderTerm(term, index) {
     const details = document.createElement('details');
     details.className = 'more';
     const summary = document.createElement('summary');
-    summary.textContent = `${term.contexts.length} context${term.contexts.length > 1 ? 's' : ''}`;
+    text(summary, () => tn('term.contexts', term.contexts.length));
     const list = document.createElement('ul');
     list.className = 'contexts';
 
@@ -433,17 +460,15 @@ function renderContext(context) {
     );
   }
 
-  const kind = document.createElement('span');
-  kind.className = 'tag';
-  kind.textContent = context.blockKind;
-  row.append(' ', kind);
+  const key = `blockKind.${context.blockKind}`;
+  row.append(' ', tag(() => (has(key) ? t(key) : context.blockKind)));
   return row;
 }
 
-function tag(text, extra) {
+function tag(write, extra) {
   const span = document.createElement('span');
   span.className = extra ? `tag ${extra}` : 'tag';
-  span.textContent = text;
+  text(span, write);
   return span;
 }
 
@@ -456,11 +481,10 @@ function syncSelection() {
   }
 
   const count = current.selected.size;
-  ui.selectionCount.textContent = `${count} of ${current.preview?.terms.length ?? 0} selected`;
+  const total = current.preview?.terms.length ?? 0;
+  text(ui.selectionCount, () => t('selection.count', { count, total }));
   ui.saveTerms.disabled = count === 0;
-  ui.saveTerms.textContent = count === 0
-    ? t('save.selectTerms')
-    : `Save ${count} term${count > 1 ? 's' : ''}`;
+  text(ui.saveTerms, () => (count === 0 ? t('save.selectTerms') : tn('save.button', count)));
 }
 
 ui.selectAll.addEventListener('click', () => {
@@ -479,7 +503,7 @@ ui.saveTerms.addEventListener('click', async () => {
   const settings = await getSettings();
   if (!settings.collectionId) {
     openSettings();
-    return settingsMessage(t('collection.chooseFirst'), false);
+    return settingsMessage(() => t('collection.chooseFirst'), false);
   }
 
   const chosen = [...current.selected]
@@ -487,7 +511,7 @@ ui.saveTerms.addEventListener('click', async () => {
     .map((index) => current.preview.terms[index]);
 
   ui.saveTerms.disabled = true;
-  ui.saveTerms.textContent = 'Saving…';
+  text(ui.saveTerms, () => t('save.saving'));
 
   try {
     const result = await api.saveTerms(settings.collectionId, {
@@ -498,13 +522,12 @@ ui.saveTerms.addEventListener('click', async () => {
     });
 
     showFeedback(
-      `Saved ${result.concepts.length} term(s)`,
-      `${result.triplesWritten} triples written, with provenance back to this page.`,
+      () => tn('save.saved', result.concepts.length),
+      () => tn('save.triples', result.triplesWritten),
     );
     ui.results.hidden = true;
   } catch (error) {
-    if (error instanceof VoxError) showFeedback(error.title, error.detail, true);
-    else showFeedback(t('save.failed'), String(error?.message || error), true);
+    showFailure(() => t('save.failed'), error);
   } finally {
     ui.saveTerms.disabled = false;
     syncSelection();
@@ -514,12 +537,43 @@ ui.saveTerms.addEventListener('click', async () => {
 // --- feedback ---------------------------------------------------------------
 
 function showFeedback(title, detail, isError = false) {
-  ui.feedbackTitle.textContent = title;
-  ui.feedbackDetail.textContent = detail;
+  text(ui.feedbackTitle, title);
+  text(ui.feedbackDetail, detail);
   ui.feedback.className = isError ? 'panel error' : 'panel';
   ui.feedback.hidden = false;
 }
 
 function hideFeedback() {
   ui.feedback.hidden = true;
+}
+
+/** Generated text, rewritten when the interface language changes. */
+function text(node, write) {
+  live(node, () => { node.textContent = write(); });
+}
+
+// --- errors -----------------------------------------------------------------
+
+/**
+ * The one place a failure becomes a sentence. The API's code is the contract; a code
+ * this version does not know falls back to the server's English title.
+ */
+function describeError(error) {
+  if (!(error instanceof VoxError)) {
+    console.error(error);
+    return t('error.unknown');
+  }
+
+  const { code, values } = error;
+  const key = code?.startsWith('client.') ? code : `error.${code}`;
+  if (!has(key)) return values.title || `${t('error.unknown')} (HTTP ${values.status})`;
+
+  const message = t(key, values);
+  return values.violations ? `${message} (${tn('violations', values.violations)})` : message;
+}
+
+/** A failed action in the feedback panel. Some client failures carry their own title. */
+function showFailure(actionTitle, error) {
+  const own = `${error?.code}.title`;
+  showFeedback(() => (has(own) ? t(own) : actionTitle()), () => describeError(error), true);
 }

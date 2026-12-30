@@ -57,8 +57,6 @@ const dictionaries = {
     'collection.chooseFirst': 'Choose or create a collection first.',
     'extract.capturing': 'Capturing\u2026',
     'extract.analysing': 'Analysing page\u2026',
-    'extract.noActiveTab': 'No active tab.',
-    'extract.captureFailed': 'Capture failed.',
     'extract.failed': 'Extraction failed',
     'extract.noTerms': 'No terms found',
     'extract.noTermsExplain': 'Nothing passed the minimum score. Lower it and try again.',
@@ -72,10 +70,102 @@ const dictionaries = {
     'report.language': 'language: {language}',
     'report.detectionUncertain': 'detection uncertain \u2014 set the language above and re-extract',
     'report.contentFrom': 'content from <{selector}>',
-    'report.removed': '{count} element(s) removed',
+    'report.removedOne': '{count} element removed',
+    'report.removedFew': '{count} elements removed',
+    'report.removedMany': '{count} elements removed',
     'report.kept': '{percent}% of the HTML kept as text',
-    'report.blocks': '{count} block(s)',
+    'report.blocksOne': '{count} block',
+    'report.blocksFew': '{count} blocks',
+    'report.blocksMany': '{count} blocks',
     'report.dedup': '{before}\u2192{after} after dedup',
+
+    // -- generated text ------------------------------------------------------
+    'popup.title': 'VoX — Extract vocabulary',
+    'settings.identifierPlaceholder': 'e.g. student-01',
+    'settings.passwordPlaceholder': 'at least 12 characters',
+    'settings.saved': 'Saved.',
+    'auth.signedInAs': 'Signed in as {who}.',
+    'collection.none': '(none yet)',
+    'collection.noneYet': '(none yet — create one below)',
+    'collection.created': 'Created "{title}".',
+    'extract.analysingSelectionOne': 'Analysing selection ({count} char)…',
+    'extract.analysingSelectionFew': 'Analysing selection ({count} chars)…',
+    'extract.analysingSelectionMany': 'Analysing selection ({count} chars)…',
+    'term.inTitle': 'in title',
+    'term.inHeading': 'in heading',
+    'term.lemma': 'lemma: {lemma}',
+    'term.also': 'also: {form}',
+    'term.contextsOne': '{count} context',
+    'term.contextsFew': '{count} contexts',
+    'term.contextsMany': '{count} contexts',
+    'blockKind.Paragraph': 'Paragraph',
+    'blockKind.Heading': 'Heading',
+    'blockKind.ListItem': 'List item',
+    'blockKind.TableCell': 'Table cell',
+    'blockKind.Quote': 'Quote',
+    'blockKind.Code': 'Code',
+    'selection.count': '{count} of {total} selected',
+    'save.buttonOne': 'Save {count} term',
+    'save.buttonFew': 'Save {count} terms',
+    'save.buttonMany': 'Save {count} terms',
+    'save.saving': 'Saving…',
+    'save.savedOne': 'Saved {count} term',
+    'save.savedFew': 'Saved {count} terms',
+    'save.savedMany': 'Saved {count} terms',
+    'save.triplesOne': '{count} triple written, with provenance back to this page.',
+    'save.triplesFew': '{count} triples written, with provenance back to this page.',
+    'save.triplesMany': '{count} triples written, with provenance back to this page.',
+    'health.healthy': 'API healthy',
+    'health.degraded': 'API degraded',
+    'health.triplesOne': 'store {count} triple',
+    'health.triplesFew': 'store {count} triples',
+    'health.triplesMany': 'store {count} triples',
+    'health.storeReachable': 'store reachable',
+    'health.storeUnreachable': 'store unreachable: {error}',
+    'health.nlp': 'NLP {languages}',
+    'health.nlpNoModels': 'NLP no models',
+    'health.nlpUnreachable': 'NLP unreachable: {error}',
+    'health.unknownError': 'unknown',
+
+    // -- failures noticed by the extension itself ----------------------------
+    'client.unreachable.title': 'Cannot reach the VoX API',
+    'client.unreachable':
+      'No response from {baseUrl}. Check that the stack is running (docker compose up -d) and that the address in Settings is right.',
+    'client.not_signed_in.title': 'Not signed in',
+    'client.not_signed_in':
+      'Open Settings and sign in before extracting. Your identifier is a pseudonym, and it decides which collections you can write to.',
+    'client.session_expired.title': 'Session expired',
+    'client.session_expired': 'Your sign-in has expired. Open Settings and sign in again.',
+    'client.nothing_captured':
+      'Nothing could be captured from this tab. Chrome blocks extensions on its own pages (chrome://, the Web Store); try an ordinary web page.',
+    'client.no_active_tab': 'No active tab.',
+
+    // -- API error codes, worded as in apps/web/src/i18n.tsx -----------------
+    'error.unknown': 'The request could not be completed.',
+    'error.not_authenticated': 'Please sign in to continue.',
+    'error.session_expired': 'Your session has expired. Please sign in again.',
+    'error.invalid_credentials': 'That identifier and password were not recognised.',
+    'error.identifier_unavailable': 'That identifier is already taken.',
+    'error.too_many_attempts': 'Too many failed attempts. Try again in {seconds} seconds.',
+    'error.collection_not_found': 'That collection is not available.',
+    'error.concept_not_found': 'That term is not available.',
+    'error.invalid_request': 'The request was not valid.',
+    'error.malformed_request': 'The request could not be read.',
+    'error.unsupported_language': 'That language is not supported.',
+    'error.search_text_too_long': 'The search text is too long.',
+    'error.unknown_filter': 'That filter is not recognised.',
+    'error.unknown_decision': 'That decision is not recognised.',
+    'error.nothing_to_change': 'There was nothing to change.',
+    'error.no_label': 'A term needs at least one label.',
+    'error.invalid_capture': 'The captured page could not be read.',
+    'error.invalid_save_request': 'The terms could not be saved as sent.',
+    'error.unusable_topic': 'That topic cannot be used.',
+    'error.shacl_violation': 'The data does not fit the vocabulary model, so nothing was stored.',
+    'error.analysis_unavailable': 'The analysis service is unavailable. Please try again shortly.',
+    'error.unexpected_error': 'Something went wrong at the server.',
+    'violationsOne': '{count} validation violation',
+    'violationsFew': '{count} validation violations',
+    'violationsMany': '{count} validation violations',
   },
   ro: {
     'settings.toggle': 'Setări',
@@ -118,8 +208,6 @@ const dictionaries = {
     'collection.chooseFirst': 'Alege sau creeaz\u0103 mai \u00eent\u00e2i o colec\u021bie.',
     'extract.capturing': 'Se capteaz\u0103\u2026',
     'extract.analysing': 'Se analizeaz\u0103 pagina\u2026',
-    'extract.noActiveTab': 'Nicio fil\u0103 activ\u0103.',
-    'extract.captureFailed': 'Captura a e\u0219uat.',
     'extract.failed': 'Extragerea a e\u0219uat',
     'extract.noTerms': 'Niciun termen g\u0103sit',
     'extract.noTermsExplain':
@@ -133,10 +221,102 @@ const dictionaries = {
     'report.detectionUncertain':
       'detec\u021bie nesigur\u0103 \u2014 alege limba mai sus \u0219i extrage din nou',
     'report.contentFrom': 'con\u021binut din <{selector}>',
-    'report.removed': '{count} element(e) eliminate',
+    'report.removedOne': '{count} element eliminat',
+    'report.removedFew': '{count} elemente eliminate',
+    'report.removedMany': '{count} de elemente eliminate',
     'report.kept': '{percent}% din HTML p\u0103strat ca text',
-    'report.blocks': '{count} bloc(uri)',
+    'report.blocksOne': '{count} bloc',
+    'report.blocksFew': '{count} blocuri',
+    'report.blocksMany': '{count} de blocuri',
     'report.dedup': '{before}\u2192{after} dup\u0103 deduplicare',
+
+    // -- text generat --------------------------------------------------------
+    'popup.title': 'VoX — Extrage vocabular',
+    'settings.identifierPlaceholder': 'de ex. student-01',
+    'settings.passwordPlaceholder': 'cel puțin 12 caractere',
+    'settings.saved': 'Salvat.',
+    'auth.signedInAs': 'Autentificat ca {who}.',
+    'collection.none': '(niciuna încă)',
+    'collection.noneYet': '(niciuna încă — creează una mai jos)',
+    'collection.created': 'Colecția „{title}” a fost creată.',
+    'extract.analysingSelectionOne': 'Se analizează selecția ({count} caracter)…',
+    'extract.analysingSelectionFew': 'Se analizează selecția ({count} caractere)…',
+    'extract.analysingSelectionMany': 'Se analizează selecția ({count} de caractere)…',
+    'term.inTitle': 'în titlu',
+    'term.inHeading': 'în subtitlu',
+    'term.lemma': 'lemă: {lemma}',
+    'term.also': 'și: {form}',
+    'term.contextsOne': '{count} context',
+    'term.contextsFew': '{count} contexte',
+    'term.contextsMany': '{count} de contexte',
+    'blockKind.Paragraph': 'Paragraf',
+    'blockKind.Heading': 'Titlu',
+    'blockKind.ListItem': 'Element de listă',
+    'blockKind.TableCell': 'Celulă de tabel',
+    'blockKind.Quote': 'Citat',
+    'blockKind.Code': 'Cod',
+    'selection.count': '{count} din {total} selectați',
+    'save.buttonOne': 'Salvează {count} termen',
+    'save.buttonFew': 'Salvează {count} termeni',
+    'save.buttonMany': 'Salvează {count} de termeni',
+    'save.saving': 'Se salvează…',
+    'save.savedOne': 'S-a salvat {count} termen',
+    'save.savedFew': 'S-au salvat {count} termeni',
+    'save.savedMany': 'S-au salvat {count} de termeni',
+    'save.triplesOne': '{count} triplet scris, cu proveniență către această pagină.',
+    'save.triplesFew': '{count} triplete scrise, cu proveniență către această pagină.',
+    'save.triplesMany': '{count} de triplete scrise, cu proveniență către această pagină.',
+    'health.healthy': 'API funcțional',
+    'health.degraded': 'API degradat',
+    'health.triplesOne': 'depozit: {count} triplet',
+    'health.triplesFew': 'depozit: {count} triplete',
+    'health.triplesMany': 'depozit: {count} de triplete',
+    'health.storeReachable': 'depozit accesibil',
+    'health.storeUnreachable': 'depozit inaccesibil: {error}',
+    'health.nlp': 'NLP {languages}',
+    'health.nlpNoModels': 'NLP fără modele',
+    'health.nlpUnreachable': 'NLP inaccesibil: {error}',
+    'health.unknownError': 'eroare necunoscută',
+
+    // -- erori observate chiar de extensie ------------------------------------
+    'client.unreachable.title': 'API-ul VoX nu poate fi contactat',
+    'client.unreachable':
+      'Niciun răspuns de la {baseUrl}. Verifică dacă serviciile rulează (docker compose up -d) și dacă adresa din Setări este corectă.',
+    'client.not_signed_in.title': 'Neautentificat',
+    'client.not_signed_in':
+      'Deschide Setări și autentifică-te înainte de extragere. Identificatorul tău este un pseudonim și decide în ce colecții poți scrie.',
+    'client.session_expired.title': 'Sesiune expirată',
+    'client.session_expired': 'Autentificarea a expirat. Deschide Setări și autentifică-te din nou.',
+    'client.nothing_captured':
+      'Nu s-a putut captura nimic din această filă. Chrome blochează extensiile pe propriile pagini (chrome://, Web Store); încearcă o pagină web obișnuită.',
+    'client.no_active_tab': 'Nicio filă activă.',
+
+    // -- codurile de eroare ale API-ului, ca în apps/web/src/i18n.tsx --------
+    'error.unknown': 'Cererea nu a putut fi finalizată.',
+    'error.not_authenticated': 'Autentifică-te pentru a continua.',
+    'error.session_expired': 'Sesiunea a expirat. Autentifică-te din nou.',
+    'error.invalid_credentials': 'Identificatorul sau parola nu au fost recunoscute.',
+    'error.identifier_unavailable': 'Identificatorul este deja folosit.',
+    'error.too_many_attempts': 'Prea multe încercări eșuate. Reîncearcă peste {seconds} secunde.',
+    'error.collection_not_found': 'Colecția nu este disponibilă.',
+    'error.concept_not_found': 'Termenul nu este disponibil.',
+    'error.invalid_request': 'Cererea nu a fost validă.',
+    'error.malformed_request': 'Cererea nu a putut fi citită.',
+    'error.unsupported_language': 'Limba nu este acceptată.',
+    'error.search_text_too_long': 'Textul căutat este prea lung.',
+    'error.unknown_filter': 'Filtrul nu este recunoscut.',
+    'error.unknown_decision': 'Decizia nu este recunoscută.',
+    'error.nothing_to_change': 'Nu era nimic de modificat.',
+    'error.no_label': 'Un termen are nevoie de cel puțin o etichetă.',
+    'error.invalid_capture': 'Pagina capturată nu a putut fi citită.',
+    'error.invalid_save_request': 'Termenii nu au putut fi salvați așa cum au fost trimiși.',
+    'error.unusable_topic': 'Subiectul nu poate fi folosit.',
+    'error.shacl_violation': 'Datele nu respectă modelul vocabularului, așa că nu s-a stocat nimic.',
+    'error.analysis_unavailable': 'Serviciul de analiză nu este disponibil. Reîncearcă în scurt timp.',
+    'error.unexpected_error': 'A apărut o eroare pe server.',
+    'violationsOne': '{count} încălcare de validare',
+    'violationsFew': '{count} încălcări de validare',
+    'violationsMany': '{count} de încălcări de validare',
   },
 };
 
@@ -176,6 +356,33 @@ export function language() {
   return current;
 }
 
+export function has(key) {
+  return Object.hasOwn(dictionaries[current], key);
+}
+
+/**
+ * A counted message, in the form the count takes: `key` plus One, Few or Many.
+ *
+ * The same rule as pluralKey in apps/web/src/i18n.tsx. Romanian has three forms
+ * (1 termen, 4 termeni, 20 de termeni); English carries the same word in the last two.
+ */
+export function tn(key, count, values) {
+  const lastTwo = Math.abs(count) % 100;
+  let form = 'Many';
+  if (lastTwo !== 11 && Math.abs(count) % 10 === 1) form = 'One';
+  else if (lastTwo === 0 || (lastTwo >= 2 && lastTwo <= 19)) form = 'Few';
+  return t(key + form, { count, ...values });
+}
+
+/**
+ * Writes generated text into a node and remembers how, so that a change of language
+ * rewrites it where it stands. Ticked terms and opened details are left alone.
+ */
+export function live(node, write) {
+  node.voxWrite = write;
+  write(node);
+}
+
 export function t(key, values) {
   // Falls back to the key rather than to English: a key rendered raw is a missing
   // translation somebody notices, where silent English is one nobody does.
@@ -193,6 +400,7 @@ export function t(key, values) {
  *
  * `data-i18n` sets textContent; `data-i18n-placeholder` and `data-i18n-title` set the
  * matching attribute, because a placeholder and a tooltip are interface text too.
+ * Generated text goes last, so it wins over the static text the same node started with.
  */
 export function apply(root = document) {
   for (const node of root.querySelectorAll('[data-i18n]')) {
@@ -203,6 +411,9 @@ export function apply(root = document) {
   }
   for (const node of root.querySelectorAll('[data-i18n-title]')) {
     node.title = t(node.dataset.i18nTitle);
+  }
+  for (const node of root.querySelectorAll('*')) {
+    node.voxWrite?.(node);
   }
   document.documentElement.lang = current;
 }

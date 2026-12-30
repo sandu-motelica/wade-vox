@@ -2,8 +2,8 @@
  * The extension's only route to the Core API.
  *
  * Every call goes through here so that the base URL, authentication and error
- * handling have exactly one definition. Errors are turned into messages a person can
- * act on: "the service is not running" rather than "Failed to fetch".
+ * handling have exactly one definition. A failure is thrown as a code and its values,
+ * never as a sentence: the popup words it, in the language it is showing.
  *
  * The extension signs in with a password and holds a bearer token. The token is signed
  * by the API, so it cannot be written by hand.
@@ -53,17 +53,10 @@ export async function signIn(identifier, password, register = false) {
       body: JSON.stringify({ identifier, password }),
     });
   } catch (cause) {
-    throw new VoxError('Cannot reach the VoX API', unreachable(baseUrl), cause);
+    throw new VoxError('client.unreachable', { baseUrl }, cause);
   }
 
-  if (!response.ok) {
-    let detail = `HTTP ${response.status}`;
-    try {
-      const body = await response.json();
-      detail = body.detail || body.title || detail;
-    } catch { /* a non-JSON error body is not worth a second failure */ }
-    throw new VoxError(titleForStatus(response.status), detail);
-  }
+  if (!response.ok) throw await failureFrom(response);
 
   const token = await response.json();
   await chrome.storage.local.set({
@@ -81,9 +74,21 @@ export async function signOut() {
   await chrome.storage.local.remove(['accessToken', 'tokenExpiresAt']);
 }
 
-function unreachable(baseUrl) {
-  return `No response from ${baseUrl}. Check that the stack is running ` +
-    `(docker compose up -d) and that the address in Settings is right.`;
+/** The API's error body as a VoxError: its stable code, and what the message needs. */
+async function failureFrom(response) {
+  let body = {};
+  try {
+    body = (await response.json()) ?? {};
+  } catch { /* a non-JSON error body is not worth a second failure */ }
+
+  return new VoxError(body.code, {
+    title: body.title,
+    status: response.status,
+    // The sign-in throttle puts the wait in the body; the per-address limit only in
+    // the header.
+    seconds: body.retryAfterSeconds ?? (Number(response.headers.get('Retry-After')) || 60),
+    violations: body.errors?.length ?? 0,
+  });
 }
 
 export async function saveSettings(settings) {
@@ -98,19 +103,12 @@ async function request(path, options = {}) {
   // reported as unreachable -- sending them to look at the wrong problem.
   if (!options.anonymous) {
     if (!accessToken) {
-      throw new VoxError(
-        'Not signed in',
-        'Open Settings and sign in before extracting. Your identifier is a ' +
-          'pseudonym, and it decides which collections you can write to.',
-      );
+      throw new VoxError('client.not_signed_in');
     }
 
     if (Date.now() >= tokenExpiresAt) {
       await signOut();
-      throw new VoxError(
-        'Session expired',
-        'Your sign-in has expired. Open Settings and sign in again.',
-      );
+      throw new VoxError('client.session_expired');
     }
   }
 
@@ -128,45 +126,24 @@ async function request(path, options = {}) {
     });
   } catch (cause) {
     // fetch rejects identically for "server down", "wrong port" and "blocked by
-    // CORS", so the message names all three rather than guessing one.
-    throw new VoxError('Cannot reach the VoX API', unreachable(baseUrl), cause);
+    // CORS", so the message asks about the stack and the address rather than guessing.
+    throw new VoxError('client.unreachable', { baseUrl }, cause);
   }
 
-  if (!response.ok) {
-    let detail = `HTTP ${response.status}`;
-    try {
-      const body = await response.json();
-      detail = body.detail || body.title || detail;
-      if (Array.isArray(body.violations) && body.violations.length > 0) {
-        detail += ` (${body.violations.length} validation violation(s))`;
-      }
-    } catch {
-      /* a non-JSON error body is not worth a second failure */
-    }
-
-    throw new VoxError(titleForStatus(response.status), detail);
-  }
+  if (!response.ok) throw await failureFrom(response);
 
   return response.json();
 }
 
-function titleForStatus(status) {
-  switch (status) {
-    case 401: return 'Not signed in';
-    case 409: return 'Identifier already taken';
-    case 404: return 'Collection not found';
-    case 413: return 'Page too large';
-    case 422: return 'Rejected by validation';
-    case 503: return 'A service is unavailable';
-    default: return `Request failed (${status})`;
-  }
-}
-
+/**
+ * `code` is the API's error code, or a `client.*` dictionary key for a failure the
+ * extension noticed itself. `values` fill the message.
+ */
 export class VoxError extends Error {
-  constructor(title, detail, cause) {
-    super(`${title}: ${detail}`);
-    this.title = title;
-    this.detail = detail;
+  constructor(code, values = {}, cause) {
+    super(code ?? `HTTP ${values.status}`);
+    this.code = code;
+    this.values = values;
     this.cause = cause;
   }
 }

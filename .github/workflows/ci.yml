@@ -372,6 +372,11 @@ jobs:
           fi
           echo "No password is persisted."
 
+      - name: Translations and error codes match
+        run: |
+          python tests/integration/check_extension.py
+          python tests/integration/check_error_codes.py
+
   web:
     name: Dashboard (type check and production build)
     runs-on: ubuntu-latest
