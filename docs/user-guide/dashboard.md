@@ -80,7 +80,7 @@ The context helps with ambiguous terms. In a collection that also contains "comp
 Then choose one of these:
 
 - **Confirm** links the term to the entity.
-- **Reject** records that the candidate is wrong. Rejected links are not exported.
+- **Reject** records that the candidate is wrong. Rejected links are not exported, and the suggestion is not offered again for that term.
 - **Use this IRI** links the term to an address that you enter yourself, when none of the candidates is right.
 
 A new decision about the same term and entity replaces the previous one.

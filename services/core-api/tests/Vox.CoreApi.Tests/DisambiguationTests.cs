@@ -1,4 +1,7 @@
+using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Logging.Abstractions;
 using Vox.CoreApi.Configuration;
+using Vox.CoreApi.External;
 using Vox.CoreApi.Linking;
 using Vox.CoreApi.Models;
 using Xunit;
@@ -90,5 +93,39 @@ public sealed class DisambiguationTests
 
         Assert.Equal(0m, DisambiguationService.ContextOverlap(
             Candidate("Java", "the island of Java"), context));
+    }
+
+    [Fact]
+    public async Task An_excluded_candidate_gives_its_place_to_the_next_one_and_changes_no_score()
+    {
+        var before = await RankAsync(limit: 10);
+        var after = await RankAsync(limit: 3,
+            StubKnowledgeSources.WikidataGraph, StubKnowledgeSources.WikidataGraphTheory);
+
+        // Three places, filled from the four remaining entities.
+        Assert.Equal(3, after.Candidates.Count);
+        Assert.Equal(2, after.RejectedCount);
+        Assert.DoesNotContain(after.Candidates, c =>
+            c.Uri is StubKnowledgeSources.WikidataGraph or StubKnowledgeSources.WikidataGraphTheory);
+
+        // DBpedia's "Graph" is still backed by the excluded Wikidata entity: refusing one
+        // identifier does not make the two sources disagree.
+        var scores = before.Candidates.ToDictionary(c => c.Uri, c => c.Score);
+        Assert.All(after.Candidates, c => Assert.Equal(scores[c.Uri], c.Score));
+        Assert.Equal(1m, after.Candidates.Single(c => c.Uri == StubKnowledgeSources.DBpediaGraph)
+            .ScoreParts["sourceAgreement"]);
+    }
+
+    private static Task<DisambiguationResult> RankAsync(int limit, params string[] excluded)
+    {
+        var options = new ExternalSourceOptions();
+        var cache = new MemoryCache(new MemoryCacheOptions());
+        var http = new HttpClient(new StubKnowledgeSources());
+
+        return new DisambiguationService(
+                new WikidataAdapter(http, cache, options, NullLogger<WikidataAdapter>.Instance),
+                new DBpediaAdapter(http, cache, options, NullLogger<DBpediaAdapter>.Instance),
+                options)
+            .RankAsync("Graph", "en", [], limit, excluded.ToHashSet());
     }
 }

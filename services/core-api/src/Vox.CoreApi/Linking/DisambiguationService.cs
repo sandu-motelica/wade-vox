@@ -48,11 +48,23 @@ public sealed class DisambiguationService
             ["descriptionPresent"] = 0.08m,// a described entity is a real one, not a stub
         };
 
+    /// <summary>
+    /// How many results each source is asked for: the most both adapters support.
+    ///
+    /// More than the list shows, so that others can take the place of excluded entities.
+    /// Fixed rather than grown with the number of exclusions, because the size is part
+    /// of the adapters' cache key and of the evidence for source agreement: otherwise
+    /// each rejection would repeat a slow lookup and could change the other scores.
+    /// </summary>
+    private const int SourceLimit = 50;
+
+    /// <param name="excludedUris">Entities already rejected for this term, never proposed again.</param>
     public async Task<DisambiguationResult> RankAsync(
         string term,
         string language,
         IReadOnlyList<string> context,
         int limit,
+        IReadOnlySet<string> excludedUris,
         CancellationToken cancellationToken = default)
     {
         // Both sources concurrently, under one deadline. One being down must reduce
@@ -70,13 +82,14 @@ public sealed class DisambiguationService
         deadline.CancelAfter(_budget);
 
         var lookups = await Task.WhenAll(
-            WithBudgetAsync(_wikidata, term, language, limit, deadline.Token, cancellationToken),
-            WithBudgetAsync(_dbpedia, term, language, limit, deadline.Token, cancellationToken));
+            WithBudgetAsync(_wikidata, term, language, SourceLimit, deadline.Token, cancellationToken),
+            WithBudgetAsync(_dbpedia, term, language, SourceLimit, deadline.Token, cancellationToken));
         var contextWords = ContextWords(context);
 
         // An entity proposed by both sources is recognised by its label, since the two
         // use different IRI schemes and the same thing has a Q-number in one and a
-        // DBpedia resource path in the other.
+        // DBpedia resource path in the other. Excluded entities still count here:
+        // refusing one must not change the score of another.
         var labelCounts = lookups
             .SelectMany(l => l.Candidates)
             .GroupBy(c => Fold(c.Label))
@@ -84,6 +97,7 @@ public sealed class DisambiguationService
 
         var ranked = lookups
             .SelectMany(l => l.Candidates)
+            .Where(candidate => !excludedUris.Contains(candidate.Uri))
             .Select(candidate => Rank(candidate, contextWords, labelCounts))
             .OrderByDescending(r => r.Score)
             .ThenBy(r => r.Label, StringComparer.OrdinalIgnoreCase)
@@ -97,7 +111,9 @@ public sealed class DisambiguationService
             Sources: lookups.Select(l => new SourceStatus(
                 l.SourceName, l.SourceAvailable, l.Error, l.FromCache,
                 l.ElapsedMilliseconds, l.Candidates.Count)).ToList(),
-            Candidates: ranked);
+            Candidates: ranked,
+            RejectedCount: lookups.SelectMany(l => l.Candidates)
+                .Select(c => c.Uri).Distinct().Count(excludedUris.Contains));
     }
 
     /// <summary>
@@ -258,4 +274,5 @@ public sealed record DisambiguationResult(
     string Language,
     int ContextTermCount,
     IReadOnlyList<SourceStatus> Sources,
-    IReadOnlyList<RankedCandidate> Candidates);
+    IReadOnlyList<RankedCandidate> Candidates,
+    int RejectedCount);

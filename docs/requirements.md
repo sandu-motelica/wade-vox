@@ -31,7 +31,7 @@ Source: [WADe requirements and deliverables](https://profs.info.uaic.ro/sabin.bu
 | G01 | (Micro-)service-based Web application | Core API, NLP service, Recommendation API and triple store in separate containers | Done | CI Compose job; [containers](architecture/c4-container.md) |
 | G02 | Recommendation microservice using content, profile and behavior | `services/recommendation-api/`, with read-only SPARQL access | Done | `recommendation_e2e.py`; [method](architecture/recommendation-method.md) |
 | G03 | Application data described in RDF, based on existing models | Apache Jena Fuseki is the only data store; SKOS, Schema.org, Dublin Core and PROV-O, plus a small `vox:` vocabulary | Done | `RdfStoreIntegrationTests`, CI persistence check |
-| G04 | Data queried with SPARQL | 28 queries in `semantic/queries/` and 4 inference rules in `semantic/rules/` | Done | `check_queries.py`, `RdfStoreIntegrationTests` |
+| G04 | Data queried with SPARQL | 29 queries in `semantic/queries/` and 4 inference rules in `semantic/rules/` | Done | `check_queries.py`, `RdfStoreIntegrationTests` |
 | G05 | Valid HTML with schema.org and RDFa | Server-rendered pages for published concepts and collections | Done | `validate_linked_data.py` |
 | G06 | A generated URL for each resource of interest | `/id/{name}` for published concepts and collections, as HTML+RDFa, Turtle, JSON-LD or RDF/XML | Done; public only after deployment | `LinkedDataAndReasoningTests`, `RetractionAndDereferencingTests` |
 | G07 | Documented REST or GraphQL API | One OpenAPI 3.1 contract per REST service in `contracts/` | Partial: case studies missing | `ContractTests` in both services |

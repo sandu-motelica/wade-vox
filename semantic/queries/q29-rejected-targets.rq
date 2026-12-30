@@ -1,0 +1,23 @@
+# q29 — The external entities a user has refused for one concept.
+#
+# Purpose: keeping a rejected candidate rejected. The sources know nothing about
+# earlier decisions, so they return the same wrong entity on every lookup. The ranking
+# excludes what this query returns before it fills the list.
+#
+# Scoped by the caller to the collection's own graph, so a rejection made in one
+# collection never hides a candidate in another.
+#
+# Parameters: ?concept (IRI).
+#
+# Expected on seed data with ?concept = id:knowledge-graph: 1 row, wd:Q648625. The same
+# concept's other mapping is only a candidate, so it is not returned.
+
+PREFIX vox: <https://example.org/vox/vocab#>
+
+SELECT DISTINCT ?target
+WHERE {
+  ?mapping a vox:ConceptMapping ;
+           vox:mappingSubject ?concept ;
+           vox:mappingTarget  ?target ;
+           vox:mappingStatus  vox:Rejected .
+}

@@ -151,10 +151,21 @@ public sealed class MappingService
 
         _validator.EnsureValid(validationGraph);
 
+        // A rejection also withdraws the SKOS link an earlier confirmation wrote, or the
+        // concept would go on being published as that entity. Links to other targets
+        // stay, and so do labels and definitions: nothing records whether they came from
+        // the source or from the user.
+        var withdrawn = new Graph();
+        if (decision.Status == MappingStatus.Rejected)
+        {
+            withdrawn.Assert(withdrawn.CreateUriNode(conceptUri),
+                withdrawn.CreateUriNode(new Uri(Ns.Skos + "exactMatch")),
+                withdrawn.CreateUriNode(target));
+        }
+
         // Replace rather than add: deciding again about the same pair supersedes the
         // earlier decision instead of sitting beside it.
-        await _store.DeleteSubjectAsync(mappingUri, namedGraph, cancellationToken);
-        await _store.InsertAsync(graph, namedGraph, cancellationToken);
+        await _store.ReplaceSubjectAsync(mappingUri, graph, namedGraph, withdrawn, cancellationToken);
 
         _logger.LogInformation(
             "Recorded a {Status} mapping for {Concept} in {Graph}",

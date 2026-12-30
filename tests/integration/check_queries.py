@@ -82,6 +82,7 @@ EXPECT = {
     # and the caller keys them by collection. Against the demo collection that is the
     # one scheme it defines, one row per language.
     "q26-owned-collection-titles.rq":   ({}, 2),
+    "q29-rejected-targets.rq":          ({"concept": URIRef(ID+"knowledge-graph")}, 1),
 }
 
 qdir = ROOT / "semantic" / "queries"

@@ -282,7 +282,8 @@ public sealed class FusekiRdfStore : IRdfStore
     }
 
     public async Task ReplaceSubjectAsync(
-        Uri subject, IGraph replacement, Uri namedGraph, CancellationToken cancellationToken = default)
+        Uri subject, IGraph replacement, Uri namedGraph, IGraph? withdrawn = null,
+        CancellationToken cancellationToken = default)
     {
         var writer = new VDS.RDF.Writing.NTriplesWriter();
         var body = VDS.RDF.Writing.StringWriter.Write(replacement, writer);
@@ -293,7 +294,13 @@ public sealed class FusekiRdfStore : IRdfStore
         delete.SetUri("graph", namedGraph);
         delete.SetUri("subject", subject);
 
-        var command = $"{delete};\nINSERT DATA {{ GRAPH <{namedGraph.AbsoluteUri}> {{\n{body}\n}} }}";
+        // Written by the same writer as the insert, so an IRI is spelled the same in both.
+        var withdraw = withdrawn is null or { IsEmpty: true }
+            ? string.Empty
+            : $"DELETE DATA {{ GRAPH <{namedGraph.AbsoluteUri}> {{\n"
+              + $"{VDS.RDF.Writing.StringWriter.Write(withdrawn, writer)}\n}} }};\n";
+
+        var command = $"{withdraw}{delete};\nINSERT DATA {{ GRAPH <{namedGraph.AbsoluteUri}> {{\n{body}\n}} }}";
 
         await UpdateClient().UpdateAsync(command, cancellationToken);
 

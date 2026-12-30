@@ -675,6 +675,9 @@ paths:
         still returned from the remaining source. A source that answered and had
         nothing looks different from one that could not be reached, because "no match"
         and "no answer" are different statements.
+
+        Entities already rejected for this concept are left out and the next ones take
+        their place; `rejectedCount` says how many were hidden.
       parameters:
         - $ref: '#/components/parameters/CollectionId'
         - $ref: '#/components/parameters/ConceptId'
@@ -1541,7 +1544,7 @@ components:
 
     CandidateRanking:
       type: object
-      required: [conceptUri, term, language, contextTermCount, weights, sources, candidates]
+      required: [conceptUri, term, language, contextTermCount, weights, sources, candidates, rejectedCount]
       properties:
         conceptUri: { type: string, format: uri }
         term: { type: string }
@@ -1564,6 +1567,10 @@ components:
         candidates:
           type: array
           items: { $ref: '#/components/schemas/RankedCandidate' }
+        rejectedCount:
+          type: integer
+          minimum: 0
+          description: How many entities the sources returned that were hidden because they were rejected.
 
     MappingDecisionRequest:
       type: object

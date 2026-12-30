@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import * as api from "../api/client";
 import { ApiError, type CandidateRanking, type SearchTermRow } from "../api/types";
-import { useI18n, errorMessage } from "../i18n";
+import { pluralKey, useI18n, errorMessage } from "../i18n";
 import { ScoreBreakdown } from "./ScoreBreakdown";
 
 /**
@@ -114,8 +114,18 @@ export function MappingReview({
         <>
           <SourceReport ranking={ranking} />
 
+          {ranking.rejectedCount > 0 && (
+            <p className="small muted">
+              {t(pluralKey(ranking.rejectedCount, "map.rejectedOne", "map.rejectedFew", "map.rejectedMany"))
+                .replace("{count}", String(ranking.rejectedCount))}{" "}
+              {t("map.manualPossible")}
+            </p>
+          )}
+
           {ranking.candidates.length === 0 && (
-            <div className="empty">{t("map.noCandidates")}</div>
+            <div className="empty">
+              {t(ranking.rejectedCount > 0 ? "map.allRejected" : "map.noCandidates")}
+            </div>
           )}
 
           <div className="stack">

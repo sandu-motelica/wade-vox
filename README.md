@@ -21,7 +21,7 @@ a proposed match is a candidate until a person confirms it.
 
 **The system runs locally with Docker Compose; it is not deployed yet.** The semantic
 foundation works end to end: RDF is stored persistently in Apache Jena Fuseki, SHACL
-validates writes, twenty-eight SPARQL queries drive real endpoints, four SKOS
+validates writes, twenty-nine SPARQL queries drive real endpoints, four SKOS
 reasoning rules derive what the data already entails, and entity linking against
 Wikidata and DBpedia is live and reviewable.
 
@@ -117,7 +117,7 @@ python -m venv .venv-tools && ./.venv-tools/Scripts/pip install pyshacl==0.40.2
 semantic/      the heart of the project
   ontology/      the VoX vocabulary — only terms SKOS and friends do not already have
   shapes/        SHACL shapes, enforced before every write
-  queries/       twenty-eight versioned SPARQL queries, each with its expected result
+  queries/       twenty-nine versioned SPARQL queries, each with its expected result
   rules/         four SKOS/RDFS inference rules as SPARQL CONSTRUCTs, each citing its authority
   seed/          demo collection and the shared public taxonomy, with verified QIDs
 services/

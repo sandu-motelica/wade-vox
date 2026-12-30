@@ -73,6 +73,8 @@ export interface CandidateRanking {
   weights: Record<string, number>;
   sources: SourceStatus[];
   candidates: RankedCandidate[];
+  /** Entities the sources returned that are hidden because they were rejected. */
+  rejectedCount: number;
 }
 
 export interface LabelInput {

@@ -139,7 +139,7 @@ public static class TermEndpoints
             validationGraph.Merge(collectionDescription);
             validator.EnsureValid(validationGraph);
 
-            await store.ReplaceSubjectAsync(conceptUri, updated, graph, ct);
+            await store.ReplaceSubjectAsync(conceptUri, updated, graph, cancellationToken: ct);
 
             return Results.Ok(new
             {
@@ -227,9 +227,16 @@ public static class TermEndpoints
             // and "bytecode" is not the island.
             var context = await CollectionContextAsync(store, vocabulary, collectionId, language, graph, ct);
 
+            var rejected = await store.SelectAsync(
+                "q29-rejected-targets", SparqlParameters.Empty.WithUri("concept", conceptUri),
+                GraphScope.Of(graph), ct);
+            var rejectedUris = rejected.Results
+                .Select(r => r["target"]).OfType<IUriNode>()
+                .Select(n => n.Uri.AbsoluteUri).ToHashSet();
+
             var ranked = await disambiguation.RankAsync(
                 term, language, context.Where(t => !t.Equals(term, StringComparison.OrdinalIgnoreCase)).ToList(),
-                Math.Clamp(limit ?? 10, 1, 25), ct);
+                Math.Clamp(limit ?? 10, 1, 25), rejectedUris, ct);
 
             return Results.Ok(new
             {
@@ -240,6 +247,7 @@ public static class TermEndpoints
                 weights = DisambiguationService.Weights,
                 sources = ranked.Sources,
                 candidates = ranked.Candidates,
+                rejectedCount = ranked.RejectedCount,
             });
         })
         .WithName("GetConceptCandidates")

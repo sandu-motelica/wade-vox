@@ -6,7 +6,7 @@ What is tested, how to run it, and the latest recorded results. The automated te
 
 | Suite | Command | Result |
 |---|---|---|
-| Core API | `dotnet test services/core-api/Vox.CoreApi.slnx` | 234 passed |
+| Core API | `dotnet test services/core-api/Vox.CoreApi.slnx` | 237 passed |
 | Recommendation API | `dotnet test services/recommendation-api/Vox.RecommendationApi.slnx` | 39 passed |
 | NLP service | `cd services/nlp && python -m pytest -q` | 57 passed |
 | Dashboard | `cd apps/web && npm run build` | Type check and build only; there are no unit tests |
@@ -21,7 +21,7 @@ The scripts are in `tests/integration/`. Run them from the repository root.
 
 | Script | What it checks | Needs the running stack | Result |
 |---|---|---|---|
-| `check_queries.py` | Every SPARQL query parses and returns its documented row count | No | 28 queries passed |
+| `check_queries.py` | Every SPARQL query parses and returns its documented row count | No | 29 queries passed |
 | `check_extension.py` | Extension manifest, permissions, translations, no inline scripts | No | 26 checks passed |
 | `check_error_codes.py` | API error codes match the dashboard translations and the contract | No | 10 checks passed |
 | `check_routes.py` | The running Core API answers every operation in its OpenAPI contract, and none crashes | Yes | 32 operations passed |

@@ -1,6 +1,9 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Vox.CoreApi.External;
 using Xunit;
 
 namespace Vox.CoreApi.Tests;
@@ -124,6 +127,30 @@ public sealed class TermManagementTests
         // A rejected term is not a mapped term: the record exists so the candidate is
         // not proposed again, not because the term was linked.
         Assert.Equal(1, unmapped.GetProperty("total").GetInt32());
+        Assert.Equal(1, rejected.GetProperty("total").GetInt32());
+    }
+
+    [SkippableFact]
+    public async Task A_term_with_several_mappings_shows_the_accepted_one_with_its_own_status()
+    {
+        Skip.IfNot(_api.Available, _api.SkipReason);
+        var (client, collection, concept, _) = await SeedAsync();
+        const string confirmed = "http://www.wikidata.org/entity/Q33002955";
+
+        // One rejection sorts before the confirmed target and one after it, so neither
+        // alphabetical order nor storage order can give the right answer by accident.
+        await Decide(client, collection, concept, "rejected",
+            "http://www.wikidata.org/entity/Q11348", score: 0.3m);
+        await Decide(client, collection, concept, "confirmed", confirmed, score: 0.9m);
+        await Decide(client, collection, concept, "rejected",
+            "http://www.wikidata.org/entity/Q648625", score: 0.3m);
+
+        var row = await FindRow(client, collection, concept);
+        Assert.Equal(confirmed, row.GetProperty("mappingTarget").GetString());
+        Assert.Equal("Confirmed", row.GetProperty("mappingStatus").GetString());
+
+        // The filter still looks at every mapping, not only at the one displayed.
+        var rejected = await Search(client, collection, status: "rejected");
         Assert.Equal(1, rejected.GetProperty("total").GetInt32());
     }
 
@@ -261,6 +288,7 @@ public sealed class TermManagementTests
         Skip.IfNot(_api.Available, _api.SkipReason);
         var (client, collection, concept, _) = await SeedAsync();
         const string target = "http://www.wikidata.org/entity/Q33002955";
+        const string other = "http://dbpedia.org/resource/Knowledge_graph";
 
         await Decide(client, collection, concept, "confirmed", target, score: 0.9m);
         await Decide(client, collection, concept, "rejected", target, score: 0.9m);
@@ -269,6 +297,53 @@ public sealed class TermManagementTests
         // pair, and no query could say which one the user meant.
         var row = await FindRow(client, collection, concept);
         Assert.Equal("Rejected", row.GetProperty("mappingStatus").GetString());
+
+        // The public page reads skos:exactMatch, so the rejection has to withdraw that
+        // link too, and only that one.
+        await Decide(client, collection, concept, "confirmed", target, score: 0.9m);
+        await Decide(client, collection, concept, "confirmed", other, score: 0.8m, source: "DBpedia");
+        await Decide(client, collection, concept, "rejected", target, score: 0.9m);
+
+        var shared = await client.PutAsJsonAsync(
+            $"/api/v1/collections/{collection}/visibility", new { visibility = "public" });
+        shared.EnsureSuccessStatusCode();
+        var published = await _api.CreateClient().GetStringAsync($"/id/concept/{concept}?format=turtle");
+
+        Assert.DoesNotContain("Q33002955", published);
+        Assert.Contains("Knowledge_graph", published);
+    }
+
+    [SkippableFact]
+    public async Task A_rejected_candidate_is_not_proposed_again_for_that_concept_only()
+    {
+        Skip.IfNot(_api.Available, _api.SkipReason);
+        var (_, collection, concept, other) = await SeedAsync();
+
+        await using var stubbed = _api.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+        {
+            services.AddHttpClient<WikidataAdapter>()
+                .ConfigurePrimaryHttpMessageHandler(() => new StubKnowledgeSources());
+            services.AddHttpClient<DBpediaAdapter>()
+                .ConfigurePrimaryHttpMessageHandler(() => new StubKnowledgeSources());
+        }));
+        var client = stubbed.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new("Bearer", await _api.TokenForAsync(Owner));
+
+        const string target = StubKnowledgeSources.WikidataGraph;
+        await Decide(client, collection, concept, "rejected", target, score: 0.7m);
+
+        var (offered, hidden) = await CandidatesAsync(client, collection, concept);
+        Assert.DoesNotContain(target, offered);
+        Assert.Contains(StubKnowledgeSources.DBpediaGraph, offered);
+        Assert.Equal(1, hidden);
+
+        var (offeredToOther, hiddenFromOther) = await CandidatesAsync(client, collection, other);
+        Assert.Contains(target, offeredToOther);
+        Assert.Equal(0, hiddenFromOther);
+
+        // Changing one's mind is allowed: a later decision replaces the rejection.
+        await Decide(client, collection, concept, "manual", target);
+        Assert.Contains(target, (await CandidatesAsync(client, collection, concept)).Offered);
     }
 
     [SkippableTheory]
@@ -353,6 +428,17 @@ public sealed class TermManagementTests
             $"&status={status ?? "any"}");
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadFromJsonAsync<JsonElement>();
+    }
+
+    private static async Task<(List<string?> Offered, int RejectedCount)> CandidatesAsync(
+        HttpClient client, string collection, string concept)
+    {
+        var ranking = await client.GetFromJsonAsync<JsonElement>(
+            $"/api/v1/collections/{collection}/concepts/{concept}/candidates");
+
+        return (ranking.GetProperty("candidates").EnumerateArray()
+                .Select(c => c.GetProperty("uri").GetString()).ToList(),
+            ranking.GetProperty("rejectedCount").GetInt32());
     }
 
     private static async Task<JsonElement> FindRow(HttpClient client, string collection, string concept)
