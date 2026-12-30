@@ -183,7 +183,7 @@ const en = {
   "reason.explain":
     "Rules derive what the data already entails: the inverse of a hierarchy edge, the transitive closure of broader, and the symmetry of related.",
 
-  // -- term editor (P6.1: the form had no t() at all) -----------------------
+  // -- term editor -----------------------
   "editor.labelEn": "Label (English)",
   "editor.labelRo": "Label (Romanian)",
   "editor.definition": "Definition (English, optional)",
@@ -193,7 +193,7 @@ const en = {
   "editor.saving": "Saving\u2026",
   "editor.cancel": "Cancel",
 
-  // -- API failures (P6.1) --------------------------------------------------
+  // -- API failures --------------------------------------------------
   // Keyed by the `code` the API puts on every error body. The server's own prose
   // stays English on purpose -- it carries dynamic content and goes in logs -- so
   // the language the user reads is decided here, where the language is known.
@@ -437,7 +437,7 @@ const ro: Record<Key, string> = {
   "reason.explain":
     "Regulile derivă ceea ce datele implică deja: inversa unei muchii ierarhice, închiderea tranzitivă a lui broader și simetria lui related.",
 
-  // -- editor de termeni (P6.1) ---------------------------------------------
+  // -- editor de termeni ---------------------------------------------
   "editor.labelEn": "Etichet\u0103 (englez\u0103)",
   "editor.labelRo": "Etichet\u0103 (rom\u00e2n\u0103)",
   "editor.definition": "Defini\u021bie (englez\u0103, op\u021bional)",
@@ -448,7 +448,7 @@ const ro: Record<Key, string> = {
   "editor.saving": "Se salveaz\u0103\u2026",
   "editor.cancel": "Anuleaz\u0103",
 
-  // -- erori de API (P6.1) --------------------------------------------------
+  // -- erori de API --------------------------------------------------
   "error.title": "Ceva nu a mers",
   "error.unknown": "Cererea nu a putut fi finalizată.",
   "error.not_authenticated": "Autentifică-te pentru a continua.",
@@ -512,7 +512,7 @@ function initialLanguage(): UiLanguage {
 export function I18nProvider({ children }: { children: ReactNode }) {
   const [language, setLanguageState] = useState<UiLanguage>(initialLanguage);
 
-  // P6.1. Keeping the document in step, so screen readers and the browser's own
+  // Keeps the document in step, so screen readers and the browser's own
   // translation prompt see the language the interface is actually in.
   //
   // In an effect rather than only in setLanguage, because setLanguage runs only when

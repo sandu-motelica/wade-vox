@@ -5,10 +5,8 @@
  * handling have exactly one definition. Errors are turned into messages a person can
  * act on: "the service is not running" rather than "Failed to fetch".
  *
- * Since P3 the extension signs in with a password and holds a bearer token. Through
- * P2 it sent a pseudonym in a header the server believed on sight, which separated
- * users but proved nothing about who they were; the token is signed by the API, so
- * it cannot be written by hand.
+ * The extension signs in with a password and holds a bearer token. The token is signed
+ * by the API, so it cannot be written by hand.
  *
  * The token is kept in chrome.storage.local, which is readable by this extension
  * only -- not by any page it runs on. The password is never stored.

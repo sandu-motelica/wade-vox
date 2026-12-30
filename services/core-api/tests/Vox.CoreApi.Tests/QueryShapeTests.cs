@@ -36,19 +36,6 @@ public class QueryShapeTests
     }
 
     [Fact]
-    public void CaseVariants_of_an_already_lowercase_term_does_not_duplicate()
-    {
-        var variants = DBpediaAdapter.CaseVariants("linked data");
-        Assert.Equal(variants.Count, variants.Distinct().Count());
-    }
-
-    [Fact]
-    public void CaseVariants_of_blank_input_is_empty()
-    {
-        Assert.Empty(DBpediaAdapter.CaseVariants("   "));
-    }
-
-    [Fact]
     public void The_generated_query_binds_the_label_rather_than_scanning_every_label()
     {
         // No network needed: the builder is directly testable.

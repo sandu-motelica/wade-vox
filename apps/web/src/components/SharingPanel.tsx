@@ -4,7 +4,7 @@ import type { InferenceResult, InferenceStatus, ShareState } from "../api/types"
 import { useI18n } from "../i18n";
 
 /**
- * The two owner-only controls a collection has in P5: whether it is published, and
+ * The two owner-only controls a collection has: whether it is published, and
  * whether its entailments have been materialized.
  *
  * They share a panel because they share a subject and an audience, not because they

@@ -5,7 +5,7 @@
 # so the four cannot disagree about what was published.
 #
 # This query is an allow-list, not a filter. It names the predicates that may be
-# published and emits nothing else, so a predicate added to the model in a later phase
+# published and emits nothing else, so a predicate added to the model later
 # is private until somebody deliberately adds it here. A DESCRIBE would have the
 # opposite property: it returns whatever is attached to the subject, which means a new
 # predicate becomes public the moment it is written.
@@ -19,7 +19,7 @@
 #   - unconfirmed mappings: only skos:exactMatch is emitted, and that relation is
 #     materialized only on confirmation or manual entry.
 #
-# What IS published, deliberately, as of P6: the reified marking on any hierarchy or
+# What IS published, deliberately: the reified marking on any hierarchy or
 # associative relation a rule derived. A consumer of the RDF, and a reader of the
 # page, can then tell a relation a curator asserted from one this project computed,
 # which an unmarked graph cannot express at all. The markings name vox:Rule terms,

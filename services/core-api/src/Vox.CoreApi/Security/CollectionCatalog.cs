@@ -39,8 +39,8 @@ public sealed class CollectionCatalog
     /// The graphs this user may read: the graphs of the collections they own.
     ///
     /// Returns <see cref="GraphScope.Empty"/> for a user who owns nothing, which is a
-    /// normal state and not an error. Sharing a collection with another user is a P5
-    /// concern; when it arrives it adds rows to the catalog, and nothing else changes.
+    /// normal state and not an error. Sharing a collection with another user would
+    /// add rows to the catalog, and nothing else would change.
     /// </summary>
     public async Task<GraphScope> ScopeForAsync(Uri ownerUri, CancellationToken cancellationToken = default)
     {
@@ -122,8 +122,8 @@ public sealed class CollectionCatalog
     /// interactions the recommender learns from.
     ///
     /// Separate from the collection graphs so that deleting a collection never takes
-    /// a profile with it, and so that a reader granted one collection in a later
-    /// phase does not thereby see what its owner likes.
+    /// a profile with it, and so that a reader granted one collection does
+    /// not thereby see what its owner likes.
     /// </summary>
     public Uri ProfileGraphFor(Uri ownerUri) =>
         new($"{_vocabulary.GraphNamespace}profile/{LocalNameOf(ownerUri)}");

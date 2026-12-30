@@ -6,7 +6,7 @@ apart from `e2e_journeys.py` so that a security regression cannot hide behind an
 unrelated functional failure, and so this file can be read on its own as the record of
 what was actually tested.
 
-Probe groups, in the order the phase brief names them:
+Probe groups:
 
   A. Authentication and authorization.
   B. Cross-user data isolation.
@@ -762,7 +762,7 @@ def probe_legacy_ownership(core: str) -> None:
 
     # The seed ships a demo collection that belongs to nobody: it exists in the store
     # before any account does. The check is that it cannot be adopted by whoever asks
-    # first, which was the P3 defect the P4 minted-owner change fixed.
+    # first, which is why owner IRIs are minted rather than derived from names.
     _, claimant = account(core, "probe-claimant")
 
     legacy = "web-knowledge"
@@ -800,7 +800,7 @@ def probe_legacy_ownership(core: str) -> None:
 # ---------------------------------------------------------------------------
 
 def probe_provenance_and_search(core: str) -> None:
-    """The surfaces P6.1 added: assertion provenance, and the diacritic-folded search.
+    """Assertion provenance, and the diacritic-folded search.
 
     Both touch things the earlier groups already guard, and both could have widened
     them without anyone noticing. The provenance marking puts the owner's pseudonym
@@ -809,7 +809,7 @@ def probe_provenance_and_search(core: str) -> None:
     stored label inside a FILTER, so the question is whether the rewritten query still
     runs inside the caller's scope.
     """
-    print("\nH. Provenance markings and folded search (P6.1)")
+    print("\nH. Provenance markings and folded search")
 
     owner_id, owner = account(core, "probe-prov")
     _, stranger = account(core, "probe-prov-stranger")

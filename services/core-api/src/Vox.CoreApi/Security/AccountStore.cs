@@ -56,11 +56,11 @@ public sealed class AccountStore
 
         // Both IRIs are minted fresh, and neither is derived from the identifier.
         //
-        // Deriving them (P3 did) made ownership a function of the *name*: every
-        // collection ever created under the P2 header `X-Vox-User: alice` resolved to
-        // the same owner IRI that registering "alice" would produce, so the first
-        // person to claim a name inherited whatever had been stored under it. The
-        // same held after a deletion -- re-registering a freed name would walk into
+        // Deriving them would make ownership a function of the *name*: any
+        // collection filed under the owner IRI derived from "alice" would belong to
+        // whoever registered "alice" first, so claiming a name would inherit whatever
+        // had been stored under it. The
+        // same would hold after a deletion -- re-registering a freed name would walk into
         // the previous holder's vocabulary.
         //
         // With a minted IRI, a name is only a way to log in. What a session may read

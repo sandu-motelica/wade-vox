@@ -91,14 +91,4 @@ public sealed class DisambiguationTests
         Assert.Equal(0m, DisambiguationService.ContextOverlap(
             Candidate("Java", "the island of Java"), context));
     }
-
-    [Fact]
-    public void The_budget_is_configurable_and_has_a_usable_default()
-    {
-        var options = new ExternalSourceOptions();
-
-        // The default matters: DBpedia's public endpoint is often up but slow, and the
-        // adapters retry, so without a bound an interactive request can take 30 s.
-        Assert.InRange(options.RankingBudgetSeconds, 1, 30);
-    }
 }

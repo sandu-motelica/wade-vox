@@ -62,7 +62,7 @@ public sealed class VoxVocabulary
     public Uri Vocab(string term) => new($"{VocabNamespace}{term}");
     public Uri Id(string localName) => new($"{IdNamespace}{localName}");
 
-    // --- vox: terms used by the P1 write path -----------------------------------
+    // --- vox: terms used by the write path -----------------------------------
     public Uri TermOccurrence  => Vocab("TermOccurrence");
     public Uri ConceptMapping  => Vocab("ConceptMapping");
     public Uri Denotes         => Vocab("denotes");
@@ -89,7 +89,7 @@ public sealed class VoxVocabulary
     public Uri SourceSchemaOrg => Vocab("SchemaOrg");
     public Uri SourceLocal     => Vocab("LocalTaxonomy");
 
-    // --- vox: terms added in P2 ---------------------------------------------------
+    // --- vox: the authorization index ---------------------------------------------------
     /// <summary>Links a catalogued collection to the named graph that holds it.</summary>
     public Uri InGraph         => Vocab("inGraph");
 
@@ -102,8 +102,7 @@ public sealed class VoxVocabulary
     public Uri OwnedBy => Vocab("ownedBy");
 
     // --- vox: terms for preferences and interactions ----------------------------
-    // Defined in the ontology since P1 and left unused until the recommender needed
-    // them. Using the terms already modelled -- weighted preferences, six interaction
+    // Used by the profile and the recommender. Using the terms already modelled -- weighted preferences, six interaction
     // types -- rather than minting parallel ones keeps one vocabulary for one idea.
     public Uri TopicPreference   => Vocab("TopicPreference");
     public Uri HasPreference     => Vocab("hasPreference");
@@ -121,7 +120,7 @@ public sealed class VoxVocabulary
     public Uri LikedRecommendation    => Vocab("LikedRecommendation");
     public Uri DismissedRecommendation => Vocab("DismissedRecommendation");
 
-    // --- vox: terms for sharing and inference (P5) ------------------------------
+    // --- vox: terms for sharing and inference ------------------------------
     public Uri Visibility    => Vocab("visibility");
     public Uri VisibilityPublic  => Vocab("Public");
     public Uri VisibilityPrivate => Vocab("Private");
@@ -133,8 +132,8 @@ public sealed class VoxVocabulary
     public Uri RuleRelatedSymmetric       => Vocab("RelatedSymmetric");
     public Uri RuleSchemeMembership       => Vocab("SchemeMembership");
 
-    // --- freshness of a collection's materialized entailments (P6) --------------
-    /// <summary>Marks a reified statement as one a person asserted (P6.1).</summary>
+    // --- freshness of a collection's materialized entailments --------------
+    /// <summary>Marks a reified statement as one a person asserted.</summary>
     public Uri AssertedAt => Vocab("assertedAt");
 
     public Uri InferencesMaterializedAt => Vocab("inferencesMaterializedAt");

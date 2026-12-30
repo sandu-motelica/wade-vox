@@ -233,14 +233,13 @@ export function getRecommendations(
   return request<RecommendationResult>(`/rec/api/v1/recommendations?lang=${lang}&limit=${limit}`);
 }
 
-// -- P5: topics, graph, sharing and reasoning -------------------------------
+// -- topics, graph, sharing and reasoning -------------------------------
 
 /**
  * The declarable topics, read from the store.
  *
- * Until P5 this list was a TypeScript constant in the profile screen, which put the
- * set of declarable interests in the client: it could drift from the taxonomy and
- * could not grow without a front-end rebuild.
+ * A constant in the client could drift from the taxonomy and could not grow without a
+ * front-end rebuild.
  */
 export function listTopics(lang: string): Promise<Topic[]> {
   return request<Topic[]>(`/api/v1/topics?lang=${lang}`);

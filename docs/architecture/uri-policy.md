@@ -33,21 +33,16 @@ resources, because then occurrences of the same term on the same page would appe
 unrelated. The natural key is the URL, so the identifier is derived from it:
 SHA-256 truncated to 128 bits, which is opaque in exactly the same way.
 
-It used to apply to a user as well, and that was a defect. Until P4 the pseudonymous
-identifier mapped deterministically to one owner resource, which meant every
-collection ever stored under the name `alice` resolved to the owner IRI that
-registering "alice" produced: the first person to claim a name inherited whatever had
-been stored under it, and a freed name carried its contents to its next holder.
-Ownership is now a **minted** IRI, generated at registration and unpredictable from
-the name. Only the `vox:Account` resource, which is what a login looks up, is still
-derived from the identifier -- it has to be, because the identifier is the key the
-lookup has. The account points at the owner; nothing computes the owner from a name.
-See `ProfileAndOwnershipTests`.
+Users are different. The owner of a collection has a **random** IRI, generated at
+registration. If it were derived from the account name, anyone who registered a
+previously used name would inherit its collections. Only the `vox:Account` resource is
+derived from the identifier, because sign-in must find it by that identifier. The
+account then points to the owner. `ProfileAndOwnershipTests` checks this.
 
-## Content negotiation (P5, implemented)
+## Content negotiation
 
-`GET /id/concept/{id}` serves HTML+RDFa, Turtle, JSON-LD or RDF/XML from one
-identifier, chosen by the `Accept` header and overridable with `?format=`.
+`GET /id/{localName}` serves any published concept or collection as HTML+RDFa, Turtle,
+JSON-LD or RDF/XML from one identifier, chosen by the `Accept` header and overridable with `?format=`.
 
 A bare `Accept: */*` -- what curl sends -- is answered with Turtle, not HTML. A client
 that expresses no preference at a resource IRI is far more likely to be a data client
@@ -67,8 +62,7 @@ identifiers and reading status codes.
 
 ## What must never appear in a URI
 
-No label, no personal data, no secret, no internal hostname. The last one was a real
-defect found in P1: dotNetRDF set an exported graph's base to the Fuseki endpoint it
-had queried, which would have published `http://127.0.0.1:3030/vox/query` inside every
-exported file. `FusekiRdfStore.ConstructAsync` now sets the base to the configured
-public namespace.
+No label, no personal data, no secret and no internal hostname. dotNetRDF sets the base
+of an exported graph to the endpoint it queried, which would publish the internal Fuseki
+address in every exported file. `FusekiRdfStore.ConstructAsync` therefore sets the base
+to the configured public namespace.

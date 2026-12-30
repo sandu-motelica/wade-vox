@@ -74,15 +74,14 @@ builder.Services.AddSingleton<VocabularyWriteService>();
 
 // Authentication and authorization.
 //
-// These are two different things and the distinction is the point of this phase:
+// These are two different things:
 //   - Authentication (here) establishes *who* the caller is, by checking a signature
 //     over a token this server issued after verifying a password.
 //   - Authorization (CollectionCatalog + GraphScope) decides *what* that identity may
 //     read, by naming the graphs it owns on the SPARQL protocol request.
 //
-// P2 had the second without the first. Isolation was real -- a request could not read
-// a graph it did not name -- but the identity it isolated on was whatever the caller
-// typed into a header, so it was not access control.
+// Neither is enough alone: isolation by graph is only access control when the identity
+// it isolates on has been proved.
 builder.Services.AddSingleton(voxOptions.Nlp);
 builder.Services.AddSingleton(voxOptions.Auth);
 builder.Services.AddSingleton<PasswordHasher>();

@@ -21,7 +21,7 @@ public sealed class SparqlQueryLibrary
     /// <summary>
     /// Loads every .rq file in the given directories, keyed by file name.
     ///
-    /// More than one directory because P5 added semantic/rules/ beside
+    /// More than one directory because semantic/rules/ sits beside
     /// semantic/queries/. They are kept apart on disk -- a rule is a CONSTRUCT the
     /// write path runs to derive data, a query is what a read endpoint executes, and
     /// mixing them would mean the query gate counts rules as endpoints -- but both

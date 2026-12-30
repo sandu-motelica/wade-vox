@@ -373,7 +373,7 @@ voxsh:InteractionShape
     ] .
 
 # --------------------------------------------------------------------------
-# Account shape (P3)
+# Account shape
 #
 # Validates credential records before they are written. The shape is as strict as
 # it is because this is the one place in the system where getting it wrong is a
@@ -467,10 +467,10 @@ voxsh:NoCredentialsOnAPersonShape
     ] .
 
 # ==========================================================================
-# P5: completing the coverage.
+# Controlled values, sharing and inference.
 #
-# Before this phase, nine shapes covered the classes that carry user data.
-# What they did not cover were the *controlled value* classes -- mapping
+# The shapes above cover the classes that carry user data.
+# What they do not cover are the *controlled value* classes -- mapping
 # status, knowledge source, interaction type -- and the new sharing and
 # inference terms. Those are the vocabulary's closed sets, and an unchecked
 # closed set is how a typo becomes a value that silently matches nothing.
@@ -532,7 +532,7 @@ voxsh:InteractionTypeShape
     sh:message "Unknown interaction type."@en .
 
 # --------------------------------------------------------------------------
-# Sharing (P5).
+# Sharing.
 #
 # Visibility lives in the catalog graph, so this shape is applied there and not
 # to collection graphs. It is the one shape whose violation would be a privacy
@@ -569,7 +569,7 @@ voxsh:CollectionVisibilityShape
     ] .
 
 # --------------------------------------------------------------------------
-# Inference bookkeeping (P5).
+# Inference bookkeeping.
 # --------------------------------------------------------------------------
 
 voxsh:RuleShape

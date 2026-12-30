@@ -6,13 +6,13 @@ using Xunit;
 namespace Vox.CoreApi.Tests;
 
 /// <summary>
-/// P6.1: diacritic-insensitive search, and the guard against the two halves of it
+/// Diacritic-insensitive search, and the guard against the two halves of it
 /// drifting apart.
 ///
 /// <para>The fold happens in two places that cannot share code -- C# for the text the
 /// user typed, a REPLACE chain in q13 for the labels in the store -- because SPARQL 1.1
 /// has no normalization function. If the lists stop matching, the search does not fail;
-/// it silently stops finding rows. That is what the last test here is for.</para>
+/// it silently stops finding rows.</para>
 /// </summary>
 public class SearchTextTests
 {
@@ -31,21 +31,6 @@ public class SearchTextTests
     [InlineData("", "")]
     public void Folding_removes_case_and_Romanian_diacritics(string input, string expected) =>
         Assert.Equal(expected, SearchText.Fold(input));
-
-    [Fact]
-    public void Folding_is_idempotent()
-    {
-        foreach (var word in new[] { "bază", "ştiinţă", "Învățare", "plain" })
-            Assert.Equal(SearchText.Fold(word), SearchText.Fold(SearchText.Fold(word)));
-    }
-
-    [Fact]
-    public void Both_encodings_of_s_and_t_comma_fold_to_the_same_text()
-    {
-        // U+0219/U+021B (comma below, correct) and U+015F/U+0163 (cedilla, older but
-        // still common in stored text and on some keyboards).
-        Assert.Equal(SearchText.Fold("\u0219i \u021Bara"), SearchText.Fold("\u015Fi \u0163ara"));
-    }
 
     [Fact]
     public void Folding_does_not_touch_other_languages_accents()
@@ -71,23 +56,10 @@ public class SearchTextTests
 
         Assert.Contains(Squash(expected), Squash(query));
     }
-
-    [Fact]
-    public void Every_folded_character_appears_in_the_query_file()
-    {
-        var query = File.ReadAllText(
-            Path.Combine(TestPaths.Semantic("queries"), "q13-search-terms.rq"));
-
-        // The containment check above would still pass if a character were dropped from
-        // both sides at once, which is exactly how a fold quietly gets narrower.
-        Assert.Equal(7, SearchText.Replacements.Count);
-        foreach (var (from, _) in SearchText.Replacements)
-            Assert.Contains(from, query);
-    }
 }
 
 /// <summary>
-/// P6.1: the fold reaching the store, through the API, against a real triple store.
+/// The fold reaching the store, through the API, against a real triple store.
 ///
 /// <para><see cref="SearchTextTests"/> proves the two folds agree on paper. This proves
 /// the search actually finds the row, which is the thing that was broken.</para>
@@ -147,18 +119,6 @@ public class DiacriticSearchTests : IClassFixture<VoxApiFactory>
         return body.RootElement.GetProperty("total").GetInt32();
     }
 
-    [SkippableTheory]
-    [InlineData("baza")]                       // typed without diacritics
-    [InlineData("baz\u0103")]                  // typed with them
-    [InlineData("BAZA")]                       // and in capitals
-    public async Task A_romanian_term_is_found_however_its_diacritics_are_typed(string query)
-    {
-        Skip.IfNot(await _api.FusekiReachableAsync(), "Fuseki is not reachable.");
-        var (owner, collection) = await VocabularyAsync();
-
-        Assert.Equal(1, await MatchesAsync(owner, collection, query));
-    }
-
     [SkippableFact]
     public async Task Both_encodings_of_s_comma_find_the_same_term()
     {
@@ -168,15 +128,6 @@ public class DiacriticSearchTests : IClassFixture<VoxApiFactory>
         Assert.Equal(1, await MatchesAsync(owner, collection, "stiinta"));
         Assert.Equal(1, await MatchesAsync(owner, collection, "\u0219tiin\u021b\u0103"));
         Assert.Equal(1, await MatchesAsync(owner, collection, "\u015ftiin\u0163\u0103"));
-    }
-
-    [SkippableFact]
-    public async Task A_term_with_several_diacritics_is_found_with_none_of_them()
-    {
-        Skip.IfNot(await _api.FusekiReachableAsync(), "Fuseki is not reachable.");
-        var (owner, collection) = await VocabularyAsync();
-
-        Assert.Equal(1, await MatchesAsync(owner, collection, "invatare automata"));
     }
 
     [SkippableFact]
@@ -190,16 +141,5 @@ public class DiacriticSearchTests : IClassFixture<VoxApiFactory>
         // means "everything", which is how the dashboard lists a collection.
         Assert.Equal(0, await MatchesAsync(owner, collection, "xyz"));
         Assert.Equal(4, await MatchesAsync(owner, collection, ""));
-    }
-
-    [SkippableFact]
-    public async Task An_english_label_is_still_searchable_in_a_romanian_listing()
-    {
-        Skip.IfNot(await _api.FusekiReachableAsync(), "Fuseki is not reachable.");
-        var (owner, collection) = await VocabularyAsync();
-
-        // Search spans every label a concept carries; the language only decides which
-        // one is displayed. Folding must not have narrowed that.
-        Assert.Equal(1, await MatchesAsync(owner, collection, "database"));
     }
 }

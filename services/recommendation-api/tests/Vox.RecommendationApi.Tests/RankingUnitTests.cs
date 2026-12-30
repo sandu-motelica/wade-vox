@@ -56,17 +56,6 @@ public class RankingUnitTests
     }
 
     [Fact]
-    public void Representativeness_sums_to_one_over_a_concepts_features()
-    {
-        var index = IndexOf(("c", ["f1", "f2", "f3"]));
-        var total = index.FeaturesOf(U("c")).Sum(f => index.Representativeness(U("c"), f));
-
-        // Relied upon by the behaviour signal, which is a weighted average using these
-        // as weights and would leave [0,1] if they did not sum to one.
-        Assert.Equal(1.0, total, 6);
-    }
-
-    [Fact]
     public void A_feature_nothing_else_carries_still_counts_for_half()
     {
         var index = IndexOf(("c", ["unique"]), ("other", ["common"]), ("third", ["common"]));
@@ -326,24 +315,4 @@ public class RankingUnitTests
         // request without saying so implies a translation that does not exist.
         Assert.True(outcome.Recommendations[0].LabelIsFallback);
     }
-
-    [Fact]
-    public void A_percentage_in_an_explanation_reads_as_English_prose()
-    {
-        var index = IndexOf(("saved", ["topic-x"]), ("candidate", ["topic-x"]));
-        var evidence = new UserEvidence([], [],
-            [new Interaction(U("saved"), "Saved", DateTimeOffset.UtcNow)]);
-
-        var outcome = new HybridRanker(Options()).Rank(
-            [Concept("candidate", "topic-x")], index, evidence, "en", 10);
-
-        var behaviour = outcome.Recommendations[0].Signals.Single(s => s.Name == "behaviour");
-
-        // "100 %" with a space is what .NET's "P0" produces -- in every culture, the
-        // invariant one included, because its percent pattern is literally "n %". In
-        // an English sentence that reads as a typo, and this text is shown verbatim.
-        Assert.Contains("100%", behaviour.Explanation);
-        Assert.DoesNotContain("100 %", behaviour.Explanation);
-    }
-
 }

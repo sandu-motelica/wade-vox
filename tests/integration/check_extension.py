@@ -2,7 +2,7 @@
 
 The extension cannot be loaded from an automated session: installing an unpacked
 extension needs `chrome://extensions`, which automation is not allowed to open, and a
-native file dialog. `docs/test-evidence/P6-extension-manual-test.md` is the procedure
+native file dialog. `docs/extension-manual-test.md` is the procedure
 for the part a person has to do.
 
 What a person should not have to do is notice a missing translation key or a
@@ -203,7 +203,7 @@ def main() -> None:
         sys.exit(1)
 
     print("All passed. The behaviour that needs a browser is in "
-          "docs/test-evidence/P6-extension-manual-test.md.")
+          "docs/extension-manual-test.md.")
 
 
 if __name__ == "__main__":

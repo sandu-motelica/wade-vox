@@ -205,7 +205,7 @@ def test_capitalised_and_lowercase_forms_of_one_term_merge():
     assert len(matching) == 1, f"expected one merged term, got {[t['label'] for t in matching]}"
 
 
-# --- P3: noise filtering and entity detection -------------------------------
+# --- noise filtering and entity detection -------------------------------
 #
 # Each of these pins a defect that the annotated evaluation set surfaced. The
 # comments name the page and the term, because a rule with no example behind it

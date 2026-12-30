@@ -158,7 +158,7 @@ tbody tr:hover { background: var(--canvas); }
    minimum width of whatever contains it, which on a narrow screen is the page. */
 code { overflow-wrap: anywhere; }
 
-/* -- recommendations and profile (P4) ------------------------------------- */
+/* -- recommendations and profile ------------------------------------- */
 
 .app-header nav {
   display: flex;
@@ -254,7 +254,7 @@ code { overflow-wrap: anywhere; }
 }
 
 /* --------------------------------------------------------------------------
-   P5: language switch, knowledge graph, sharing and reasoning.
+   Language switch, knowledge graph, sharing and reasoning.
    -------------------------------------------------------------------------- */
 
 .visually-hidden {

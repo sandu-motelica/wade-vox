@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: VoX Recommendation API
-  version: 0.1.0-P4
+  version: 0.1.0
   summary: Explained, personalized concept recommendations over RDF.
   description: |
     A separate, independently deployable microservice. Its own image, its own
@@ -230,8 +230,8 @@ components:
         graph alongside password hashes, and a read-only recommender has no business
         reading that graph for any reason. The claim is sound here because it was
         written by the Core API and sealed with a key only these two services hold.
-        Trusting a signed claim is not the same as trusting a header — the P2 header
-        had no signature.
+        Trusting a signed claim is not the same as trusting a plain header, which
+        carries no signature.
 
   responses:
     Unauthenticated:

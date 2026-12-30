@@ -26,12 +26,12 @@ pub.parse(ROOT / "semantic" / "seed" / "public-taxonomy.ttl", format="turtle")
 # Queries evaluated against the public taxonomy alone, which in the service is part
 # of every caller's read scope.
 #
-# The P5 expansion took this pool from 20 concepts to 54 and gave it a real hierarchy.
+# The pool holds 54 concepts with a real hierarchy.
 # These are the counts over the taxonomy *file*, with no entailments materialized. The
 # running store holds more -- the Core API materializes SKOS entailments into the
 # public graph at startup, giving 118 neighbour features where the file has 59. That
 # difference is the reasoning doing its job, and it is measured against the live store
-# in the P5 evidence rather than here, where there is no reasoner.
+# rather than here, where there is no reasoner.
 #
 # Each entry is (bindings, expected rows).
 PUBLIC_POOL = {
@@ -58,7 +58,7 @@ EXPECT = {
     "q12-account-by-identifier.rq":     ({"identifier": Literal("nobody")}, 0),
     "q16-user-preferences.rq":          ({"person": URIRef(ID+"user-alice")}, 2),
     "q17-user-interactions.rq":         ({"person": URIRef(ID+"user-alice")}, 2),
-    # P5. q18 runs against the catalog, which the seed does not ship -- publishing a
+    # q18 runs against the catalog, which the seed does not ship -- publishing a
     # fixture would put a demo collection on the open web the moment a stack starts.
     "q18-public-collections.rq":        ({}, 0),
     "q19-public-resource.rq":           ({"concept": URIRef(ID+"semantic-web"),
@@ -67,7 +67,7 @@ EXPECT = {
                                           "lang": Literal("en")}, 3),
     # A CONSTRUCT: the count is triples produced, not solution rows.
     "q22-public-concept-description.rq": ({"concept": URIRef(ID+"semantic-web")}, 20),
-    # P6. q23 always answers, even on a collection reasoning has never touched: the
+    # q23 always answers, even on a collection reasoning has never touched: the
     # aggregate groups on two optional timestamps, so an unreasoned collection gets one
     # row with both unbound rather than no row at all. That property is the point of
     # the query -- "never run" and "run and produced nothing" are different answers --

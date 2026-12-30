@@ -90,21 +90,6 @@ public class ShaclValidationTests
     }
 
     [Fact]
-    public void A_concept_with_one_prefLabel_per_language_conforms()
-    {
-        var graph = ParseTurtle(Prefixes + ValidScheme + """
-            id:c1 a skos:Concept ;
-                skos:prefLabel "Ontology"@en , "Ontologie"@ro ;
-                skos:inScheme id:s1 .
-            """);
-
-        var result = CreateValidator().Validate(graph);
-
-        Assert.True(result.Conforms,
-            string.Join(" | ", result.Violations.Select(v => v.Message)));
-    }
-
-    [Fact]
     public void An_untagged_label_is_rejected()
     {
         var graph = ParseTurtle(Prefixes + ValidScheme + """

@@ -271,7 +271,7 @@ vox:DismissedRecommendation a vox:InteractionType ; rdfs:label "dismissed recomm
 
 
 #################################################################
-#    Authorization index (P2)
+#    Authorization index
 #################################################################
 
 vox:inGraph a owl:ObjectProperty ;
@@ -286,7 +286,7 @@ because that is the fact authorization is decided on."""@en ;
     rdfs:isDefinedBy vox: .
 
 # --------------------------------------------------------------------------
-# Accounts (P3)
+# Accounts
 #
 # Credentials are modelled, but they are NOT domain data and never share a graph
 # with a vocabulary. They live in a dedicated accounts graph that no user's read
@@ -339,7 +339,7 @@ reach an account, which is the point."""@en .
 
 
 #################################################################
-#    Sharing and visibility (P5)
+#    Sharing and visibility
 #
 #    Visibility is recorded in the CATALOG graph, beside the ownership edge, and
 #    never inside the collection's own graph. The reason is the same one that put
@@ -388,7 +388,7 @@ vox:publishedAt a owl:DatatypeProperty ;
 
 
 #################################################################
-#    Inference provenance (P5)
+#    Inference provenance
 #
 #    VoX materializes a small, documented set of SKOS/RDFS entailments rather than
 #    running a reasoner over the store. Every inferred triple is marked, so an

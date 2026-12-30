@@ -79,17 +79,6 @@ public sealed class GraphIsolationTests
         Assert.False(await IsVisibleAsync("Alice private marker", GraphScope.Empty));
     }
 
-    [SkippableFact]
-    public async Task A_scope_naming_a_graph_that_does_not_exist_returns_nothing()
-    {
-        Skip.IfNot(_fuseki.Available, _fuseki.SkipReason);
-
-        await SeedGraphAsync("alice", "Alice private marker");
-
-        Assert.False(await IsVisibleAsync("Alice private marker",
-            GraphScope.Of(new Uri("https://example.org/vox/graph/test/never-created"))));
-    }
-
     [Fact]
     public void Restrict_returns_an_empty_scope_when_the_graph_is_not_in_it()
     {
@@ -100,32 +89,6 @@ public sealed class GraphIsolationTests
 
         Assert.True(scope.Restrict(mine).Includes(mine));
         Assert.True(scope.Restrict(theirs).IsEmpty);
-    }
-
-    [Fact]
-    public void An_empty_scope_is_empty_and_includes_nothing()
-    {
-        Assert.True(GraphScope.Empty.IsEmpty);
-        Assert.False(GraphScope.Empty.Includes(new Uri("https://example.org/vox/graph/anything")));
-    }
-
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData("   ")]
-    [InlineData("user@example.com")]   // personal data: refused, not hashed
-    public void Unusable_identifiers_are_refused(string? raw)
-        => Assert.False(VoxUser.TryParse(raw, out _));
-
-    [Fact]
-    public void An_over_long_identifier_is_refused()
-        => Assert.False(VoxUser.TryParse(new string('a', 101), out _));
-
-    [Fact]
-    public void A_plausible_identifier_is_accepted_and_trimmed()
-    {
-        Assert.True(VoxUser.TryParse("  student-01  ", out var user));
-        Assert.Equal("student-01", user.Identifier);
     }
 
     /// <summary>

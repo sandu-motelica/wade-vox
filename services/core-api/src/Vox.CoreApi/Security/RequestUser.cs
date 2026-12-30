@@ -28,8 +28,7 @@ public sealed class RequestUser
     /// The authenticated caller, or null when no valid token was presented.
     ///
     /// Read from the claims the authentication middleware produced, never from a
-    /// request header. Through P2 this came from <c>X-Vox-User</c>, which the server
-    /// believed on sight; the identity is now one this server signed, so a caller
+    /// request header. The identity is one this server signed, so a caller
     /// cannot assume another user's identifier -- and because ownership drives read
     /// scope, that is what makes the isolation an access control rather than a
     /// convention.
@@ -59,9 +58,8 @@ public sealed class RequestUser
     /// The caller together with the owner IRI their data is filed under, or null.
     ///
     /// The owner IRI is read from the account record, not derived from the identifier
-    /// and not taken from the token's own `vox:owner` claim. Deriving it was the P3
-    /// defect that let a freshly registered name inherit whatever a P2 header had
-    /// stored under it; trusting the claim would let anyone holding a valid token
+    /// and not taken from the token's own `vox:owner` claim. Deriving it
+    /// would let a freshly registered name inherit whatever had been stored under it; trusting the claim would let anyone holding a valid token
     /// name another owner and read their graphs. Looking it up means the subject --
     /// the one thing the signature actually attests -- stays the root of every
     /// ownership decision.

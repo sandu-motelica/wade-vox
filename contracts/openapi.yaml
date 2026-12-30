@@ -1,16 +1,15 @@
 openapi: 3.1.0
 info:
   title: VoX Core API
-  version: 0.5.0-P5
+  version: 0.5.0
   summary: Web Vocabulary Extractor — multilingual vocabularies from HTML, linked to knowledge models.
   description: |
-    This document describes the endpoints implemented at the end of phase P3.
+    The API of the VoX Core service: accounts, collections, extraction, terms, entity
+    linking, profiles, sharing, reasoning and Linked Data. Recommendations are served
+    by a separate service, described in `openapi-recommendation.yaml`.
 
-    It is deliberately not the full contract from the implementation plan: the graph,
-    recommendation, profile and sharing endpoints are added in P4–P5, as they are
-    implemented. An endpoint appears here only once it exists and is tested, so that
-    this file can be trusted as a description of the running system rather than of an
-    intention.
+    An endpoint appears here only once it exists and is tested, so this file describes
+    the running system.
 
     **RDF is the source of truth.** Every resource in this API is a view over a graph
     stored in Apache Jena Fuseki, and every read is served by a versioned SPARQL
@@ -18,26 +17,19 @@ info:
 
     ## Authentication and isolation
 
-    These are two different mechanisms and P2 had only the second. The distinction is
-    worth stating precisely, because they are easily conflated:
+    These are two different mechanisms that are easily conflated:
 
-    - **Authentication** proves *who* the caller is. Since P3, every endpoint except
-      `/health`, `/api/v1/auth/register` and `/api/v1/auth/login` requires a bearer
-      token this API signed, issued after verifying a password with PBKDF2-HMAC-SHA256
-      (600,000 iterations, per-account salt). Through P2 the caller sent a pseudonym
-      in an `X-Vox-User` header that the server believed on sight — identification
-      with no proof — and that header is no longer read.
+    - **Authentication** proves *who* the caller is. Every endpoint except
+      `/health`, `/api/v1/auth/register`, `/api/v1/auth/login` and the public
+      `/id/...` pages requires a bearer token this API signed, issued after verifying
+      a password with PBKDF2-HMAC-SHA256 (600,000 iterations, per-account salt).
 
-    - **Isolation** decides *what* that identity may read, and is unchanged. Each
+    - **Isolation** decides *what* that identity may read. Each
       collection lives in its own RDF named graph, and a request's reads are
       restricted to the graphs the caller owns by naming them as the SPARQL protocol's
       `default-graph-uri` parameters — so the dataset a query runs against **is** the
       set of graphs that caller may read. The store's union default graph is never
       used for authorization.
-
-    Isolation without authentication was a real property — users could not reach each
-    other's graphs by accident or by a forgotten `FILTER` — but it was not access
-    control, because anyone could claim to be anyone. P3 supplies the missing half.
 
     Credentials live in a dedicated accounts graph that is never part of any caller's
     read scope, validated by its own SHACL shape. A password hash is never returned by
@@ -762,7 +754,7 @@ paths:
         source**. A source that times out is reported as `available: false` with the
         reason; it is never presented as "no candidates found". This distinction is a
         requirement, not a nicety: the public DBpedia endpoint is intermittent (see
-        `docs/spike/P1-external-sources.md`).
+        `docs/architecture/design-decisions.md`).
 
         No candidate is ever accepted automatically. The returned scores and
         explanations exist so that a person can choose.
@@ -1066,9 +1058,8 @@ paths:
         their own collections, so a user can declare an interest in their own
         vocabulary.
 
-        Until P5 the dashboard shipped five topic IRIs as a TypeScript constant, which
-        put the set of declarable interests in the client, let it drift from the
-        taxonomy, and meant it could not grow without a front-end rebuild.
+        Clients read the list from here instead of shipping their own copy, so it
+        cannot drift from the taxonomy.
       parameters:
         - name: lang
           in: query
@@ -1517,7 +1508,7 @@ components:
             budget. A client must show this as an error, not as "no match".
         error: { type: [string, 'null'] }
         fromCache: { type: boolean }
-        elapsedMs: { type: integer }
+        elapsedMs: { type: integer, format: int64 }
         candidateCount: { type: integer }
 
     RankedCandidate:
@@ -1768,18 +1759,6 @@ components:
         explanation:
           type: string
           description: Why this candidate was proposed, shown to the user before they decide.
-
-    SourceStatus:
-      type: object
-      properties:
-        name: { type: string }
-        available:
-          type: boolean
-          description: False means the source could not be reached — not that it had no results.
-        error: { type: [string, 'null'] }
-        fromCache: { type: boolean }
-        elapsedMs: { type: integer, format: int64 }
-        candidateCount: { type: integer }
 
     CandidateResponse:
       type: object

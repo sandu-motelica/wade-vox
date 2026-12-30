@@ -18,12 +18,12 @@ export function ScoreBreakdown({
   weights: Record<string, number>;
 }) {
   const names: Record<string, string> = {
-    // Entity-linking signals (P3).
+    // Entity-linking signals.
     sourceScore: "label match",
     contextOverlap: "page context",
     sourceAgreement: "both sources",
     descriptionPresent: "described",
-    // Recommendation signals (P4). Reusing this component rather than writing a
+    // Recommendation signals. Reusing this component rather than writing a
     // second one keeps both explanations reading the same way, which matters when a
     // reviewer is comparing a mapping score against a recommendation score.
     content: "similar to yours",

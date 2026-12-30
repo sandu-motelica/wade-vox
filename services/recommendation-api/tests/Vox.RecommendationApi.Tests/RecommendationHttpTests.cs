@@ -9,8 +9,7 @@ namespace Vox.RecommendationApi.Tests;
 /// store when one is reachable.
 ///
 /// The scoping tests here matter more than the ranking ones. A wrong score is a poor
-/// recommendation; a wrong scope is one user reading another's vocabulary, and this
-/// phase shipped that defect once already.
+/// recommendation; a wrong scope is one user reading another's vocabulary.
 /// </summary>
 public class RecommendationHttpTests : IClassFixture<RecommendationApiFactory>
 {
@@ -163,7 +162,7 @@ public class RecommendationHttpTests : IClassFixture<RecommendationApiFactory>
         var considered = body.RootElement.GetProperty("candidatesConsidered").GetInt32();
 
         // Compared against what the service itself reports as the public pool, not
-        // against a literal. The literal was 20 until P5 expanded the taxonomy to 54,
+        // against a literal. The literal was 20 until the taxonomy expanded to 54,
         // and a test pinned to the size of the data has to be edited every time the
         // data grows -- which trains whoever edits it to update the number without
         // asking why it changed.

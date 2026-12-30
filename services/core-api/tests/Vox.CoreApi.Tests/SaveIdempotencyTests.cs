@@ -10,7 +10,7 @@ namespace Vox.CoreApi.Tests;
 /// <summary>
 /// Saving the same extraction twice must not double the collection.
 ///
-/// This was found in the P2 evidence run rather than by reasoning: the provenance
+/// This was found by running the system rather than by reasoning: the provenance
 /// query returned each context twice after a page was extracted once from a script
 /// and once from the extension. Concepts were single, because their IRIs are derived
 /// from the term, but occurrence IRIs were minted fresh on every save.

@@ -19,11 +19,11 @@ a proposed match is a candidate until a person confirms it.
 
 ## Status
 
-**Phases P0 to P5 are complete.** The semantic foundation works end to end: RDF is
-stored persistently in Apache Jena Fuseki, SHACL validates every write, twenty-two
-SPARQL queries drive real endpoints, four SKOS reasoning rules derive what the data
-already entails, and entity linking against Wikidata and DBpedia is live and
-reviewable.
+**The system runs locally with Docker Compose; it is not deployed yet.** The semantic
+foundation works end to end: RDF is stored persistently in Apache Jena Fuseki, SHACL
+validates writes, twenty-eight SPARQL queries drive real endpoints, four SKOS
+reasoning rules derive what the data already entails, and entity linking against
+Wikidata and DBpedia is live and reviewable.
 
 What runs today: a Chrome MV3 extension that captures a page or a selection, a
 FastAPI/spaCy service that extracts multi-word terms in English and Romanian, a Core
@@ -32,28 +32,29 @@ read-only recommendation microservice that ranks concepts from semantic structur
 declared interests and recorded behaviour and explains every score it gives, and a
 React dashboard for searching, editing, linking and discovering vocabulary.
 
-P5 added the Linked Data surface. A collection can be published by its owner, after
+A collection can be published by its owner, after
 which every concept in it is dereferenceable at `/id/concept/{id}` to anyone, with no
 sign-in, as HTML+RDFa, Turtle, JSON-LD or RDF/XML from the same identifier. Withdrawing
 publication stops the URL resolving and touches no data. What a published page
 discloses is constrained three times over — scope, a CONSTRUCT allow-list, and a record
 type with no field for an owner, an interaction or a preference.
 
-P5 also added SKOS reasoning (materialized per collection graph, never dataset-wide,
-so inference can never become a disclosure channel between accounts), an interactive
-knowledge-graph view that draws derived edges differently from asserted ones, and
-**Romanian and English localization of both the dashboard and the extension**.
+SKOS reasoning is materialized per collection graph, never dataset-wide, so inference
+cannot become a disclosure channel between accounts, and stale inferences are refreshed
+automatically. An interactive knowledge-graph view draws derived edges differently from
+asserted ones. The dashboard and the extension are available in **English and Romanian**,
+and search ignores diacritics. Rate limiting, backup and restore scripts, and a
+production Compose overlay are also included.
 
-QR sharing and deployment are **not built yet** (phases P6–P7).
+**Not done yet:** deployment, the wiki, the technical report, the final user guide and
+the video. The extension has not yet been validated as an installed extension in Chrome.
 
-**304 automated tests, all passing**, plus 25 end-to-end checks and 36 Linked Data
-validation checks against the live stack. Extraction quality is measured against a hand-annotated evaluation set rather
-than asserted — see
-`tests/fixtures/evaluation/ANNOTATION-GUIDE.md` for what that measurement is and is
-not worth.
+**330 automated tests passed** in the last recorded run, along with the integration
+and security checks described in [`docs/testing.md`](docs/testing.md). Extraction quality is measured against a
+small hand-annotated evaluation set; `tests/fixtures/evaluation/ANNOTATION-GUIDE.md` says
+what that measurement is and is not worth.
 
-See `docs/requirements-matrix.md` for the per-requirement status, and
-`docs/test-evidence/` for the recorded transcripts behind it.
+See [`docs/requirements.md`](docs/requirements.md) for the status of each requirement.
 
 ## Running it
 
@@ -116,7 +117,7 @@ python -m venv .venv-tools && ./.venv-tools/Scripts/pip install pyshacl==0.40.2
 semantic/      the heart of the project
   ontology/      the VoX vocabulary — only terms SKOS and friends do not already have
   shapes/        SHACL shapes, enforced before every write
-  queries/       twenty-two versioned SPARQL queries, each with its expected result
+  queries/       twenty-eight versioned SPARQL queries, each with its expected result
   rules/         four SKOS/RDFS inference rules as SPARQL CONSTRUCTs, each citing its authority
   seed/          demo collection and the shared public taxonomy, with verified QIDs
 services/
@@ -133,13 +134,13 @@ tests/
   fixtures/evaluation/   hand-annotated gold set for extraction quality
   integration/           query checks, the extraction evaluation harness, and the
                          recommendation end-to-end script
-docs/            architecture, user guides, requirements matrix, test evidence
+docs/            requirements, testing, architecture, user guides
 ```
 
 ## Design commitments
 
 - **RDF is the source of truth**, not an export format. Data survives container
-  destruction; the gate is recorded in `docs/test-evidence/`.
+  destruction, and CI checks it.
 - **SPARQL drives features.** Every read endpoint is served by a file in
   `semantic/queries/`, not by a hand-rolled query in a controller.
 - **One writer.** Only the Core API holds the SPARQL Update endpoint; other services
@@ -162,5 +163,5 @@ attributed quotations. See `THIRD-PARTY-NOTICES.md`.
 - **Motelica Sandu** — MISS22
 - **Avram Tudor-Nicolae** — MISS21
 
-Individual contributions are recorded in the project wiki and are written by the
-members themselves.
+Individual contributions will be recorded in the project wiki, written by the members
+themselves.

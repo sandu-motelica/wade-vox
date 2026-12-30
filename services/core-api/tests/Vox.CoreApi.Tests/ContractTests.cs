@@ -8,7 +8,7 @@ namespace Vox.CoreApi.Tests;
 /// <summary>
 /// Checks that <c>contracts/openapi.yaml</c> describes the API that actually runs.
 ///
-/// This exists because of a real P2 defect: <c>POST /collections/{id}/terms</c> was
+/// This exists because of a real defect: <c>POST /collections/{id}/terms</c> was
 /// implemented, tested and working, and silently absent from the contract — a
 /// duplicate YAML path key had overwritten it. Nothing noticed, because the schema
 /// validator only checks that the document is well formed, not that it is true.

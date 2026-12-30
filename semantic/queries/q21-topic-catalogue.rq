@@ -1,9 +1,8 @@
 # q21 — The topics a user can declare an interest in, read from the store.
 #
-# Purpose: replaces a hard-coded list in the dashboard. Until P5 the profile screen
-# shipped five topic IRIs as a TypeScript constant, which meant the set of declarable
-# interests lived in the client, could drift from the taxonomy, and could not grow
-# without a rebuild of the front end.
+# Purpose: feeds the topic list in the dashboard's profile screen. A list hard-coded in
+# the client could drift from the taxonomy and could not grow without a rebuild of the
+# front end.
 #
 # Every concept scheme that is visible to the caller is a declarable topic. Scoping
 # does the work: run against the public taxonomy graph it yields the shared topics,

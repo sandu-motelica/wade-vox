@@ -6,5 +6,5 @@
 .venv-tools/
 .git/
 .env
-docs/test-evidence/
+docs/
 infra/fuseki/databases/

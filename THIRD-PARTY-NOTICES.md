@@ -45,7 +45,7 @@ responses, and degrades gracefully when these endpoints are unavailable.
 
 ## Captured web content held in this repository
 
-Two directories contain text fetched from public web pages, kept so that extraction
+One directory contains text fetched from public web pages, kept so that extraction
 runs against real HTML rather than invented fixtures. The content is **not** authored
 by this project and remains under its original licence.
 
@@ -53,7 +53,6 @@ by this project and remains under its original licence.
 |---|---|---|
 | `tests/fixtures/evaluation/*.html` | `en.wikipedia.org/wiki/Knowledge_graph`, `ro.wikipedia.org/wiki/Bază_de_date`, `ro.wikipedia.org/wiki/Limbaj_de_programare` | Wikipedia text, Creative Commons BY-SA — version as stated in each page's footer |
 | `tests/fixtures/evaluation/en-http.html` | `developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Overview` | MDN Web Docs content, Creative Commons BY-SA — version as stated on the page |
-| `apps/extension/dev/captures/*.html` | the three Wikipedia pages above | as above |
 
 Each evaluation fixture records its source URL in the matching `*.gold.json`, so a
 reader can check any quoted sentence against the page it came from. The fixtures hold

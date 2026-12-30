@@ -7,10 +7,10 @@
 # What is deliberately NOT exported: user identifiers, preferences, interactions and
 # rejected mappings. An export is a vocabulary, not a behavioural record.
 #
-# What IS exported, as of P6: the derived relations and the reified markings that say
-# which rule produced them. Until P6 this query emitted skos:broader and skos:related
-# only, so an export silently dropped every skos:narrower, every transitive edge and
-# every marking -- a recipient got the asserted hierarchy and no way to tell that
+# What IS exported: the derived relations and the reified markings that say
+# which rule produced them. Emitting skos:broader and skos:related
+# only would silently drop every skos:narrower, every transitive edge and
+# every marking -- a recipient would get the asserted hierarchy and no way to tell that
 # anything had been computed, which is the opposite of distinguishing the two. The
 # markings travel with the triples for the same reason mapping provenance travels with
 # an alignment: a derived statement presented as a curator's own is a stronger claim

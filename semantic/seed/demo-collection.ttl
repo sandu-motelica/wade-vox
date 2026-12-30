@@ -3,7 +3,7 @@
 # This file is project-originated demo data (CC BY 4.0, see DATA-LICENSE.md), with
 # two deliberate exceptions marked below: the external target IRIs of confirmed
 # mappings are real identifiers in Wikidata and DBpedia, verified against those
-# endpoints on 2026-12-17 (see docs/spike/P1-external-sources.md). No identifier in
+# endpoints on 2026-12-17 (see docs/architecture/design-decisions.md). No identifier in
 # this file is invented.
 #
 # The file also exercises the multilingual requirement: every concept carries an

@@ -10,9 +10,9 @@ namespace Vox.CoreApi.Tests;
 /// <summary>
 /// Hosts the real API in-process for HTTP-level tests.
 ///
-/// Until P3 the tests called services directly, so the parts only the pipeline
-/// provides — model binding, validation filters, status-code mapping, authentication
-/// and the problem-detail shape — were never exercised. Two P2 defects lived exactly
+/// Tests that call services directly never exercise the parts only the pipeline
+/// provides: model binding, validation filters, status-code mapping, authentication
+/// and the problem-detail shape. Two defects lived exactly
 /// there: a missing required field reached the RDF writer and surfaced as a 500, and
 /// an endpoint went missing from the OpenAPI document without any test noticing.
 ///
@@ -118,8 +118,8 @@ public sealed class VoxApiFactory : WebApplicationFactory<Program>
     /// Writes fixture triples straight into a named graph, bypassing the API.
     ///
     /// Needed only to arrange states the API cannot produce -- a collection filed
-    /// under a P3-style derived owner IRI, for instance, which is exactly the legacy
-    /// data the ownership fix has to leave orphaned. Everything a user can actually do
+    /// under a derived owner IRI, for instance, which is exactly the
+    /// data that registering a name must not claim. Everything a user can actually do
     /// is arranged through the endpoints.
     /// </summary>
     public async Task<bool> TryWriteAsync(string graph, string triples)

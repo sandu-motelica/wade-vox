@@ -2,7 +2,7 @@ using System.ComponentModel.DataAnnotations;
 
 namespace Vox.CoreApi.Models;
 
-// Request and response shapes for the P1 endpoints. Validation attributes are the
+// Request and response shapes for the endpoints. Validation attributes are the
 // first gate; SHACL is the second. Both exist on purpose: the attributes reject a
 // malformed request with a clear 400, SHACL guarantees the graph stays well-formed
 // even if a future code path forgets to validate the request.

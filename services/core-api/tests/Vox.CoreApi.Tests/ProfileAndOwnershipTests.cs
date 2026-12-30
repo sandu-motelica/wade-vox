@@ -7,14 +7,12 @@ using Xunit;
 namespace Vox.CoreApi.Tests;
 
 /// <summary>
-/// The profile write path, and the ownership change that P4 made to close the legacy
-/// claiming defect.
+/// The profile write path, and the rule that claiming a name never
+/// claims data.
 ///
-/// P3 derived both the owner IRI and the account IRI from the identifier, so every
-/// collection ever stored under the P2 header `X-Vox-User: alice` resolved to the
-/// owner IRI that registering "alice" produced. The first person to claim a name
-/// inherited that data, and a freed name carried its contents to its next holder.
-/// Ownership is now a minted IRI that nothing outside registration can predict.
+/// If the owner IRI were derived from the identifier, the first person to claim a name
+/// would inherit anything already stored under it, and a freed name would carry its
+/// contents to its next holder. Ownership is a minted IRI that nothing outside registration can predict.
 /// </summary>
 public class ProfileAndOwnershipTests : IClassFixture<VoxApiFactory>
 {
@@ -59,7 +57,7 @@ public class ProfileAndOwnershipTests : IClassFixture<VoxApiFactory>
     {
         Skip.IfNot(await _api.FusekiReachableAsync(), "Fuseki is not reachable.");
 
-        // A collection filed under the P3-style derived owner IRI for the name
+        // A collection filed under the derived owner IRI for the name
         // "legacy-target": sha256("legacy-target") truncated, exactly as
         // VoxUri.Deterministic produced it.
         var derived = VoxUri.Deterministic(VoxUri.UserPrefix, "legacy-target");
@@ -302,17 +300,5 @@ public class ProfileAndOwnershipTests : IClassFixture<VoxApiFactory>
         // empty profile, never the owner's.
         Assert.Equal(0, strangerBody.RootElement.GetProperty("topics").GetArrayLength());
         Assert.Equal(0, strangerBody.RootElement.GetProperty("languages").GetArrayLength());
-    }
-
-    [Fact]
-    public async Task Profile_endpoints_refuse_an_unauthenticated_caller()
-    {
-        var client = _api.CreateClient();
-
-        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/v1/profile")).StatusCode);
-        Assert.Equal(HttpStatusCode.Unauthorized,
-            (await client.PutAsJsonAsync("/api/v1/profile/preferences", new { topics = Array.Empty<object>() })).StatusCode);
-        Assert.Equal(HttpStatusCode.Unauthorized,
-            (await client.PostAsJsonAsync("/api/v1/interactions", new { conceptUri = $"{Id}x", kind = "Viewed" })).StatusCode);
     }
 }

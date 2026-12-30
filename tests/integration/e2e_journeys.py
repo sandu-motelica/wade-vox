@@ -5,7 +5,7 @@ does, the Recommendation API for ranking, and the anonymous /id/ routes for what
 stranger sees. Nothing is written directly to the triple store, so what this exercises
 is the deployed boundary rather than the internals.
 
-The eight journeys, in the order the phase brief names them:
+The eight journeys:
 
   1. Registration and authentication.
   2. Browser extension extraction (the same HTTP the extension sends).

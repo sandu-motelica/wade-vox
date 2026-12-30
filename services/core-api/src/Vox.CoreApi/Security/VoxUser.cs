@@ -3,15 +3,8 @@ namespace Vox.CoreApi.Security;
 /// <summary>
 /// The pseudonymous identity of a caller.
 ///
-/// P2 uses a demo authentication scheme: the caller presents <c>X-Vox-User</c> with a
-/// pseudonymous identifier. This is **not** authentication — it is identification with
-/// no proof — and it is labelled as such everywhere it appears, including in the
-/// OpenAPI description. It exists so that authorization can be built, tested and
-/// demonstrated now, and so that swapping in real tokens later changes one middleware
-/// rather than every endpoint.
-///
-/// The identifier never enters the RDF graph as itself: it is hashed into an opaque
-/// resource IRI by <see cref="Semantic.VoxUri.Deterministic"/>, and the SHACL
+/// The identifier is the subject of a signed token. It never names a resource in a
+/// collection: ownership uses an opaque IRI minted at registration, and the SHACL
 /// PersonShape refuses personal data outright.
 /// </summary>
 public sealed record VoxUser(string Identifier)
@@ -25,7 +18,7 @@ public sealed record VoxUser(string Identifier)
         var trimmed = raw.Trim();
         if (trimmed.Length is < 1 or > 100) return false;
 
-        // An email address is a common thing to put in such a header by accident. It is
+        // An email address is a common thing to choose as an identifier. It is
         // personal data, so it is refused rather than hashed and quietly stored.
         if (trimmed.Contains('@')) return false;
 

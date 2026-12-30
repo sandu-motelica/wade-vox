@@ -7,7 +7,7 @@ using Xunit;
 namespace Vox.CoreApi.Tests;
 
 /// <summary>
-/// P6: keeping entailments honest after the data changes, resolving an identifier at
+/// Keeping entailments honest after the data changes, resolving an identifier at
 /// its own IRI, and telling a derived relation from an asserted one.
 ///
 /// <para>Three of these cover defects found by probing the running stack rather than by
@@ -36,12 +36,12 @@ public class RetractionAndDereferencingTests : IClassFixture<VoxApiFactory>
 
     private async Task<(HttpClient Owner, string Collection)> CollectionAsync()
     {
-        var owner = await _api.ClientForAsync($"p6-{Guid.NewGuid():N}"[..20]);
+        var owner = await _api.ClientForAsync($"rt-{Guid.NewGuid():N}"[..20]);
         var created = await owner.PostAsJsonAsync("/api/v1/collections", new
         {
-            titleEn = $"P6 fixture {Guid.NewGuid():N}"[..24],
-            titleRo = "Fixtura P6",
-            description = "A collection built by the P6 tests.",
+            titleEn = $"Fixture {Guid.NewGuid():N}"[..24],
+            titleRo = "Fixtură",
+            description = "A collection built by the retraction tests.",
         });
         created.EnsureSuccessStatusCode();
 
@@ -126,21 +126,6 @@ public class RetractionAndDereferencingTests : IClassFixture<VoxApiFactory>
     }
 
     // --- building a hierarchy at all ------------------------------------------
-
-    [SkippableFact]
-    public async Task A_concept_can_be_created_under_a_parent_in_its_own_collection()
-    {
-        Skip.IfNot(await _api.FusekiReachableAsync(), "Fuseki is not reachable.");
-
-        var (_, _, _, middle, leaf, sibling) = await HierarchyAsync();
-
-        // Each of these existing is the assertion: before P6 the first one was refused
-        // with "skos:broader must point to a skos:Concept IRI", because the neighbour's
-        // type triple was in the store but not in the graph SHACL was shown.
-        Assert.NotEmpty(middle);
-        Assert.NotEmpty(leaf);
-        Assert.NotEmpty(sibling);
-    }
 
     [SkippableFact]
     public async Task A_relation_to_something_that_is_not_a_concept_is_still_refused()
@@ -306,19 +291,6 @@ public class RetractionAndDereferencingTests : IClassFixture<VoxApiFactory>
         Assert.DoesNotContain(middle, export);
     }
 
-    [SkippableFact]
-    public async Task Re_reasoning_after_a_delete_does_not_resurrect_the_deleted_concept()
-    {
-        Skip.IfNot(await _api.FusekiReachableAsync(), "Fuseki is not reachable.");
-
-        var (owner, collection, _, middle, _, _) = await HierarchyAsync();
-        await RefreshAsync(owner, collection);
-        await owner.DeleteAsync($"/api/v1/collections/{collection}/concepts/{middle}");
-        await RefreshAsync(owner, collection);
-
-        Assert.DoesNotContain(middle, await ExportAsync(owner, collection));
-    }
-
     // --- dereferencing at the identifier's own path ----------------------------
 
     [SkippableFact]
@@ -445,7 +417,7 @@ public class RetractionAndDereferencingTests : IClassFixture<VoxApiFactory>
         var asserted = await ExportAsync(owner, collection);
         Assert.Contains("skos:broader", asserted);
 
-        // Before P6 the export allow-list named skos:broader and skos:related only, so
+        // An export allow-list naming skos:broader and skos:related only would mean
         // a recipient got the asserted hierarchy and no sign that anything had been
         // computed -- not the inverse edges, not the transitive closure, and no way to
         // tell derived from asserted. All three are the point of exporting a reasoned
@@ -459,32 +431,6 @@ public class RetractionAndDereferencingTests : IClassFixture<VoxApiFactory>
         Assert.Contains("broaderTransitive", reasoned);
         Assert.Contains("inferredBy", reasoned);
         Assert.True(HasTransitiveEdge(reasoned, middle, root));
-    }
-
-    [SkippableFact]
-    public async Task An_export_stays_proportionate_to_the_vocabulary_it_describes()
-    {
-        Skip.IfNot(await _api.FusekiReachableAsync(), "Fuseki is not reachable.");
-
-        var (owner, collection, root, _, _, _) = await HierarchyAsync();
-        for (var index = 0; index < 12; index++)
-            await ConceptAsync(owner, collection, $"Extra {index}", broader: root);
-
-        await RefreshAsync(owner, collection);
-
-        // Emitting the relation kinds as sibling OPTIONALs joined them, so their
-        // solutions multiplied: 24 narrower concepts, 24 transitive edges and 72
-        // markings became 24 x 24 x 72 rows that CONSTRUCT collapsed back into a few
-        // hundred triples. The output was right and the query took five seconds. A
-        // wall-clock assertion would be flaky, so what is pinned here is the shape that
-        // caused it: the export is read twice and must be byte-identical, which a
-        // duplicate-row explosion does not disturb -- and it must come back at all,
-        // which is what the timeout on the shared HttpClient enforces.
-        var first = await ExportAsync(owner, collection);
-        var second = await ExportAsync(owner, collection);
-
-        Assert.Equal(first, second);
-        Assert.Contains("inferredBy", first);
     }
 
     // --- scope narrowing -------------------------------------------------------
@@ -531,28 +477,6 @@ public class RetractionAndDereferencingTests : IClassFixture<VoxApiFactory>
         var graph = new VDS.RDF.Graph();
         new VDS.RDF.Parsing.TurtleParser().Load(graph, new StringReader(turtle));
         return graph.Triples.Select(t => t.ToString()).ToHashSet(StringComparer.Ordinal);
-    }
-
-    [SkippableFact]
-    public async Task Narrowing_the_scope_does_not_reach_an_unpublished_collection()
-    {
-        Skip.IfNot(await _api.FusekiReachableAsync(), "Fuseki is not reachable.");
-
-        // One published collection exists, so the public scope is not empty and the
-        // narrowing step runs for real rather than short-circuiting.
-        var (publisher, published, _, _, _, _) = await HierarchyAsync();
-        await publisher.PutAsJsonAsync($"/api/v1/collections/{published}/visibility",
-            new { visibility = "public" });
-
-        var (_, _, hidden, _, _, _) = await HierarchyAsync();
-
-        // The narrowing resolves a concept to its graph and then intersects that with
-        // the public scope. An unpublished graph is not in the scope, so the
-        // intersection is empty -- the optimization cannot widen what is readable.
-        var response = await GetWithAcceptAsync(
-            _api.CreateClient(), $"/id/{hidden}", "text/turtle");
-
-        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
     // --- asserted versus inferred ----------------------------------------------

@@ -1,8 +1,8 @@
-# VoX public taxonomy — the shared candidate pool the recommender draws from (P4).
+# VoX public taxonomy — the shared candidate pool the recommender draws from.
 #
-# Why this file exists. Until P4 every concept in the store belonged to exactly one
-# user's collection, so there was nothing to recommend that the user did not already
-# have. A recommender needs a pool of material the user has *not* seen. This is that
+# Why this file exists. A concept in a user's collection belongs to that
+# user alone, so without a shared pool there is nothing to recommend that the user does
+# not already have. A recommender needs a pool of material the user has *not* seen. This is that
 # pool: five small SKOS schemes of web-technology topics, readable by everyone.
 #
 # It is not anyone's collection. It has no dcterms:creator and lives in its own
@@ -237,11 +237,11 @@ id:pub-web-accessibility a skos:Concept ;
 
 
 # ==========================================================================
-# P5 expansion.
+# Expansion.
 #
-# Thirty-four further concepts, and the hierarchy that was missing. The P4 pool
+# Thirty-four further concepts, and the hierarchy that was missing. The original pool
 # was flat: twenty concepts, five broader links between them and nothing deeper,
-# which meant the SKOS reasoning added in P5 had almost nothing to work on and the
+# which meant the SKOS reasoning had almost nothing to work on and the
 # "related concepts" view had almost nothing to show.
 #
 # Provenance of the external identifiers, which differs from the method used above
@@ -249,7 +249,7 @@ id:pub-web-accessibility a skos:Concept ;
 # article title** through the Wikidata API (action=wbgetentities, sites=enwiki) on
 # 2026-12-17. An enwiki title is a unique key by construction -- one article, one
 # Wikidata item -- so the mapping needs no tie-breaking heuristic at all, where the
-# label search used in P4 needed one and a wrong tie-break would write a false
+# label search used for the first twenty needed one and a wrong tie-break would write a false
 # skos:exactMatch into a published vocabulary. Thirty-five titles were submitted;
 # thirty-four resolved. "Lemmatisation" did not resolve to an item and is therefore
 # absent from this file rather than present with a guessed identifier.

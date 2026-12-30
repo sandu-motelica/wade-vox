@@ -108,7 +108,7 @@ export class ApiError extends Error {
   }
 }
 
-// -- profile and recommendations (P4) --------------------------------------
+// -- profile and recommendations --------------------------------------
 
 export interface TopicPreference {
   topic: string;
@@ -162,7 +162,7 @@ export interface RecommendationResult {
   elapsedMilliseconds: number;
 }
 
-// -- P5: linked data, reasoning and the knowledge graph ---------------------
+// -- linked data, reasoning and the knowledge graph ---------------------
 
 export interface Topic {
   uri: string;

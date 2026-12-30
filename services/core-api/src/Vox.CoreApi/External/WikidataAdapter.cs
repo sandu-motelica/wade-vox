@@ -67,8 +67,19 @@ public sealed class WikidataAdapter : IKnowledgeSourceAdapter
             await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
             using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
 
+            // MediaWiki reports its own failures (rate limiting, read-only mode) as HTTP 200
+            // with an "error" object and no "search" array. That is an outage, not an answer
+            // of "no candidates", so it is reported as one and never cached.
             if (!document.RootElement.TryGetProperty("search", out var searchResults))
-                return CandidateLookupResult.Found(Name, Array.Empty<CandidateRow>(), false, stopwatch.ElapsedMilliseconds);
+            {
+                var code = document.RootElement.TryGetProperty("error", out var error)
+                           && error.TryGetProperty("code", out var codeElement)
+                    ? codeElement.GetString()
+                    : null;
+                return CandidateLookupResult.Unavailable(
+                    Name, $"Wikidata returned an error: {code ?? "unexpected response"}.",
+                    stopwatch.ElapsedMilliseconds);
+            }
 
             var candidates = new List<CandidateRow>();
             foreach (var item in searchResults.EnumerateArray())
@@ -121,7 +132,7 @@ public sealed class WikidataAdapter : IKnowledgeSourceAdapter
             return CandidateLookupResult.Unavailable(
                 Name, $"Wikidata did not respond within {_options.TimeoutSeconds}s.", stopwatch.ElapsedMilliseconds);
         }
-        catch (HttpRequestException ex)
+        catch (Exception ex) when (ex is HttpRequestException or JsonException)
         {
             _logger.LogWarning(ex, "Wikidata lookup for '{Term}' failed", term);
             return CandidateLookupResult.Unavailable(Name, ex.Message, stopwatch.ElapsedMilliseconds);

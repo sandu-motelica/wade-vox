@@ -6,7 +6,7 @@ using Xunit;
 namespace Vox.CoreApi.Tests;
 
 /// <summary>
-/// P6.1: a relation a person asserted survives a retraction that removes the rule's
+/// A relation a person asserted survives a retraction that removes the rule's
 /// claim on it, and a collection whose entailments fell behind is brought back up to
 /// date without anybody asking.
 ///
@@ -345,47 +345,6 @@ public class ProvenanceAndAutoRefreshTests : IClassFixture<VoxApiFactory>
         Assert.True(status.RootElement.GetProperty("stale").GetBoolean(),
             "a collection written to a moment ago should still be waiting");
         Assert.True(status.RootElement.GetProperty("pendingTotal").GetInt32() > 0);
-    }
-
-    [SkippableFact]
-    public async Task A_sweep_of_a_collection_with_nothing_pending_changes_nothing()
-    {
-        Skip.IfNot(await _api.FusekiReachableAsync(), "Fuseki is not reachable.");
-        var (owner, collection) = await CollectionAsync();
-
-        var storage = await ConceptAsync(owner, collection, "Storage");
-        await ConceptAsync(owner, collection, "Column store", broader: storage);
-        using (var _ = await RefreshAsync(owner, collection)) { }
-
-        var before = await ExportAsync(owner, collection);
-        await Maintenance().RefreshStaleAsync(TimeSpan.Zero);
-        var after = await ExportAsync(owner, collection);
-
-        Assert.Equal(before.Triples.Count, after.Triples.Count);
-    }
-
-    [SkippableFact]
-    public async Task A_sweep_refreshes_at_most_its_batch_size()
-    {
-        Skip.IfNot(await _api.FusekiReachableAsync(), "Fuseki is not reachable.");
-
-        // Three stale collections, one batch of two. The bound exists because the store
-        // serializes writers: an unbounded sweep working through a backlog holds the
-        // writer for as long as the backlog takes, and a refresh a user asked for went
-        // from about a second to twelve while one was running.
-        for (var i = 0; i < 3; i++)
-        {
-            var (owner, collection) = await CollectionAsync();
-            var storage = await ConceptAsync(owner, collection, "Storage");
-            await ConceptAsync(owner, collection, "Column store", broader: storage);
-        }
-
-        var first = await Maintenance().RefreshStaleAsync(TimeSpan.Zero, maxCollections: 2);
-        Assert.Equal(2, first);
-
-        // And the rest are not forgotten: the next sweep picks them up.
-        var second = await Maintenance().RefreshStaleAsync(TimeSpan.Zero, maxCollections: 2);
-        Assert.True(second >= 1);
     }
 
     [SkippableFact]

@@ -45,7 +45,7 @@ const dictionaries = {
     'results.save': 'Save selected terms',
     'status.checking': 'Checking the API\u2026',
 
-    // -- popup status and report (P6.1: these were hard-coded English) --------
+    // -- popup status and report ---------------------------------------------
     'auth.signInToBegin': 'Sign in to begin',
     'auth.signInExplain':
       'VoX needs to know who you are before it can read or write a collection.',
@@ -106,7 +106,7 @@ const dictionaries = {
     'results.save': 'Salvează termenii selectați',
     'status.checking': 'Se verific\u0103 API-ul\u2026',
 
-    // -- stare \u0219i raport (P6.1) -------------------------------------------
+    // -- stare \u0219i raport -------------------------------------------
     'auth.signInToBegin': 'Autentific\u0103-te pentru a \u00eencepe',
     'auth.signInExplain':
       'VoX trebuie s\u0103 \u0219tie cine e\u0219ti \u00eenainte de a citi sau scrie \u00eentr-o colec\u021bie.',

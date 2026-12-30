@@ -8,11 +8,10 @@ using Vox.CoreApi.Configuration;
 namespace Vox.CoreApi.Security;
 
 /// <summary>
-/// Issues the bearer tokens that replace P2's <c>X-Vox-User</c> header.
+/// Issues the bearer tokens that callers authenticate with.
 ///
-/// The difference is the whole point of this phase. The header was *identification*:
-/// the server believed whatever it was told, so isolation between users was real but
-/// rested on everyone being honest about who they were. A token is *authentication*:
+/// A name in a request header would only be *identification*: isolation between users
+/// would rest on everyone being honest about who they were. A token is *authentication*:
 /// it is signed by this server, so a caller cannot produce one for an identifier
 /// whose password they do not know.
 ///

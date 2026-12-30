@@ -21,7 +21,7 @@ public static class TestPaths
         while (directory is not null)
         {
             if (Directory.Exists(Path.Combine(directory.FullName, "semantic", "queries"))
-                && File.Exists(Path.Combine(directory.FullName, "VoX_Implementation_Plan.md")))
+                && File.Exists(Path.Combine(directory.FullName, "docker-compose.yml")))
                 return directory.FullName;
             directory = directory.Parent;
         }

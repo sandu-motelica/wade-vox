@@ -22,7 +22,7 @@
 # Expected on seed data with ?scheme = id:web-knowledge, ?lang = "en", ?q = "",
 # ?status = "any": 8 rows, one per concept.
 #
-# Diacritics (P6.1): matching folds both case and diacritics, so a Romanian speaker who
+# Diacritics: matching folds both case and diacritics, so a Romanian speaker who
 # types "baza" finds "bază". The diacritics are three keystrokes away on most layouts
 # and absent from many phone keyboards, so not folding them made the search close to
 # useless in the language half the vocabulary is written in.

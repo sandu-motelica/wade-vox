@@ -73,7 +73,7 @@ def test_enclitic_definite_articles_are_stripped(word, stem):
     assert strip_definite_article(word) == stem
 
 
-@pytest.mark.parametrize("word", ["sul", "ale", "cele", "graf", "model"])
+@pytest.mark.parametrize("word", ["sul", "ale", "cele", "mele", "ele", "le", "graf", "model"])
 def test_short_words_are_not_eaten_by_the_article_stripper(word):
     """Over-stripping would silently merge unrelated terms."""
     assert strip_definite_article(word) == word.lower()
@@ -102,9 +102,3 @@ def test_articulated_and_bare_forms_fold_to_one_key(bare, articulated):
     to be a dictionary word — it has to be the *same* stem for every inflection.
     """
     assert strip_definite_article(articulated) == strip_definite_article(bare)
-
-
-@pytest.mark.parametrize("word", ["sul", "ale", "cele", "mele", "ele", "le"])
-def test_short_words_are_not_mistaken_for_articles(word):
-    """A minimum length per suffix is what stops "cele" being stripped to "c"."""
-    assert strip_definite_article(word) == word

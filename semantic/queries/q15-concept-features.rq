@@ -41,7 +41,7 @@ WHERE {
   }
   UNION
   {
-    # skos:exactMatch *is* the filter. Since P3 the Core API materialises it only for
+    # skos:exactMatch *is* the filter. The Core API materialises it only for
     # confirmed and manually corrected mappings, so a candidate nobody reviewed and a
     # mapping somebody rejected are both absent here without needing a condition.
     ?concept skos:exactMatch ?feature .

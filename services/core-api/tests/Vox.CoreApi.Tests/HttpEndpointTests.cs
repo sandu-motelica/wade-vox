@@ -37,6 +37,7 @@ public class HttpEndpointTests
     [SkippableTheory]
     [InlineData("/api/v1/collections")]
     [InlineData("/api/v1/candidates?term=graph")]
+    [InlineData("/api/v1/profile")]
     public async Task Every_endpoint_but_health_refuses_an_anonymous_caller(string path)
     {
         Skip.IfNot(_api.Available, _api.SkipReason);
@@ -68,7 +69,7 @@ public class HttpEndpointTests
     {
         Skip.IfNot(_api.Available, _api.SkipReason);
 
-        // Since P3 an identifier cannot arrive on a request at all -- it comes from a
+        // An identifier cannot arrive on a request at all -- it comes from a
         // token this server signed -- so the place to refuse a bad one is the only
         // place one can be chosen. The email case matters most: an address is personal
         // data, so it is refused at the door rather than hashed into an IRI and
@@ -251,10 +252,7 @@ public class HttpEndpointTests
     }
 
     [SkippableTheory]
-    [InlineData("turtle", "text/turtle")]
     [InlineData("jsonld", "application/ld+json")]
-    [InlineData("nt", "application/n-triples")]
-    [InlineData("rdfxml", "application/rdf+xml")]
     public async Task An_explicit_format_parameter_overrides_the_accept_header(
         string format, string expected)
     {

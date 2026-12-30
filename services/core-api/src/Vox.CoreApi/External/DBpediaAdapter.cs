@@ -10,9 +10,9 @@ namespace Vox.CoreApi.External;
 /// <summary>
 /// Candidate lookup against the public DBpedia SPARQL endpoint.
 ///
-/// Measured behaviour of that endpoint during the P1 spike on 2026-12-17: roughly half
+/// Measured behaviour of that endpoint on 2026-12-17: roughly half
 /// of the requests timed out at about 21 seconds, and the separate DBpedia Lookup
-/// service was unavailable throughout. See docs/spike/P1-external-sources.md. This
+/// service was unavailable throughout. See docs/architecture/design-decisions.md. This
 /// adapter is therefore built around that reality rather than the happy path:
 ///   * a short timeout, so a slow endpoint does not hold a user request open,
 ///   * a bounded number of retries with backoff,
@@ -25,9 +25,9 @@ public sealed class DBpediaAdapter : IKnowledgeSourceAdapter
 {
     public const string Name = "DBpedia";
 
-    // Three attempts, not two: during the P1 spike the endpoint answered on the
+    // Three attempts, not two: in those measurements the endpoint answered on the
     // second or third try often enough that two attempts reported a false outage.
-    // Measurements are in docs/spike/P1-external-sources.md.
+    // Measurements are in docs/architecture/design-decisions.md.
     private const int MaxAttempts = 3;
 
     private readonly HttpClient _httpClient;
@@ -70,7 +70,12 @@ public sealed class DBpediaAdapter : IKnowledgeSourceAdapter
         {
             try
             {
-                var client = new SparqlQueryClient(_httpClient, new Uri(_options.DBpediaSparqlUrl));
+                var client = new SparqlQueryClient(_httpClient, new Uri(_options.DBpediaSparqlUrl))
+                {
+                    // JSON only: DBpedia's XML puts both xml:lang and a datatype on a
+                    // literal, which the SPARQL XML parser rejects.
+                    ResultsAcceptHeader = "application/sparql-results+json",
+                };
                 var results = await client.QueryWithResultSetAsync(queryText, cancellationToken);
 
                 var candidates = new List<CandidateRow>();
@@ -104,7 +109,8 @@ public sealed class DBpediaAdapter : IKnowledgeSourceAdapter
 
                 return CandidateLookupResult.Found(Name, ordered, false, stopwatch.ElapsedMilliseconds);
             }
-            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or RdfQueryException
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or RdfException
+                                           or Newtonsoft.Json.JsonException
                                        && !cancellationToken.IsCancellationRequested)
             {
                 lastError = ex.Message;

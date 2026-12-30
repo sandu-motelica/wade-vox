@@ -12,11 +12,9 @@ import { useI18n, errorMessage } from "../i18n";
  * declared interest is an IRI that matches concepts directly instead of a string
  * somebody has to spell the same way twice.
  *
- * P5 replaced a hard-coded list of five topic IRIs here with /api/v1/topics, which
- * reads them from the triple store. The constant meant the set of declarable
- * interests lived in the client: it could drift from the taxonomy, it silently
- * excluded the user's own collections, and the P5 expansion from five schemes to six
- * would not have appeared without a front-end rebuild.
+ * The topics come from /api/v1/topics, which reads them from the triple store. A list
+ * in the client could drift from the taxonomy, would leave out the user's own
+ * collections, and could not grow without a front-end rebuild.
  */
 export function ProfileEditor({ onBack }: { onBack: () => void }) {
   const { t, language: uiLanguage } = useI18n();

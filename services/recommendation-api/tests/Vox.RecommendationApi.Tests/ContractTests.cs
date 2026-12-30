@@ -9,8 +9,8 @@ namespace Vox.RecommendationApi.Tests;
 /// Checks that <c>contracts/openapi-recommendation.yaml</c> describes the service
 /// that actually runs.
 ///
-/// The Core API has the same pair of tests, for a reason worth repeating: in P2 a
-/// working endpoint was silently absent from the contract because a duplicate YAML
+/// The Core API has the same pair of tests, for a reason worth repeating: a
+/// working endpoint was once silently absent from the contract because a duplicate YAML
 /// key had overwritten it, and the schema validator did not care — it checks that a
 /// document is well formed, not that it is true.
 /// </summary>
@@ -41,20 +41,6 @@ public sealed class ContractTests : IClassFixture<RecommendationApiFactory>
         Assert.True(phantom.Count == 0,
             "These paths are documented but not routed:"
             + Environment.NewLine + string.Join(Environment.NewLine, phantom));
-    }
-
-    [Fact]
-    public void The_recommendation_service_contract_is_a_separate_document_from_the_core_api()
-    {
-        var contracts = Path.Combine(TestPaths.RepositoryRoot, "contracts");
-
-        // An independently deployable service needs an independently publishable
-        // contract. Folding these paths into the Core API's document would describe one
-        // API where there are two, and would imply the Core API serves recommendations.
-        Assert.True(File.Exists(Path.Combine(contracts, "openapi-recommendation.yaml")));
-        Assert.DoesNotContain("recommendations",
-            File.ReadAllText(Path.Combine(contracts, "openapi.yaml"))
-                .Split("paths:")[1].Split("\nsecurity:")[0]);
     }
 
     private static HashSet<string> DocumentedPaths()

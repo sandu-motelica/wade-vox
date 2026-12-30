@@ -13,7 +13,7 @@ namespace Vox.CoreApi.Profiles;
 /// Core API the only writer means the service that *uses* this evidence cannot also
 /// manufacture it, and it keeps SHACL validation on a single path.
 ///
-/// The model is the one the ontology has carried since P1: preferences are reified
+/// The model is the one the ontology defines: preferences are reified
 /// <c>vox:TopicPreference</c> nodes with a weight, hung off the person by
 /// <c>vox:hasPreference</c>, and behaviour is <c>vox:Interaction</c> typed from the
 /// closed <c>vox:InteractionType</c> set. A weight matters because "interested in
@@ -121,7 +121,7 @@ public sealed class ProfileStore
             graph.CreateLiteralNode(CollectionCatalog.LocalNameOf(ownerUri)));
 
         // One language, as a plain literal. Both constraints come from the shape the
-        // ontology has carried since P1 -- sh:maxCount 1 and sh:in ("en" "ro") -- and
+        // ontology defines -- sh:maxCount 1 and sh:in ("en" "ro") -- and
         // an xsd:language-typed literal does not satisfy sh:in over plain ones. This
         // is the label-selection locale, not a list of languages the user reads.
         if (preferences.Languages.Count > 0)

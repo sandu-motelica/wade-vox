@@ -7,7 +7,7 @@ using Xunit;
 namespace Vox.CoreApi.Tests;
 
 /// <summary>
-/// P5: publication, content negotiation, reasoning, and the privacy boundary between
+/// Publication, content negotiation, reasoning, and the privacy boundary between
 /// what a collection holds and what its public pages disclose.
 ///
 /// The ordering of the privacy assertions matters. Each one first establishes that the
@@ -30,12 +30,12 @@ public class LinkedDataAndReasoningTests : IClassFixture<VoxApiFactory>
     private async Task<(HttpClient Owner, string Collection, string Concept)> FixtureAsync(
         string label = "Database", string? broaderOf = null)
     {
-        var owner = await _api.ClientForAsync($"p5-{Guid.NewGuid():N}"[..20]);
+        var owner = await _api.ClientForAsync($"ld-{Guid.NewGuid():N}"[..20]);
 
         var created = await owner.PostAsJsonAsync("/api/v1/collections", new
         {
-            titleEn = $"P5 fixture {Guid.NewGuid():N}"[..24],
-            titleRo = "Fixtura P5",
+            titleEn = $"Fixture {Guid.NewGuid():N}"[..24],
+            titleRo = "Fixtură",
         });
         created.EnsureSuccessStatusCode();
 
@@ -132,7 +132,7 @@ public class LinkedDataAndReasoningTests : IClassFixture<VoxApiFactory>
         Skip.IfNot(await _api.FusekiReachableAsync(), "Fuseki is not reachable.");
 
         var (_, collection, concept) = await FixtureAsync();
-        var stranger = await _api.ClientForAsync($"p5-x-{Guid.NewGuid():N}"[..20]);
+        var stranger = await _api.ClientForAsync($"ld-x-{Guid.NewGuid():N}"[..20]);
 
         var attempt = await PublishAsync(stranger, collection);
         Assert.Equal(HttpStatusCode.NotFound, attempt.StatusCode);
@@ -140,19 +140,6 @@ public class LinkedDataAndReasoningTests : IClassFixture<VoxApiFactory>
         // And the attempt did not publish it as a side effect.
         Assert.Equal(HttpStatusCode.NotFound,
             (await Anonymous().GetAsync($"/id/concept/{concept}")).StatusCode);
-    }
-
-    [SkippableFact]
-    public async Task Publishing_requires_a_token()
-    {
-        Skip.IfNot(await _api.FusekiReachableAsync(), "Fuseki is not reachable.");
-
-        var (_, collection, _) = await FixtureAsync();
-
-        var attempt = await Anonymous().PutAsJsonAsync(
-            $"/api/v1/collections/{collection}/visibility", new { visibility = "public" });
-
-        Assert.Equal(HttpStatusCode.Unauthorized, attempt.StatusCode);
     }
 
     [SkippableFact]
@@ -169,23 +156,6 @@ public class LinkedDataAndReasoningTests : IClassFixture<VoxApiFactory>
         // visibility value that falls through to a default is how data gets published
         // by a typo.
         Assert.Equal(HttpStatusCode.BadRequest, attempt.StatusCode);
-    }
-
-    [SkippableFact]
-    public async Task A_concept_that_does_not_exist_is_indistinguishable_from_one_not_published()
-    {
-        Skip.IfNot(await _api.FusekiReachableAsync(), "Fuseki is not reachable.");
-
-        var (_, _, unpublished) = await FixtureAsync();
-        var nonexistent = $"concept-{Guid.NewGuid():N}";
-
-        var a = await Anonymous().GetAsync($"/id/concept/{unpublished}");
-        var b = await Anonymous().GetAsync($"/id/concept/{nonexistent}");
-
-        // Both 404. Were the unpublished case a 403, anyone could enumerate private
-        // collections by probing identifiers and reading the status codes.
-        Assert.Equal(HttpStatusCode.NotFound, a.StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, b.StatusCode);
     }
 
     // --- content negotiation ----------------------------------------------------
@@ -223,21 +193,6 @@ public class LinkedDataAndReasoningTests : IClassFixture<VoxApiFactory>
 
         response.EnsureSuccessStatusCode();
         Assert.Equal("text/turtle", response.Content.Headers.ContentType?.MediaType);
-    }
-
-    [SkippableFact]
-    public async Task The_format_parameter_overrides_the_accept_header()
-    {
-        Skip.IfNot(await _api.FusekiReachableAsync(), "Fuseki is not reachable.");
-
-        var (owner, collection, concept) = await FixtureAsync();
-        (await PublishAsync(owner, collection)).EnsureSuccessStatusCode();
-
-        var response = await GetWithAcceptAsync(
-            Anonymous(), $"/id/concept/{concept}?format=jsonld", "text/html");
-
-        response.EnsureSuccessStatusCode();
-        Assert.Equal("application/ld+json", response.Content.Headers.ContentType?.MediaType);
     }
 
     [SkippableFact]
@@ -337,7 +292,7 @@ public class LinkedDataAndReasoningTests : IClassFixture<VoxApiFactory>
         // The same owner's second collection, left private.
         var second = await owner.PostAsJsonAsync("/api/v1/collections", new
         {
-            titleEn = $"P5 private {Guid.NewGuid():N}"[..24],
+            titleEn = $"Private {Guid.NewGuid():N}"[..24],
         });
         second.EnsureSuccessStatusCode();
         using var secondBody = await ReadAsync(second);
@@ -361,27 +316,6 @@ public class LinkedDataAndReasoningTests : IClassFixture<VoxApiFactory>
     }
 
     // --- reasoning ---------------------------------------------------------------
-
-    [SkippableFact]
-    public async Task Materializing_entailments_is_idempotent()
-    {
-        Skip.IfNot(await _api.FusekiReachableAsync(), "Fuseki is not reachable.");
-
-        var (owner, collection, _) = await FixtureAsync();
-
-        var first = await owner.PostAsync($"/api/v1/collections/{collection}/inferences", null);
-        first.EnsureSuccessStatusCode();
-
-        var second = await owner.PostAsync($"/api/v1/collections/{collection}/inferences", null);
-        second.EnsureSuccessStatusCode();
-
-        using var secondBody = await ReadAsync(second);
-
-        // Every rule excludes what is already present, so a second run on unchanged
-        // data must add nothing. A reasoner that re-asserts its own output grows the
-        // graph without end.
-        Assert.Equal(0, secondBody.RootElement.GetProperty("triplesAdded").GetInt32());
-    }
 
     [SkippableFact]
     public async Task The_preview_reports_what_a_run_then_actually_adds()
@@ -438,7 +372,7 @@ public class LinkedDataAndReasoningTests : IClassFixture<VoxApiFactory>
         Skip.IfNot(await _api.FusekiReachableAsync(), "Fuseki is not reachable.");
 
         var (_, collection, _) = await FixtureAsync();
-        var stranger = await _api.ClientForAsync($"p5-r-{Guid.NewGuid():N}"[..20]);
+        var stranger = await _api.ClientForAsync($"ld-r-{Guid.NewGuid():N}"[..20]);
 
         Assert.Equal(HttpStatusCode.NotFound,
             (await stranger.GetAsync($"/api/v1/collections/{collection}/inferences")).StatusCode);

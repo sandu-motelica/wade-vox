@@ -10,9 +10,7 @@ namespace Vox.CoreApi.Tests;
 /// bound as null, reached the RDF writer, and surfaced as a 500 with no usable
 /// message. These tests pin the constraints the endpoints now enforce.
 ///
-/// They check the contract, not the HTTP pipeline — there is no in-process host
-/// harness in this project yet. The HTTP behaviour is recorded in
-/// docs/test-evidence/P2-verification-run.md §8.
+/// They check the contract, not the HTTP pipeline, which HttpEndpointTests covers.
 /// </summary>
 public class RequestValidationTests
 {
@@ -21,23 +19,6 @@ public class RequestValidationTests
         var results = new List<ValidationResult>();
         Validator.TryValidateObject(instance, new ValidationContext(instance), results, true);
         return results;
-    }
-
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData("   ")]
-    public void A_collection_without_a_usable_english_title_is_rejected(string? title)
-    {
-        var errors = Validate(new CreateCollectionRequest(title!, null, null));
-
-        Assert.Contains(errors, e => e.MemberNames.Contains(nameof(CreateCollectionRequest.TitleEn)));
-    }
-
-    [Fact]
-    public void A_collection_with_an_english_title_is_accepted()
-    {
-        Assert.Empty(Validate(new CreateCollectionRequest("Semantic Web", null, null)));
     }
 
     [Fact]

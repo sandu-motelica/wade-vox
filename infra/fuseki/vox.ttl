@@ -1,7 +1,7 @@
 # Apache Jena Fuseki dataset configuration for VoX.
 #
-# TDB2 on a mounted volume, so the graph survives container restarts: that
-# persistence is the P1 acceptance gate (requirement G03).
+# TDB2 on a mounted volume, so the graph survives container restarts
+# (requirement G03).
 #
 # Endpoint policy, which matters for security as much as for correctness:
 #   /vox/query  — SPARQL Query. Used by the Core API and, read-only, by the

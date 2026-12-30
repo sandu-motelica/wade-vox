@@ -42,7 +42,7 @@ if not Span.has_extension("block_index"):
 def load_model(language: str):
     """Returns the model for a language, loading it once.
 
-    The NER component is enabled. It was disabled through P2, on the reasoning that
+    The NER component is enabled. It was disabled at first, on the reasoning that
     entity recognition is not what produces vocabulary -- which measurement
     contradicted: on the knowledge-graph article the extractor found one of the
     seventeen annotated entities, missing DBpedia, Freebase, WordNet and the rest.

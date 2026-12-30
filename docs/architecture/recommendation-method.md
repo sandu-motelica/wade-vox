@@ -46,7 +46,7 @@ store by `q15-concept-features.rq`:
 | `external` | `skos:exactMatch` | A *confirmed* identity statement about a Wikidata or DBpedia entity. |
 
 The external features carry an important property for free: a `skos:exactMatch`
-triple only exists in VoX because a person confirmed it in the P3 review screen, or
+triple only exists in VoX because a person confirmed it in the review screen or
 entered it manually. There is no separate "is this mapping trustworthy" filter in the
 ranking because the presence of the triple **is** that filter.
 
@@ -93,8 +93,7 @@ interactions.
 In the paper, affinity multiplies the whole similarity. For a user who has done
 nothing, every affinity is 0, so every score is 0.
 
-Handling exactly those users is a P4 requirement ("the system handles new users
-without interaction history"), so affinity became one weighted signal of three
+New users must also receive recommendations, so affinity became one weighted signal of three
 instead of a gate on the other two. A user with no history still gets a content and
 profile score; a user with history gets affinity as a third contribution.
 
@@ -203,8 +202,8 @@ under-performs without them.
 
 No offline accuracy evaluation has been run — there is no ground-truth set of "correct"
 recommendations for this vocabulary, and inventing one would produce a number that
-measures nothing. The evidence offered instead is behavioural, recorded in
-`docs/test-evidence/P4-verification-run.md`: different profiles get different results,
+measures nothing. The evidence is behavioural instead, checked by
+`tests/integration/recommendation_e2e.py`: different profiles get different results,
 preference changes move the ranking, feedback changes later output, every score
 decomposes into the signals that produced it, and all of it comes from SPARQL over the
 triple store.

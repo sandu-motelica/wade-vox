@@ -42,7 +42,7 @@ public sealed class VoxOptions
 
         else if (!isDevelopment && IsReservedForDocumentation(baseUri))
         {
-            // P6.1. example.org, .com and .net are reserved by IANA for documentation
+            // example.org, .com and .net are reserved by IANA for documentation
             // and resolve for nobody. Minting permanent identifiers under them is not a
             // configuration smell but a broken promise: a published collection would
             // carry IRIs that can never be dereferenced, which is the one thing Linked
@@ -289,7 +289,7 @@ public sealed class AuthOptions
         if (System.Text.Encoding.UTF8.GetByteCount(SigningKey) < 32)
             yield return "Vox:Auth:SigningKey must be at least 32 bytes.";
 
-        // P6.1. The length check alone was not enough. The placeholder in .env.example
+        // The length check alone is not enough. The placeholder in .env.example
         // is 56 bytes, so a deployment that copied the file and filled in everything
         // except this would start, pass validation, and sign tokens with a key that is
         // published in the repository -- which is worse than no authentication, because

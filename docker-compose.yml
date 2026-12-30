@@ -1,8 +1,7 @@
 # VoX local and deployment topology.
 #
-# Port policy: only the reverse proxy is published in deployment. During P1 the
-# Fuseki port is published to the host so the spike can be verified from the
-# developer machine; the comment on that mapping records that it is removed in P7.
+# Port policy: only the reverse proxy is published in deployment. For development the
+# Fuseki port is also published on loopback, so the store can be inspected.
 
 services:
   fuseki:
@@ -17,8 +16,8 @@ services:
       # Named volume, not a bind mount: TDB2 needs real file locking.
       - fuseki-data:/fuseki/databases
     ports:
-      # P1 only: published on loopback so the spike is verifiable from the host.
-      # Removed in P7 — in deployment Fuseki is reachable only on vox-internal.
+      # Development only: published on loopback so the store can be inspected.
+      # In deployment Fuseki is reachable only on vox-internal.
       - "127.0.0.1:${FUSEKI_HOST_PORT:-3030}:3030"
     networks:
       - vox-internal
@@ -53,7 +52,7 @@ services:
       # intended behaviour: a default key in a compose file is a key that ships.
       - Vox__Auth__SigningKey=${VOX_AUTH_SIGNING_KEY}
       - Vox__Auth__TokenLifetimeMinutes=${VOX_AUTH_TOKEN_LIFETIME_MINUTES:-720}
-      # Rate limiting (P6) and automatic reasoning (P6.1). Passed through so that
+      # Rate limiting and automatic reasoning. Passed through so that
       # .env can change them without a rebuild; the defaults here match the defaults
       # in the options classes, so an absent .env entry changes nothing.
       - Vox__RateLimits__Enabled=${VOX_RATE_LIMIT_ENABLED:-true}

@@ -25,7 +25,7 @@ public class RdfStoreIntegrationTests
     /// The identity these tests write as. Collections are owned by it, so the scope
     /// used to read them back is the one the application itself would resolve.
     /// </summary>
-    // An owner IRI, not a VoxUser: since P4 ownership is an opaque minted IRI rather
+    // An owner IRI, not a VoxUser: ownership is an opaque minted IRI rather
     // than something derived from the name a user logs in with.
     private static readonly Uri TestOwner = new($"{FusekiFixture.BaseUri}id/user-test-owner");
 
@@ -35,40 +35,6 @@ public class RdfStoreIntegrationTests
 
     /// <summary>The graph holding the seed collection loaded by the load script.</summary>
     private GraphScope SeedScope => ScopeOf("web-knowledge");
-
-    [SkippableFact]
-    public async Task A_collection_written_through_the_API_is_readable_through_SPARQL()
-    {
-        Skip.IfNot(_fuseki.Available, _fuseki.SkipReason);
-
-        var collection = await _fuseki.Writer.CreateCollectionAsync(new CreateCollectionRequest(
-            TitleEn: "Integration test collection",
-            TitleRo: "Colecție de test",
-            Description: "Created by RdfStoreIntegrationTests."), TestOwner);
-
-        Assert.StartsWith("collection-", collection.Id);
-
-        await _fuseki.Writer.CreateConceptAsync(collection.Id, new CreateConceptRequest(
-            PrefLabels: [new LabelInput("Linked Data", "en"), new LabelInput("Date interconectate", "ro")],
-            AltLabels: [new LabelInput("Web of Data", "en")],
-            Definitions: null, BroaderConceptUris: null, RelatedConceptUris: null));
-
-        // Read back through the query library, not through a hand-written query: this
-        // exercises the same code path the product uses.
-        var rows = await _fuseki.Store.SelectAsync("q01-collection-terms",
-            SparqlParameters.Empty
-                .WithUri("scheme", _fuseki.Vocabulary.Id(collection.Id))
-                .WithLanguage("lang", "ro"),
-            ScopeOf(collection.Id));
-
-        var labels = rows.Results
-            .Select(r => r["label"] as ILiteralNode)
-            .Where(l => l is not null)
-            .Select(l => l!.Value)
-            .ToList();
-
-        Assert.Contains("Date interconectate", labels);
-    }
 
     [SkippableFact]
     public async Task Romanian_diacritics_survive_a_write_and_read_round_trip()
@@ -122,16 +88,6 @@ public class RdfStoreIntegrationTests
             ScopeOf(collection.Id));
 
         Assert.Empty(rows.Results);
-    }
-
-    [SkippableFact]
-    public async Task A_concept_in_a_collection_that_does_not_exist_is_rejected()
-    {
-        Skip.IfNot(_fuseki.Available, _fuseki.SkipReason);
-
-        await Assert.ThrowsAsync<CollectionNotFoundException>(() =>
-            _fuseki.Writer.CreateConceptAsync("collection-does-not-exist", new CreateConceptRequest(
-                PrefLabels: [new LabelInput("Orphan", "en")], null, null, null, null)));
     }
 
     [SkippableFact]

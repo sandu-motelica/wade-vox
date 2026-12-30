@@ -40,10 +40,9 @@ jobs:
 
       - name: Every shipped graph conforms to the SHACL shapes
         run: |
-          # All three, not just the demo collection. A shape added in P5 targeted a
-          # vocabulary term rather than instance data and broke both seed graphs at
-          # once; only the demo collection was checked here, so CI would have stayed
-          # green on a public taxonomy that no longer validated.
+          # All three, not just the demo collection. A shape that targets a
+          # vocabulary term rather than instance data can break the public taxonomy
+          # while the demo collection still validates.
           for graph in semantic/ontology/vox.ttl \
                        semantic/seed/demo-collection.ttl \
                        semantic/seed/public-taxonomy.ttl; do
@@ -291,7 +290,7 @@ jobs:
           python - <<'PY'
           import spacy
           for model in ("en_core_web_sm", "ro_core_news_sm"):
-              # Loaded exactly as the service loads it. NER is enabled since P3 --
+              # Loaded exactly as the service loads it. NER is enabled:
               # single-mention entities like "DBpedia" are what the Wikidata and
               # DBpedia linking consumes, and nothing frequency-based surfaces them.
               nlp = spacy.load(model)
@@ -484,53 +483,11 @@ jobs:
           fi
           echo "Persistence gate passed: $after triples survived."
 
-      # The contract is only worth having if it describes the running system. This is
-      # the check that caught a documented endpoint silently missing from the spec.
+      # The contract is only worth having if it describes the running system.
       - name: Every documented path is routed by the running API
         run: |
-          pip install openapi-spec-validator
-          python - <<'PY'
-          import json, sys, urllib.request, urllib.error
-          from openapi_spec_validator.readers import read_from_filename
-
-          spec, _ = read_from_filename('contracts/openapi.yaml')
-          base, headers = 'http://127.0.0.1:8081', {'X-Vox-User': 'ci-spec-check'}
-
-          request = urllib.request.Request(
-              f'{base}/api/v1/collections', method='POST',
-              data=json.dumps({'titleEn': 'CI spec check'}).encode(),
-              headers={**headers, 'Content-Type': 'application/json'})
-          collection_id = json.load(urllib.request.urlopen(request))['id']
-
-          missing = []
-          for path, operations in spec['paths'].items():
-              probe = path.replace('{collectionId}', collection_id)
-              for method in operations:
-                  if method not in ('get', 'post'):
-                      continue
-                  url = base + probe + ('?term=graph' if probe.endswith('candidates') else '')
-                  try:
-                      probe_request = urllib.request.Request(
-                          url, method=method.upper(), headers=dict(headers))
-                      if method == 'post':
-                          probe_request.add_header('Content-Type', 'application/json')
-                          probe_request.data = b'{}'
-                      urllib.request.urlopen(probe_request, timeout=40).read()
-                      status = 200
-                  except urllib.error.HTTPError as exc:
-                      status = exc.code
-                  # 404 on a documented route means no endpoint answers it at all.
-                  # Any other status means it is routed, which is what is being checked.
-                  if status == 404:
-                      missing.append(f'{method.upper()} {path}')
-                  print(f'  {method.upper():<5} {path} -> {status}')
-
-          if missing:
-              print('\nDocumented but not routed:')
-              [print(' -', entry) for entry in missing]
-              sys.exit(1)
-          print('\nEvery documented path is routed.')
-          PY
+          pip install pyyaml
+          python tests/integration/check_routes.py http://127.0.0.1:8081
 
       - name: Stop
         if: always()

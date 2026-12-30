@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
 # Builds the unpacked Chrome extension into dist/extension/.
 #
-# The source folder cannot be loaded as-is: apps/extension/dev/ holds the preview
-# harness and ~580 KB of captured pages used for screenshots, none of which belong in
-# a shipped extension. This copies only the files the extension actually loads.
+# Copies only the files the extension loads and checks that none is missing.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

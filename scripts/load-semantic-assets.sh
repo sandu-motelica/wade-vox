@@ -4,8 +4,7 @@
 # Everything goes into NAMED graphs. The dataset is configured with
 # tdb2:unionDefaultGraph, which makes the queryable default graph the union of the
 # named graphs; triples written to the real default graph are then invisible to
-# queries. That bit the P1 spike once, so it is written down here rather than
-# rediscovered.
+# queries.
 #
 # Usage: scripts/load-semantic-assets.sh [fuseki-base-url]
 #        default base URL: http://127.0.0.1:3030/vox

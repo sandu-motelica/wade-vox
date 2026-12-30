@@ -6,9 +6,8 @@ namespace Vox.RecommendationApi.Rdf;
 /// Works out which named graphs one caller may read.
 ///
 /// This service resolves scope itself rather than asking the Core API or trusting a
-/// forwarded header. P2 shipped a header the server believed on sight, and P3 removed
-/// it; reintroducing that pattern between two of our own services would be the same
-/// mistake with a shorter blast radius.
+/// forwarded header. A header can be written by anyone who reaches the service, so it
+/// proves nothing about the caller, even between two of our own services.
 ///
 /// The owner IRI comes from the token's signed `vox:owner` claim. This differs from
 /// the Core API, which ignores that claim and looks the owner up in the account

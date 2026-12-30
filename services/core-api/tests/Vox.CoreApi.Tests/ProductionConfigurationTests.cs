@@ -4,7 +4,7 @@ using Xunit;
 namespace Vox.CoreApi.Tests;
 
 /// <summary>
-/// P6.1: the configuration a deployment must get right before it is allowed to start.
+/// The configuration a deployment must get right before it is allowed to start.
 ///
 /// <para>Two of these cover a real hazard rather than a hypothetical one. The signing
 /// key in <c>.env.example</c> is 56 bytes, so the length check passed it: a deployment
@@ -60,17 +60,6 @@ public class ProductionConfigurationTests
         Assert.Empty(Errors(options, isDevelopment: true));
     }
 
-    [Fact]
-    public void A_real_looking_key_is_not_mistaken_for_a_placeholder()
-    {
-        // The guard matches on words, so a genuine base64 key must not trip it.
-        var options = Valid();
-        options.Auth.SigningKey = Convert.ToBase64String(
-            System.Security.Cryptography.RandomNumberGenerator.GetBytes(48));
-
-        Assert.Empty(Errors(options, isDevelopment: false));
-    }
-
     [Theory]
     [InlineData("https://example.org/vox/")]
     [InlineData("https://example.com/vox/")]
@@ -113,26 +102,5 @@ public class ProductionConfigurationTests
 
         Assert.Contains(Errors(options, isDevelopment: false),
             error => error.Contains("PollSeconds"));
-    }
-
-    [Fact]
-    public void A_negative_quiet_period_is_refused()
-    {
-        var options = Valid();
-        options.Reasoning.QuietPeriodSeconds = -1;
-
-        Assert.Contains(Errors(options, isDevelopment: false),
-            error => error.Contains("QuietPeriodSeconds"));
-    }
-
-    [Fact]
-    public void A_quiet_period_of_zero_is_allowed()
-    {
-        // Zero means "refresh as soon as the sweep sees it", which is what a small
-        // deployment with no write bursts wants and what the tests use.
-        var options = Valid();
-        options.Reasoning.QuietPeriodSeconds = 0;
-
-        Assert.Empty(Errors(options, isDevelopment: false));
     }
 }

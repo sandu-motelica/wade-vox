@@ -5,7 +5,7 @@ declare preferences and record feedback, and the Recommendation API to rank. Not
 is written directly to the triple store, so this exercises the actual boundary --
 including the fact that the recommender cannot write and does not need to.
 
-What it asserts is the set of demonstrations P4 is required to show:
+What it asserts:
 
   1. Different profiles receive different recommendations.
   2. Changing preferences changes the ranking.

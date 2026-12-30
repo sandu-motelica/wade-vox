@@ -72,7 +72,7 @@ def audit(gold: dict, text: str) -> list[str]:
 
 # The password for the harness's own throwaway account. It protects nothing: the
 # account holds no collections and exists only because /api/v1/extract needs an
-# authenticated caller since P3. It is not a credential for anything else, and the
+# authenticated caller. It is not a credential for anything else, and the
 # account is created on the local development stack.
 HARNESS_IDENTIFIER = "evaluation-harness"
 HARNESS_PASSWORD = "evaluation-harness-local-only"

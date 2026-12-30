@@ -10,7 +10,7 @@ namespace Vox.CoreApi.Tests;
 ///
 /// Two things are checked throughout and are easy to lose: that an edit does not
 /// quietly destroy the term's occurrences or its mapping, and that every one of these
-/// new endpoints is as closed to another user as the P2 ones were. A new endpoint is
+/// new endpoints is as closed to another user as the others are. A new endpoint is
 /// a new way to leak, and inheriting the isolation is not automatic -- each one
 /// resolves the collection itself.
 /// </summary>
@@ -181,7 +181,7 @@ public sealed class TermManagementTests
         var deleted = await client.DeleteAsync($"/api/v1/collections/{collection}/concepts/{concept}");
         var again = await client.DeleteAsync($"/api/v1/collections/{collection}/concepts/{concept}");
 
-        // 200 rather than 204 since P6: the response reports how many entailments the
+        // 200 rather than 204: the response reports how many entailments the
         // delete retracted, which a 204 has no body to say.
         Assert.Equal(HttpStatusCode.OK, deleted.StatusCode);
         var body = JsonDocument.Parse(await deleted.Content.ReadAsStringAsync()).RootElement;
@@ -312,7 +312,7 @@ public sealed class TermManagementTests
     public async Task None_of_the_new_endpoints_are_open_to_another_user()
     {
         Skip.IfNot(_api.Available, _api.SkipReason);
-        var (_, collection, concept, _) = await SeedAsync();
+        var (owner, collection, concept, _) = await SeedAsync();
         var stranger = await _api.ClientForAsync(Stranger);
 
         var responses = new Dictionary<string, HttpResponseMessage>
@@ -337,21 +337,8 @@ public sealed class TermManagementTests
             Assert.True(response.StatusCode == HttpStatusCode.NotFound,
                 $"{name} answered {(int)response.StatusCode}, expected 404.");
         }
-    }
 
-    [SkippableFact]
-    public async Task A_stranger_cannot_change_a_term_they_cannot_see()
-    {
-        Skip.IfNot(_api.Available, _api.SkipReason);
-        var (owner, collection, concept, _) = await SeedAsync();
-        var stranger = await _api.ClientForAsync(Stranger);
-
-        await stranger.PatchAsJsonAsync($"/api/v1/collections/{collection}/concepts/{concept}",
-            new { prefLabels = new[] { new { value = "Hijacked", language = "en" } } });
-        await stranger.DeleteAsync($"/api/v1/collections/{collection}/concepts/{concept}");
-
-        // The refusals above must also have changed nothing. A 404 that still wrote
-        // would be worse than a 200.
+        // And the refusals changed nothing.
         var row = await FindRow(owner, collection, concept);
         Assert.Equal("Knowledge graph", row.GetProperty("label").GetString());
     }

@@ -12,7 +12,7 @@ using Xunit;
 namespace Vox.CoreApi.Tests;
 
 /// <summary>
-/// What P3 adds over P2: the identity a request acts under is one this server issued
+/// Authentication: the identity a request acts under is one this server issued
 /// after checking a password, not one the caller asserted.
 ///
 /// These tests are deliberately about forgery and leakage rather than happy paths. A
@@ -147,7 +147,7 @@ public sealed class AuthenticationTests
     {
         Skip.IfNot(_api.Available, _api.SkipReason);
 
-        // The whole difference between P2 and P3 in one assertion: this token claims to
+        // Authentication in one assertion: this token claims to
         // be a real user and is well-formed, but this server did not sign it.
         var forged = Forge("victim", Convert.ToBase64String(new byte[48]));
 
@@ -215,8 +215,8 @@ public sealed class AuthenticationTests
     {
         Skip.IfNot(_api.Available, _api.SkipReason);
 
-        // Alice's token names Alice however the request is dressed up. In P2 the
-        // caller chose the identifier on every request, so this could not be asserted.
+        // Alice's token names Alice however the request is dressed up:
+        // an identifier in a header is ignored.
         var aliceToken = await _api.TokenForAsync("auth-alice");
         var client = WithToken(Anonymous(), aliceToken);
         client.DefaultRequestHeaders.Add("X-Vox-User", "auth-bob");

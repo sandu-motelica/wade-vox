@@ -1,177 +1,126 @@
-# Running the VoX dashboard
+# Using the VoX dashboard
 
-The dashboard is where you review, edit and link the vocabulary the browser extension
-captures. It is a React + TypeScript application built with Vite, in `apps/web/`.
+The dashboard is where you review, edit, link and publish the vocabulary captured with the [browser extension](extension-installation.md).
 
-## Before you start
+## Start the services
 
-The backend has to be running, because the dashboard stores nothing of its own:
+1. Create the configuration file from the repository root (first time only):
 
-```bash
-cd <repo root>
-cp .env.example .env            # first time only
-```
+   ```bash
+   cp .env.example .env
+   openssl rand -base64 48
+   ```
 
-Then set a signing key in `.env`. **There is no default and the API will refuse to
-start without one** — a default signing key committed to a repository would let anyone
-who has read it mint a token for any account, which is worse than having no
-authentication at all, because it looks like security.
+2. Paste the generated value as `VOX_AUTH_SIGNING_KEY` in `.env`. The API uses this secret key to sign user sessions and does not start without a key.
 
-```bash
-openssl rand -base64 48          # paste the result as VOX_AUTH_SIGNING_KEY
-docker compose up -d
-curl http://127.0.0.1:8081/health
-```
+3. Start the services and load the initial data:
 
-Wait for `"status":"healthy"`. The NLP container loads two spaCy models and takes
-about 40 seconds on a cold start; until then health reports it as unreachable, which
-is correct rather than alarming.
+   ```bash
+   docker compose up -d
+   bash scripts/load-semantic-assets.sh
+   curl http://127.0.0.1:8081/health
+   ```
 
-## Starting the dashboard
+   Continue when the response contains `"status":"healthy"`. The first start takes longer, because the language models must load.
 
-```bash
-cd apps/web
-npm install                      # first time only
-npm run dev
-```
+4. Start the dashboard:
 
-Open <http://127.0.0.1:5173>.
+   ```bash
+   cd apps/web
+   npm install
+   npm run dev
+   ```
 
-The dev server proxies `/api` to `http://127.0.0.1:8081`, so the browser sees a single
-origin. That is not only convenience: with a same-origin API the token never has to
-survive a cross-origin preflight, and a CORS misconfiguration cannot quietly become
-the thing that makes the dashboard work. Point it elsewhere with `VOX_API_URL`:
+5. Open <http://127.0.0.1:5173>.
 
-```bash
-VOX_API_URL=http://127.0.0.1:9000 npm run dev
-```
+## First steps
 
-For a production build:
+1. **Choose the interface language.** The switch between English and Romanian is on the sign-in screen and in the page header.
+2. **Create an account.** Use a pseudonym, not an email address, and a password of at least 12 characters. A lost password cannot be recovered.
+3. **Create a collection.** Give it a title in English and in Romanian.
+4. **Capture a page** with the browser extension, signed in with the same account.
+5. **Open the collection** to review its terms.
 
-```bash
-npm run build                    # type-checks, then writes dist/
-npm run preview
-```
+## Work with terms
 
-## First run
+**Search** looks through the labels in both languages. It ignores capital letters and diacritics, so `baza` finds `bază`.
 
-1. **Create an account.** Choose an identifier and a password of at least 12
-   characters.
+**Show** filters the terms:
 
-   Your identifier is a **pseudonym, not an email address**. The API refuses one
-   containing `@` outright rather than storing it, because an address is personal data
-   and VoX keeps none. The identifier is hashed into an opaque IRI before anything is
-   written, so it never appears in the RDF graph itself.
-
-   The password is hashed with PBKDF2-HMAC-SHA256 and cannot be recovered, only reset.
-   Nothing in VoX will ever email it to you, because VoX has no address to email.
-
-2. **Create a collection.** It needs a title in both English and Romanian: a
-   collection becomes a `skos:ConceptScheme`, and the model requires a label in each
-   language.
-
-3. **Capture a page.** Collections start empty. Use the browser extension — see
-   [extension-installation.md](extension-installation.md) — to capture a page into the
-   collection you just made. Sign in to the extension with the same account.
-
-4. **Come back and review.** The terms appear in the dashboard, with the number of
-   times each was mentioned.
-
-## The terms screen
-
-**Search** matches every label a term carries, not only the one on screen, so
-searching in Romanian finds a term whose displayed label fell back to English.
-
-> **Known limitation.** Matching folds case but not diacritics, because SPARQL 1.1 has
-> no normalization function. Typing `baza` will not find `bază`. Type the diacritics,
-> or search a distinctive fragment that has none.
-
-**Show** filters by linking state:
-
-| Filter | Means |
+| Filter | Shows |
 |---|---|
-| All terms | no filter |
-| Not linked | no confirmed or manual mapping |
-| Linked | confirmed **or** manually entered |
-| Confirmed | you accepted a proposed candidate |
-| Rejected candidate | you refused one — the term is still unlinked |
+| All terms | Every term |
+| Not linked | Terms without a confirmed or manually entered link |
+| Linked | Terms with a confirmed or manually entered link |
+| Confirmed | Terms for which you accepted a suggestion |
+| Rejected candidate | Terms for which you rejected a suggestion |
 
-**Labels in** switches the display language. A term with no label in the chosen
-language is shown with the language it *does* have, marked with a small badge. That is
-deliberate: you are never shown a label in a language you did not ask for without
-being told.
+**Labels in** sets the language of the displayed labels. If a term has no label in that language, another label is shown with a small language badge.
 
-**Edit** replaces a term's labels. Both language fields are shown at once, because the
-usual reason to open this form is that a term has an English label and no Romanian one
-— exactly the field a one-language form would hide. Its mentions and any confirmed
-mapping are kept.
+Each term has these actions:
 
-**Delete** removes the term together with its occurrences and mappings. It asks first,
-inline, and cannot be undone.
+- **Graph** opens the knowledge graph around the term.
+- **Link** connects the term to an entity in Wikidata, DBpedia or another source.
+- **Edit** changes the labels and the definition. Mentions and confirmed links are kept.
+- **Delete** removes the term with its mentions and links. It asks for confirmation and cannot be undone.
 
-## Linking a term to Wikidata or DBpedia
+## Link a term to a known entity
 
-Press **Link**. VoX asks both knowledge bases at once and ranks what comes back.
+Click **Link**. VoX searches Wikidata and DBpedia and ranks the results. The score of each candidate combines four signals:
 
-The ranking is **context-aware**: candidates are scored partly on how much their
-description shares with the rest of this collection's vocabulary. On label alone,
-"Java" the island and "Java" the programming language are both exact matches; in a
-collection that also contains "compiler" and "bytecode", only one of them agrees with
-the page.
-
-Every candidate shows its score broken into the signals that produced it:
-
-| Signal | Weight | What it measures |
+| Signal | Weight | Meaning |
 |---|---:|---|
-| label match | 0.50 | how closely the source matched the term to its label |
-| page context | 0.30 | agreement with the other terms in this collection |
-| both sources | 0.12 | Wikidata and DBpedia proposed the same entity |
-| described | 0.08 | the source gives a description at all |
+| Label match | 0.50 | How closely the name matches the term |
+| Page context | 0.30 | How well the description fits the other terms in the collection |
+| Both sources | 0.12 | Wikidata and DBpedia proposed the same entity |
+| Described | 0.08 | The source provides a description |
 
-The bars show each signal's **contribution** — value × weight — on one shared scale,
-so a signal that scored well under a small weight does not look like the one that
-carried the candidate.
+The context helps with ambiguous terms. In a collection that also contains "compiler" and "bytecode", "Java" the programming language ranks above "Java" the island.
 
-Then decide:
+Then choose one of these:
 
-- **Confirm** — the term is linked. The source's label and description are stored with
-  it, so a Romanian reader gets the Romanian label the knowledge base knows. The term
-  also gets `skos:exactMatch`, so a plain SKOS consumer that knows nothing about VoX
-  still sees the alignment.
-- **Reject** — recorded, not forgotten. A rejection is **stored** so the same wrong
-  candidate is not proposed to you again. Rejected mappings never appear in an export.
-- **Use this IRI** — enter the correct entity yourself. A hand-entered mapping is
-  recorded as *manual*, carries no machine confidence (there is none behind something
-  a person typed), and exports with your decision attached.
+- **Confirm** links the term to the entity.
+- **Reject** records that the candidate is wrong. Rejected links are not exported.
+- **Use this IRI** links the term to an address that you enter yourself, when none of the candidates is right.
 
-Deciding again about the same term and target replaces the earlier decision rather
-than sitting beside it.
+A new decision about the same term and entity replaces the previous one.
 
-### When a knowledge base is unavailable
+If a source does not answer, a yellow message says so, and the ranking uses the other source. This happens most often with DBpedia, whose public service is not always available.
 
-You will sometimes see a yellow banner saying a source did not answer. DBpedia's
-public endpoint in particular is often up but slow.
+## Explore the knowledge graph
 
-This is reported rather than hidden, and the ranking is still shown from whichever
-source did answer. **"No candidates" and "no answer" are different statements**, and a
-tool that showed them the same way would be telling you something false about the
-world. The whole ranking is bounded by an 8-second budget, configurable with
-`Vox__External__RankingBudgetSeconds`.
+The graph shows the concepts related to the selected term and the pages where it was found. Select a neighboring concept to move to it, and use the trail above the graph to go back.
 
-## Signing out
+Solid lines are relations stated by a person. Dashed lines were derived by a reasoning rule. **Show** limits the view to concepts or to derived relations.
 
-Your token is held in `sessionStorage`, so closing the tab ends the session. **Sign
-out** clears it immediately. Tokens expire after 12 hours by default
-(`VOX_AUTH_TOKEN_LIFETIME_MINUTES`); when one does, the dashboard returns you to the
-sign-in form rather than letting a screen fail mysteriously.
+## Derive new relations
 
-## If something does not work
+The **Reasoning** panel shows how many relations can be derived from the existing ones, for example that a broader concept has a narrower one. **Materialize entailments** adds them. After a change in the collection, VoX updates them automatically within a few minutes, or you can click **Run reasoning again**.
 
-| Symptom | Likely cause |
+## Share a collection
+
+Collections are private by default. In the **Sharing** panel, **Publish** makes the collection and all its concepts readable by anyone, without an account. **Make private** withdraws them.
+
+The dashboard does not show the public address yet. In a local installation it is:
+
+```
+http://127.0.0.1:8081/id/<collection identifier>
+```
+
+The identifier is shown under the collection title. The page is also available as RDF, for example by adding `?format=turtle`. Your account name, your activity and your other collections are not included.
+
+## Sign out
+
+Closing the tab ends the session, and **Sign out** ends it immediately. A session lasts at most 12 hours.
+
+## Troubleshooting
+
+| Problem | What to check |
 |---|---|
-| "The API could not be reached" on sign-in | `docker compose up -d` not run, or the API is on another port |
-| The API container exits at startup | `VOX_AUTH_SIGNING_KEY` is unset or under 32 bytes — check `docker compose logs core-api` |
-| Sign-in fails for an identifier you are sure of | a wrong password and an unknown identifier give the same answer on purpose, so this tells you nothing — try registering it |
-| A collection you created is not listed | you are signed in as a different account; collections are visible only to their owner |
-| Your collection shows no terms | the extension has not captured a page into it yet |
-| Candidate review hangs for ~8 seconds | an external knowledge base is slow; the budget expires and the ranking is shown without it |
+| The API could not be reached | Run `docker compose up -d` and check that the API uses port 8081 |
+| The API stops at startup | `VOX_AUTH_SIGNING_KEY` is missing or shorter than 32 bytes. See `docker compose logs core-api` |
+| Sign-in fails | The message is the same for a wrong password and for an unknown identifier |
+| Too many failed attempts | Wait for the time shown, at most 5 minutes |
+| A collection is missing | It belongs to another account |
+| A collection has no terms | Capture a page into it with the extension |
+| Suggestions take about 8 seconds | An external source is slow. The other results are shown after this limit |

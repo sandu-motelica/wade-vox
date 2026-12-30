@@ -160,5 +160,5 @@ matches `GRAPH <g> { ... }` matches nothing — silently, with no error.
 `DescribeAsync` did both. It returned zero triples, so the concept scheme's type triple
 was missing from the graph being validated, and every save failed SHACL validation with
 a message about concepts not belonging to a scheme — pointing at the wrong thing
-entirely. `DescribeScopingTests` pins the fix. None of the ten library queries use a
-`GRAPH` clause, so none was affected.
+entirely. `DescribeScopingTests` pins the fix. No query in `semantic/queries/`
+uses a `GRAPH` clause.
