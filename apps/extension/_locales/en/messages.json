@@ -1,6 +1,6 @@
 {
   "extensionName": {
-    "message": "VoX — Web Vocabulary Extractor",
+    "message": "VoX - Web Vocabulary Extractor",
     "description": "The extension's name, shown in the browser's extension list."
   },
   "extensionDescription": {

@@ -132,12 +132,19 @@ export type InteractionKind =
   | "LikedRecommendation"
   | "DismissedRecommendation";
 
+/** One part of an explanation as data, so it can be said in the reader's language. */
+export interface Reason {
+  code: string;
+  values: Record<string, string>;
+}
+
 export interface ScoreSignal {
   name: "content" | "profile" | "behaviour" | "coldStart";
   value: number;
   /** The weight actually applied, after renormalisation. 0 means no evidence. */
   weight: number;
   explanation: string;
+  reasons: Reason[];
 }
 
 export interface Recommendation {
@@ -151,6 +158,7 @@ export interface Recommendation {
   score: number;
   signals: ScoreSignal[];
   why: string;
+  whyReasons: Reason[];
 }
 
 export interface RecommendationResult {

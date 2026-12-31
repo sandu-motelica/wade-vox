@@ -1,8 +1,16 @@
 import { useCallback, useEffect, useState } from "react";
 import * as api from "../api/client";
-import { useI18n, errorMessage } from "../i18n";
-import { ApiError, type InteractionKind, type Recommendation, type RecommendationResult } from "../api/types";
-import { ScoreBreakdown } from "./ScoreBreakdown";
+import { useI18n, errorMessage, languageNames, pluralKey, type MessageKey } from "../i18n";
+import {
+  ApiError,
+  type InteractionKind,
+  type Reason,
+  type Recommendation,
+  type RecommendationResult,
+} from "../api/types";
+import { ScoreBreakdown, signalName } from "./ScoreBreakdown";
+import { Loading } from "./Loading";
+import { Reveal } from "./Reveal";
 
 /**
  * Recommended concepts, each with the reasoning that produced it.
@@ -27,7 +35,7 @@ export function Recommendations({ onBack }: { onBack: () => void }) {
     try {
       setResult(await api.getRecommendations(language, 12));
     } catch (failure) {
-      setError(failure instanceof ApiError ? failure : new ApiError(0, "Unexpected error", String(failure)));
+      setError(failure instanceof ApiError ? failure : new ApiError(0, "Unexpected error", String(failure), "unknown"));
     } finally {
       setBusy(false);
     }
@@ -46,10 +54,47 @@ export function Recommendations({ onBack }: { onBack: () => void }) {
       // feedback look as though it did nothing.
       await load();
     } catch (failure) {
-      setError(failure instanceof ApiError ? failure : new ApiError(0, "Could not save", String(failure)));
+      setError(failure instanceof ApiError ? failure : new ApiError(0, "Could not save", String(failure), "unknown"));
     } finally {
       setActing(null);
     }
+  }
+
+  // Composed here from the weights, because the service's own `strategy` sentence is
+  // English only. A weight of zero means the signal had no evidence.
+  function strategy(ranked: RecommendationResult): string {
+    if (ranked.coldStart) return t("rec.strategyColdStart");
+    const used = Object.entries(ranked.weights)
+      .filter(([, weight]) => weight > 0)
+      .map(([name]) => signalName(name, t));
+    return `${t("rec.strategyHybrid")} ${used.join(" + ")}`;
+  }
+
+  function sentence(reason: Reason): string {
+    const { count, topic, percent, languages } = reason.values;
+    const key =
+      reason.code === "content_shared_features"
+        ? pluralKey(Number(count), "reason.content_shared_one",
+            "reason.content_shared_few", "reason.content_shared_many")
+        : (`reason.${reason.code}` as MessageKey);
+
+    const names = languages
+      ?.split("/")
+      .map((tag) => languageNames[tag as keyof typeof languageNames] ?? tag)
+      .join(", ");
+
+    // An unknown key has no message; the empty string sends the caller to the fallback.
+    return (t(key) ?? "")
+      .replace("{count}", count ?? "")
+      .replace("{topic}", topic ?? "")
+      .replace("{percent}", percent ?? "")
+      .replace("{languages}", names ?? "");
+  }
+
+  // A code this build does not know, from a newer service, shows the service's English.
+  function explain(reasons: Reason[] | undefined, english: string): string {
+    const sentences = (reasons ?? []).map(sentence);
+    return sentences.length > 0 && sentences.every(Boolean) ? sentences.join(" ") : english;
   }
 
   return (
@@ -69,110 +114,112 @@ export function Recommendations({ onBack }: { onBack: () => void }) {
         </label>
       </div>
 
-      {error && (
-        <p className="error" role="alert">
-          {errorMessage(t, error)}
-        </p>
-      )}
+      <Reveal loading={busy}>
+        {error && (
+          <div className="notice error" role="alert">
+            {errorMessage(t, error)}
+          </div>
+        )}
 
-      {result && (
-        <div className="strategy" role="status">
-          <p>
-            <strong>{result.coldStart ? t("rec.coldStart") : t("rec.personalized")}</strong>{" "}
-            <span className="muted">— {result.strategy}</span>
-          </p>
-          <p className="muted small">
-            {result.candidatesConsidered} {t("rec.considered")}
-            {result.candidatesSuppressed > 0 && (
-              <>, {result.candidatesSuppressed} {t("rec.suppressed")}</>
+        {result && (
+          <div className="strategy" role="status">
+            <p>
+              <strong>{result.coldStart ? t("rec.coldStart") : t("rec.personalized")}</strong>{" "}
+              <span className="muted">({strategy(result)})</span>
+            </p>
+            <p className="muted small">
+              {result.candidatesConsidered} {t("rec.considered")}
+              {result.candidatesSuppressed > 0 && (
+                <>, {result.candidatesSuppressed} {t("rec.suppressed")}</>
+              )}
+              , {t("rec.rankedIn")} {result.elapsedMilliseconds} ms.
+            </p>
+            {result.coldStart && (
+              <p className="muted small">{t("rec.coldStartHint")}</p>
             )}
-            , {t("rec.rankedIn")} {result.elapsedMilliseconds} ms.
+          </div>
+        )}
+
+        {busy && <Loading label={t("rec.ranking")} />}
+
+        {!busy && result?.recommendations.length === 0 && (
+          <p className="muted">
+            {t("rec.empty")}
           </p>
-          {result.coldStart && (
-            <p className="muted small">{t("rec.coldStartHint")}</p>
-          )}
-        </div>
-      )}
+        )}
 
-      {busy && <p className="muted">{t("rec.ranking")}</p>}
-
-      {!busy && result?.recommendations.length === 0 && (
-        <p className="muted">
-          Nothing left to recommend. You have acted on everything in the candidate pool.
-        </p>
-      )}
-
-      <ul className="recommendations">
-        {result?.recommendations.map((item) => (
-          <li key={item.conceptUri} className="recommendation">
-            <div className="row">
-              <h3>
-                {item.label}
-                {item.labelIsFallback && (
-                  <span className="badge" title={`No ${language} label; showing another language.`}>
-                    fallback
-                  </span>
-                )}
-              </h3>
-              <span className="spacer" />
-              <span className="score" title={t("rec.scoreTitle")}>
-                {item.score.toFixed(3)}
-              </span>
-            </div>
-
-            {item.topic && <p className="muted small">{item.topic}</p>}
-            {item.definition && <p>{item.definition}</p>}
-
-            <p className="why">{item.why}</p>
-
-            <ScoreBreakdown
-              parts={Object.fromEntries(item.signals.map((s) => [s.name, s.value]))}
-              weights={Object.fromEntries(item.signals.map((s) => [s.name, s.weight]))}
-            />
-
-            <details>
-              <summary className="small">{t("rec.whyNumbers")}</summary>
-              <ul className="signals">
-                {item.signals.map((signal) => (
-                  <li key={signal.name}>
-                    <strong>{signal.name}</strong>{" "}
-                    <span className="muted">
-                      {signal.value.toFixed(3)} × weight {signal.weight.toFixed(2)} ={" "}
-                      {(signal.value * signal.weight).toFixed(3)}
+        <ul className="recommendations">
+          {result?.recommendations.map((item) => (
+            <li key={item.conceptUri} className="recommendation">
+              <div className="row">
+                <h3>
+                  {item.label}
+                  {item.labelIsFallback && (
+                    <span className="badge" title={t("rec.fallbackHint")}>
+                      {t("rec.fallback")}
                     </span>
-                    <br />
-                    <span className="small">{signal.explanation}</span>
-                  </li>
-                ))}
-              </ul>
-            </details>
+                  )}
+                </h3>
+                <span className="spacer" />
+                <span className="score" title={t("rec.scoreTitle")}>
+                  {item.score.toFixed(3)}
+                </span>
+              </div>
 
-            <div className="row actions">
-              <button
-                disabled={acting === item.conceptUri}
-                onClick={() => void give(item, "LikedRecommendation")}
-              >
-                {t("rec.useful")}
-              </button>
-              <button
-                className="secondary"
-                disabled={acting === item.conceptUri}
-                onClick={() => void give(item, "DismissedRecommendation")}
-              >
-                {t("rec.notForMe")}
-              </button>
-              <button
-                className="small"
-                disabled={acting === item.conceptUri}
-                onClick={() => void give(item, "Viewed")}
-                title={t("rec.markSeenHint")}
-              >
-                {t("rec.markSeen")}
-              </button>
-            </div>
-          </li>
-        ))}
-      </ul>
+              {item.topic && <p className="muted small">{item.topic}</p>}
+              {item.definition && <p>{item.definition}</p>}
+
+              <p className="why">{explain(item.whyReasons, item.why)}</p>
+
+              <ScoreBreakdown
+                parts={Object.fromEntries(item.signals.map((s) => [s.name, s.value]))}
+                weights={Object.fromEntries(item.signals.map((s) => [s.name, s.weight]))}
+              />
+
+              <details>
+                <summary className="small">{t("rec.whyNumbers")}</summary>
+                <ul className="signals">
+                  {item.signals.map((signal) => (
+                    <li key={signal.name}>
+                      <strong>{signalName(signal.name, t)}</strong>{" "}
+                      <span className="muted">
+                        {signal.value.toFixed(3)} × {t("rec.weight")} {signal.weight.toFixed(2)} ={" "}
+                        {(signal.value * signal.weight).toFixed(3)}
+                      </span>
+                      <br />
+                      <span className="small">{explain(signal.reasons, signal.explanation)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+
+              <div className="row actions">
+                <button
+                  className="confirm"
+                  disabled={acting === item.conceptUri}
+                  onClick={() => void give(item, "LikedRecommendation")}
+                >
+                  {t("rec.useful")}
+                </button>
+                <button
+                  className="reject"
+                  disabled={acting === item.conceptUri}
+                  onClick={() => void give(item, "DismissedRecommendation")}
+                >
+                  {t("rec.notForMe")}
+                </button>
+                <button
+                  disabled={acting === item.conceptUri}
+                  onClick={() => void give(item, "Viewed")}
+                  title={t("rec.markSeenHint")}
+                >
+                  {t("rec.markSeen")}
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </Reveal>
     </section>
   );
 }

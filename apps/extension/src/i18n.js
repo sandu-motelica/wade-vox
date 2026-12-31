@@ -68,7 +68,7 @@ const dictionaries = {
     "report.selection": "selection",
     "report.language": "language: {language}",
     "report.detectionUncertain":
-      "detection uncertain \u2014 set the language above and re-extract",
+      "detection uncertain, set the language above and re-extract",
     "report.contentFrom": "content from <{selector}>",
     "report.removedOne": "{count} element removed",
     "report.removedFew": "{count} elements removed",
@@ -80,13 +80,13 @@ const dictionaries = {
     "report.dedup": "{before}\u2192{after} after dedup",
 
     // -- generated text ------------------------------------------------------
-    "popup.title": "VoX — Extract vocabulary",
+    "popup.title": "VoX - Extract vocabulary",
     "settings.identifierPlaceholder": "e.g. student-01",
     "settings.passwordPlaceholder": "at least 12 characters",
     "settings.saved": "Saved.",
     "auth.signedInAs": "Signed in as {who}.",
     "collection.none": "(none yet)",
-    "collection.noneYet": "(none yet — create one below)",
+    "collection.noneYet": "(none yet, create one below)",
     "collection.created": 'Created "{title}".',
     "extract.analysingSelectionOne": "Analysing selection ({count} char)…",
     "extract.analysingSelectionFew": "Analysing selection ({count} chars)…",
@@ -227,7 +227,7 @@ const dictionaries = {
     "report.selection": "selec\u021bie",
     "report.language": "limb\u0103: {language}",
     "report.detectionUncertain":
-      "detec\u021bie nesigur\u0103 \u2014 alege limba mai sus \u0219i extrage din nou",
+      "detec\u021bie nesigur\u0103, alege limba mai sus \u0219i extrage din nou",
     "report.contentFrom": "con\u021binut din <{selector}>",
     "report.removedOne": "{count} element eliminat",
     "report.removedFew": "{count} elemente eliminate",
@@ -239,13 +239,13 @@ const dictionaries = {
     "report.dedup": "{before}\u2192{after} dup\u0103 deduplicare",
 
     // -- text generat --------------------------------------------------------
-    "popup.title": "VoX — Extrage vocabular",
+    "popup.title": "VoX - Extrage vocabular",
     "settings.identifierPlaceholder": "de ex. student-01",
     "settings.passwordPlaceholder": "cel puțin 12 caractere",
     "settings.saved": "Salvat.",
     "auth.signedInAs": "Autentificat ca {who}.",
     "collection.none": "(niciuna încă)",
-    "collection.noneYet": "(niciuna încă — creează una mai jos)",
+    "collection.noneYet": "(niciuna încă, creează una mai jos)",
     "collection.created": "Colecția „{title}” a fost creată.",
     "extract.analysingSelectionOne":
       "Se analizează selecția ({count} caracter)…",

@@ -83,11 +83,25 @@ public sealed record UserEvidence(
 }
 
 /// <summary>
+/// One part of an explanation as data: a stable code and the values that go into it.
+/// Clients build the sentence in the reader's language; the English prose beside it is
+/// for logs and for consumers that only want to show something.
+/// </summary>
+public sealed record Reason(string Code, IReadOnlyDictionary<string, string> Values)
+{
+    public static Reason Of(string code) => new(code, new Dictionary<string, string>());
+
+    public static Reason Of(string code, string name, string value) =>
+        new(code, new Dictionary<string, string> { [name] = value });
+}
+
+/// <summary>
 /// One signal's contribution, kept separate so a recommendation can be explained in
 /// the terms it was actually computed from rather than with a narrative written
 /// afterwards.
 /// </summary>
-public sealed record ScoreSignal(string Name, double Value, decimal Weight, string Explanation)
+public sealed record ScoreSignal(
+    string Name, double Value, decimal Weight, string Explanation, IReadOnlyList<Reason> Reasons)
 {
     /// <summary>What this signal added to the final score, after renormalisation.</summary>
     public double Contribution => Value * (double)Weight;
@@ -102,7 +116,8 @@ public sealed record Recommendation(
     string? TopicUri,
     double Score,
     IReadOnlyList<ScoreSignal> Signals,
-    string Why);
+    string Why,
+    IReadOnlyList<Reason> WhyReasons);
 
 public sealed record RecommendationResult(
     string Language,

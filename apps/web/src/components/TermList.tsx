@@ -1,8 +1,13 @@
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import * as api from "../api/client";
-import { pluralKey, useI18n, type MessageKey, errorMessage } from "../i18n";
+import { useI18n, type MessageKey, errorMessage } from "../i18n";
 import { SharingPanel } from "./SharingPanel";
 import { ApiError, type SearchResult, type SearchTermRow } from "../api/types";
+import { collectionTitle, type OpenCollection } from "./Collections";
+import { ExpandableRow } from "./ExpandableRow";
+import { Icon } from "./Icon";
+import { Loading } from "./Loading";
+import { Reveal } from "./Reveal";
 import { MappingReview } from "./MappingReview";
 import { TermEditor } from "./TermEditor";
 
@@ -16,23 +21,26 @@ const FILTERS: { value: string; label: MessageKey }[] = [
 
 /** One collection's terms: search, filter, edit, delete and link. */
 export function TermList({
-  collectionId,
+  collection,
   onBack,
   onOpenGraph,
 }: {
-  collectionId: string;
+  collection: OpenCollection;
   onBack: () => void;
   /** Opens the knowledge-graph view centred on one concept. */
   onOpenGraph: (concept: { uri: string; label: string }) => void;
 }) {
-  const { t } = useI18n();
+  // `language` below is the language of the term labels, chosen on this screen; the
+  // collection's title follows the interface language like the rest of the chrome.
+  const { t, language: uiLanguage } = useI18n();
+  const collectionId = collection.id;
   const [query, setQuery] = useState("");
   const [language, setLanguage] = useState("en");
   const [status, setStatus] = useState("any");
   const [result, setResult] = useState<SearchResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
-  const [linking, setLinking] = useState<SearchTermRow | null>(null);
+  const [linking, setLinking] = useState<string | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState<string | null>(null);
 
   const reload = useCallback(async () => {
@@ -59,7 +67,7 @@ export function TermList({
     try {
       await api.deleteConcept(collectionId, api.localName(term.conceptUri));
       setConfirmingDelete(null);
-      if (linking?.conceptUri === term.conceptUri) setLinking(null);
+      if (linking === term.conceptUri) setLinking(null);
       await reload();
     } catch (failure) {
       setError(failure instanceof ApiError ? errorMessage(t, failure) : t("terms.deleteFailed"));
@@ -72,10 +80,10 @@ export function TermList({
         <button className="small" onClick={onBack}>
           ← {t("nav.collections")}
         </button>
-        <h1 style={{ margin: 0 }}>{t("terms.heading")}</h1>
+        <h1 style={{ margin: 0 }}>{collectionTitle(collection, uiLanguage, t)}</h1>
       </div>
       <p className="muted small">
-        <code>{collectionId}</code>
+        {t("terms.heading")} · <code>{collectionId}</code>
       </p>
 
       {error && <div className="notice error" role="alert">{error}</div>}
@@ -84,12 +92,15 @@ export function TermList({
         <div className="row">
           <label className="stack small" style={{ flex: 2, minWidth: 220 }}>
             {t("terms.search")}
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={t("terms.searchHint")}
-              maxLength={200}
-            />
+            <span className="search-field">
+              <Icon name="search" />
+              <input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder={t("terms.searchHint")}
+                maxLength={200}
+              />
+            </span>
           </label>
 
           <label className="stack small">
@@ -111,153 +122,149 @@ export function TermList({
             </select>
           </label>
         </div>
-
-        {result && (
-          <p className="small muted" style={{ marginBottom: 0 }}>
-            {result.total}{" "}
-            {t(pluralKey(result.total, "terms.countOne", "terms.countFew", "terms.countMany"))}
-            {result.query && ` ${t("terms.matching")} “${result.query}”`}
-            {/* The filter name was interpolated as the message key itself, so a
-                filtered list read "· terms.filterUnmapped" in both languages. */}
-            {result.status !== "any" &&
-              ` · ${t(FILTERS.find((f) => f.value === result.status)?.label ?? "terms.filterAny")}`}
-          </p>
-        )}
       </div>
-
-      {linking && (
-        <MappingReview
-          collectionId={collectionId}
-          term={linking}
-          language={language}
-          onDecided={() => {
-            setLinking(null);
-            void reload();
-          }}
-          onClose={() => setLinking(null)}
-        />
-      )}
 
       <SharingPanel collectionId={collectionId} />
 
-      <div className="card">
-        {result === null && !error && <p className="muted">{t("common.loading")}</p>}
+      <div className="card terms-card">
+        <Reveal loading={result === null && !error}>
+          {result === null && !error && <Loading />}
 
-        {result?.total === 0 && (
-          <div className="empty">
-            {result.query || result.status !== "any"
-              ? t("terms.noMatch")
-              : t("terms.emptyCollection")}
-          </div>
-        )}
+          {result?.total === 0 && (
+            <div className="empty">
+              {result.query || result.status !== "any"
+                ? t("terms.noMatch")
+                : t("terms.emptyCollection")}
+            </div>
+          )}
 
-        {result && result.total > 0 && (
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">{t("terms.colTerm")}</th>
-                <th scope="col">{t("terms.colMentions")}</th>
-                <th scope="col">{t("terms.colLinkedTo")}</th>
-                <th scope="col" />
-              </tr>
-            </thead>
-            <tbody>
-              {result.terms.map((term) => {
-                const id = api.localName(term.conceptUri);
-                const isEditing = editing === term.conceptUri;
-                const isConfirming = confirmingDelete === term.conceptUri;
+          {result && result.total > 0 && (
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">{t("terms.colTerm")}</th>
+                  <th scope="col">{t("terms.colMentions")}</th>
+                  <th scope="col">{t("terms.colLinkedTo")}</th>
+                  <th scope="col" />
+                </tr>
+              </thead>
+              <tbody>
+                {result.terms.map((term) => {
+                  const id = api.localName(term.conceptUri);
+                  const isEditing = editing === term.conceptUri;
+                  const isConfirming = confirmingDelete === term.conceptUri;
+                  const isLinking = linking === term.conceptUri;
 
-                return (
-                  <tr key={term.conceptUri}>
-                    <td style={{ minWidth: 220 }}>
-                      {isEditing ? (
-                        <TermEditor
-                          collectionId={collectionId}
-                          term={term}
-                          onDone={() => {
-                            setEditing(null);
-                            void reload();
-                          }}
-                          onCancel={() => setEditing(null)}
-                        />
-                      ) : (
-                        <>
-                          <strong>{term.label}</strong>{" "}
-                          {term.usedFallback && (
-                            <span
-                              className="badge fallback"
-                              title={`No ${language === "en" ? "English" : "Romanian"} label; showing ${term.labelLanguage}`}
-                            >
-                              {term.labelLanguage}
+                  return (
+                    <Fragment key={term.conceptUri}>
+                      <tr className={isLinking ? "expanded" : undefined}>
+                        <td style={{ minWidth: 220 }}>
+                          {isEditing ? (
+                            <TermEditor
+                              collectionId={collectionId}
+                              term={term}
+                              onDone={() => {
+                                setEditing(null);
+                                void reload();
+                              }}
+                              onCancel={() => setEditing(null)}
+                            />
+                          ) : (
+                            <>
+                              <strong>{term.label}</strong>{" "}
+                              {term.usedFallback && (
+                                <span
+                                  className="badge fallback"
+                                  title={`No ${language === "en" ? "English" : "Romanian"} label; showing ${term.labelLanguage}`}
+                                >
+                                  {term.labelLanguage}
+                                </span>
+                              )}
+                              <div className="small muted">
+                                <code>{id}</code>
+                              </div>
+                            </>
+                          )}
+                        </td>
+
+                        <td className="small">{term.mentions}</td>
+
+                        <td className="small">
+                          {term.mappingStatus ? (
+                            <>
+                              <span className={`badge ${term.mappingStatus.toLowerCase()}`}>
+                                {t(`status.${term.mappingStatus}`)}
+                              </span>
+                              <div className="muted" style={{ wordBreak: "break-all" }}>
+                                {term.mappingTarget}
+                              </div>
+                            </>
+                          ) : (
+                            <span className="badge none">{t("terms.notLinked")}</span>
+                          )}
+                        </td>
+
+                        <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+                          {isConfirming ? (
+                            <span className="row term-actions">
+                              <span className="small">{t("terms.confirmDelete")}</span>
+                              <button className="danger small" onClick={() => void remove(term)}>
+                                {t("terms.delete")}
+                              </button>
+                              <button className="small" onClick={() => setConfirmingDelete(null)}>
+                                {t("terms.keep")}
+                              </button>
+                            </span>
+                          ) : (
+                            <span className="row term-actions">
+                              <button
+                                className="small"
+                                onClick={() => onOpenGraph({ uri: term.conceptUri, label: term.label })}
+                              >
+                                {t("terms.graph")}
+                              </button>
+                              <button
+                                className="small"
+                                aria-expanded={isLinking}
+                                onClick={() => setLinking(isLinking ? null : term.conceptUri)}
+                              >
+                                {t("terms.link")}
+                              </button>
+                              <button
+                                className="small"
+                                onClick={() => setEditing(isEditing ? null : term.conceptUri)}
+                              >
+                                {isEditing ? t("common.close") : t("terms.edit")}
+                              </button>
+                              <button
+                                className="danger small"
+                                onClick={() => setConfirmingDelete(term.conceptUri)}
+                              >
+                                {t("terms.delete")}
+                              </button>
                             </span>
                           )}
-                          <div className="small muted">
-                            <code>{id}</code>
-                          </div>
-                        </>
-                      )}
-                    </td>
-
-                    <td className="small">{term.mentions}</td>
-
-                    <td className="small">
-                      {term.mappingStatus ? (
-                        <>
-                          <span className={`badge ${term.mappingStatus.toLowerCase()}`}>
-                            {term.mappingStatus}
-                          </span>
-                          <div className="muted" style={{ wordBreak: "break-all" }}>
-                            {term.mappingTarget}
-                          </div>
-                        </>
-                      ) : (
-                        <span className="badge none">{t("terms.notLinked")}</span>
-                      )}
-                    </td>
-
-                    <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
-                      {isConfirming ? (
-                        <span className="row" style={{ justifyContent: "flex-end" }}>
-                          <span className="small">{t("terms.confirmDelete")}</span>
-                          <button className="danger small" onClick={() => void remove(term)}>
-                            {t("terms.delete")}
-                          </button>
-                          <button className="small" onClick={() => setConfirmingDelete(null)}>
-                            {t("terms.keep")}
-                          </button>
-                        </span>
-                      ) : (
-                        <span className="row" style={{ justifyContent: "flex-end" }}>
-                          <button
-                            className="small"
-                            onClick={() => onOpenGraph({ uri: term.conceptUri, label: term.label })}
-                          >
-                            {t("terms.graph")}
-                          </button>
-                          <button className="small" onClick={() => setLinking(term)}>
-                            {t("terms.link")}
-                          </button>
-                          <button
-                            className="small"
-                            onClick={() => setEditing(isEditing ? null : term.conceptUri)}
-                          >
-                            {isEditing ? t("common.close") : t("terms.edit")}
-                          </button>
-                          <button
-                            className="danger small"
-                            onClick={() => setConfirmingDelete(term.conceptUri)}
-                          >
-                            {t("terms.delete")}
-                          </button>
-                        </span>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        )}
+                        </td>
+                      </tr>
+                      <ExpandableRow open={isLinking} columns={4}>
+                        <MappingReview
+                          collectionId={collectionId}
+                          term={term}
+                          language={language}
+                          onDecided={() => {
+                            setLinking(null);
+                            void reload();
+                          }}
+                          onClose={() => setLinking(null)}
+                        />
+                      </ExpandableRow>
+                    </Fragment>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
+        </Reveal>
       </div>
     </>
   );

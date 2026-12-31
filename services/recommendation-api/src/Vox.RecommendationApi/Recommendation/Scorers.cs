@@ -1,3 +1,4 @@
+using System.Globalization;
 using Vox.RecommendationApi.Configuration;
 
 namespace Vox.RecommendationApi.Recommendation;
@@ -44,7 +45,8 @@ internal sealed class ContentScorer
         if (!_hasInterest)
         {
             return new ScoreSignal("content", 0.0, weight,
-                "No content signal: nothing has been saved or opened yet, so there is nothing to be similar to.");
+                "No content signal: nothing has been saved or opened yet, so there is nothing to be similar to.",
+                [Reason.Of("content_no_history")]);
         }
 
         var similarity = FeatureIndex.Cosine(_features.VectorFor(candidate.Concept), _interest);
@@ -54,7 +56,11 @@ internal sealed class ContentScorer
             ? "Shares no topic, neighbour or external identifier with anything you have engaged with."
             : $"Shares {shared} semantic feature(s) with concepts you have engaged with.";
 
-        return new ScoreSignal("content", similarity, weight, explanation);
+        var reason = shared == 0
+            ? Reason.Of("content_nothing_shared")
+            : Reason.Of("content_shared_features", "count", shared.ToString(CultureInfo.InvariantCulture));
+
+        return new ScoreSignal("content", similarity, weight, explanation, [reason]);
     }
 }
 
@@ -87,26 +93,42 @@ internal sealed class ProfileScorer
         if (!Available)
         {
             return new ScoreSignal("profile", 0.0, weight,
-                "No profile signal: no topics or languages declared yet.");
+                "No profile signal: no topics or languages declared yet.",
+                [Reason.Of("profile_not_declared")]);
         }
 
         var (topicScore, matchedTopic) = BestTopicMatch(candidate);
         var languageScore = LanguageMatch(candidate);
         var value = TopicShare * topicScore + LanguageShare * languageScore;
 
+        // Each finding is recorded twice, as prose and as data, in one place so the two
+        // cannot drift apart.
         var reasons = new List<string>();
-        if (matchedTopic is not null)
-            reasons.Add($"matches your declared interest in {matchedTopic}");
-        else if (_evidence.Preferences.Count > 0)
-            reasons.Add("outside the topics you declared");
+        var coded = new List<Reason>();
 
+        void Because(string prose, Reason reason)
+        {
+            reasons.Add(prose);
+            coded.Add(reason);
+        }
+
+        if (matchedTopic is not null)
+            Because($"matches your declared interest in {matchedTopic}",
+                Reason.Of("profile_interest", "topic", matchedTopic));
+        else if (_evidence.Preferences.Count > 0)
+            Because("outside the topics you declared", Reason.Of("profile_outside_topics"));
+
+        var languages = string.Join("/", _evidence.Languages);
         if (languageScore > 0.0 && _evidence.Languages.Count > 0)
-            reasons.Add($"labelled in {string.Join("/", _evidence.Languages)}");
+            Because($"labelled in {languages}", Reason.Of("profile_labelled", "languages", languages));
         else if (_evidence.Languages.Count > 0)
-            reasons.Add("not labelled in a language you asked for");
+            Because("not labelled in a language you asked for", Reason.Of("profile_not_labelled"));
+
+        if (coded.Count == 0) coded.Add(Reason.Of("profile_nothing_applies"));
 
         return new ScoreSignal("profile", Math.Clamp(value, 0.0, 1.0), weight,
-            reasons.Count == 0 ? "No declared topic or language applies." : Capitalise(string.Join("; ", reasons)) + ".");
+            reasons.Count == 0 ? "No declared topic or language applies." : Capitalise(string.Join("; ", reasons)) + ".",
+            coded);
     }
 
     /// <summary>
@@ -225,7 +247,8 @@ internal sealed class BehaviourScorer
         if (!Available)
         {
             return new ScoreSignal("behaviour", 0.0, weight,
-                "No behaviour signal: no interactions recorded yet.");
+                "No behaviour signal: no interactions recorded yet.",
+                [Reason.Of("behaviour_no_history")]);
         }
 
         double value = 0.0;
@@ -246,11 +269,16 @@ internal sealed class BehaviourScorer
             // formats a percentage its own way, and the invariant culture is no
             // exception -- its pattern is "n %", with a space, which reads as a typo
             // in an English sentence. Only the number is culture-formatted.
-            : string.Format(System.Globalization.CultureInfo.InvariantCulture,
+            : string.Format(CultureInfo.InvariantCulture,
                 "{0:F0}% of your recorded activity involves one of its features.",
                 strongestAffinity * 100);
 
-        return new ScoreSignal("behaviour", Math.Clamp(value, 0.0, 1.0), weight, explanation);
+        var reason = strongest is null
+            ? Reason.Of("behaviour_nothing_shared")
+            : Reason.Of("behaviour_activity_share", "percent",
+                (strongestAffinity * 100).ToString("F0", CultureInfo.InvariantCulture));
+
+        return new ScoreSignal("behaviour", Math.Clamp(value, 0.0, 1.0), weight, explanation, [reason]);
     }
 
     /// <summary>

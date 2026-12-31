@@ -1,3 +1,24 @@
+import { useI18n, type MessageKey } from "../i18n";
+
+// Entity-linking and recommendation signals share this component, so that a reviewer
+// comparing a mapping score with a recommendation score reads them the same way.
+const SIGNAL_NAMES: Record<string, MessageKey> = {
+  sourceScore: "signal.sourceScore",
+  contextOverlap: "signal.contextOverlap",
+  sourceAgreement: "signal.sourceAgreement",
+  descriptionPresent: "signal.descriptionPresent",
+  content: "signal.content",
+  profile: "signal.profile",
+  behaviour: "signal.behaviour",
+  coldStart: "signal.coldStart",
+};
+
+/** A signal's name in the reader's language; an unknown one is shown as it came. */
+export function signalName(key: string, t: (key: MessageKey) => string): string {
+  const message = SIGNAL_NAMES[key];
+  return message ? t(message) : key;
+}
+
 /**
  * Draws a candidate's score as its weighted parts.
  *
@@ -17,27 +38,14 @@ export function ScoreBreakdown({
   parts: Record<string, number>;
   weights: Record<string, number>;
 }) {
-  const names: Record<string, string> = {
-    // Entity-linking signals.
-    sourceScore: "label match",
-    contextOverlap: "page context",
-    sourceAgreement: "both sources",
-    descriptionPresent: "described",
-    // Recommendation signals. Reusing this component rather than writing a
-    // second one keeps both explanations reading the same way, which matters when a
-    // reviewer is comparing a mapping score against a recommendation score.
-    content: "similar to yours",
-    profile: "your interests",
-    behaviour: "your activity",
-    coldStart: "how well attested",
-  };
+  const { t } = useI18n();
 
   const scale = Math.max(...Object.values(weights), 0.0001);
 
   const rows = Object.entries(parts)
     .map(([key, value]) => ({
       key,
-      name: names[key] ?? key,
+      name: signalName(key, t),
       weight: weights[key] ?? 0,
       contribution: value * (weights[key] ?? 0),
     }))
@@ -69,15 +77,20 @@ function ScorePart({
   contribution: number;
   scale: number;
 }) {
+  const { t } = useI18n();
+
   return (
     <>
-      <span className="name" title={`weight ${weight}`}>
+      <span className="name" title={`${t("rec.weight")} ${weight}`}>
         {name}
       </span>
       <span
         className="bar"
         role="img"
-        aria-label={`${name} contributed ${contribution.toFixed(3)} of a possible ${weight}`}
+        aria-label={t("signal.contributed")
+          .replace("{name}", name)
+          .replace("{value}", contribution.toFixed(3))
+          .replace("{weight}", String(weight))}
       >
         <span style={{ width: `${Math.min((contribution / scale) * 100, 100)}%` }} />
       </span>

@@ -156,9 +156,14 @@ paths:
                         score: 0.5703
                         why: 'Matches your declared interest in Trust and access; labelled in en. Shares 1 semantic feature(s) with concepts you have engaged with. 100% of your recorded activity involves one of its features.'
                         signals:
-                          - { name: content,   value: 0.2887, weight: 0.5, explanation: 'Shares 1 semantic feature(s) with concepts you have engaged with.' }
-                          - { name: profile,   value: 0.925,  weight: 0.3, explanation: 'Matches your declared interest in Trust and access; labelled in en.' }
-                          - { name: behaviour, value: 0.5,    weight: 0.2, explanation: '100% of your recorded activity involves one of its features.' }
+                          - { name: content,   value: 0.2887, weight: 0.5, explanation: 'Shares 1 semantic feature(s) with concepts you have engaged with.', reasons: [{ code: content_shared_features, values: { count: '1' } }] }
+                          - { name: profile,   value: 0.925,  weight: 0.3, explanation: 'Matches your declared interest in Trust and access; labelled in en.', reasons: [{ code: profile_interest, values: { topic: Trust and access } }, { code: profile_labelled, values: { languages: en } }] }
+                          - { name: behaviour, value: 0.5,    weight: 0.2, explanation: '100% of your recorded activity involves one of its features.', reasons: [{ code: behaviour_activity_share, values: { percent: '100' } }] }
+                        whyReasons:
+                          - { code: profile_interest, values: { topic: Trust and access } }
+                          - { code: profile_labelled, values: { languages: en } }
+                          - { code: content_shared_features, values: { count: '1' } }
+                          - { code: behaviour_activity_share, values: { percent: '100' } }
                 coldStart:
                   summary: A caller who has declared nothing and done nothing
                   value:
@@ -179,10 +184,12 @@ paths:
                         score: 0.1833
                         why: Ranked by how widely attested the concept is, because nothing is known about you yet.
                         signals:
-                          - { name: content,   value: 0, weight: 0, explanation: 'No content signal: nothing has been saved or opened yet, so there is nothing to be similar to.' }
-                          - { name: profile,   value: 0, weight: 0, explanation: 'No profile signal: no topics or languages declared yet.' }
-                          - { name: behaviour, value: 0, weight: 0, explanation: 'No behaviour signal: no interactions recorded yet.' }
-                          - { name: coldStart, value: 0.1833, weight: 1, explanation: Ranked by how widely attested the concept is, because nothing is known about you yet. }
+                          - { name: content,   value: 0, weight: 0, explanation: 'No content signal: nothing has been saved or opened yet, so there is nothing to be similar to.', reasons: [{ code: content_no_history, values: {} }] }
+                          - { name: profile,   value: 0, weight: 0, explanation: 'No profile signal: no topics or languages declared yet.', reasons: [{ code: profile_not_declared, values: {} }] }
+                          - { name: behaviour, value: 0, weight: 0, explanation: 'No behaviour signal: no interactions recorded yet.', reasons: [{ code: behaviour_no_history, values: {} }] }
+                          - { name: coldStart, value: 0.1833, weight: 1, explanation: 'Ranked by how widely attested the concept is, because nothing is known about you yet.', reasons: [{ code: cold_start, values: {} }] }
+                        whyReasons:
+                          - { code: cold_start, values: {} }
         '400':
           description: An unsupported language.
           content:
@@ -262,9 +269,41 @@ components:
             error: { type: [string, 'null'] }
         detail: { type: [string, 'null'] }
 
+    Reason:
+      type: object
+      required: [code, values]
+      description: |
+        One part of an explanation as data. The English prose beside it is for logs
+        and simple consumers; a localized client builds its sentence from these.
+      properties:
+        code:
+          type: string
+          enum:
+            - content_no_history
+            - content_nothing_shared
+            - content_shared_features
+            - profile_not_declared
+            - profile_interest
+            - profile_outside_topics
+            - profile_labelled
+            - profile_not_labelled
+            - profile_nothing_applies
+            - behaviour_no_history
+            - behaviour_nothing_shared
+            - behaviour_activity_share
+            - cold_start
+            - ranked_low
+        values:
+          type: object
+          description: |
+            `count` for content_shared_features, `topic` for profile_interest,
+            `languages` (slash-separated tags) for profile_labelled, `percent` for
+            behaviour_activity_share. Empty otherwise.
+          additionalProperties: { type: string }
+
     ScoreSignal:
       type: object
-      required: [name, value, weight, explanation]
+      required: [name, value, weight, explanation, reasons]
       description: |
         One signal's contribution, kept separate so a recommendation is explained in
         the terms it was computed from rather than with a narrative written afterwards.
@@ -279,10 +318,13 @@ components:
           maximum: 1
           description: The weight actually applied, after renormalisation. 0 means no evidence.
         explanation: { type: string }
+        reasons:
+          type: array
+          items: { $ref: '#/components/schemas/Reason' }
 
     Recommendation:
       type: object
-      required: [conceptUri, label, labelIsFallback, score, signals, why]
+      required: [conceptUri, label, labelIsFallback, score, signals, why, whyReasons]
       properties:
         conceptUri: { type: string, format: uri }
         label: { type: string }
@@ -302,6 +344,10 @@ components:
         why:
           type: string
           description: Leads with whichever signal actually carried the recommendation.
+        whyReasons:
+          type: array
+          description: The same explanation as `why`, as data and in the same order.
+          items: { $ref: '#/components/schemas/Reason' }
 
     RecommendationResult:
       type: object

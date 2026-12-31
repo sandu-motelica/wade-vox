@@ -49,7 +49,7 @@ public static class ResourcePageRenderer
         html.Append("<head>\n");
         html.Append("<meta charset=\"utf-8\">\n");
         html.Append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n");
-        html.Append($"<title>{Text(resource.Label)} — VoX</title>\n");
+        html.Append($"<title>{Text(resource.Label)} - VoX</title>\n");
 
         // A description for the benefit of anything that reads meta tags rather than
         // RDFa. It duplicates the definition rather than replacing it.
@@ -171,7 +171,7 @@ public static class ResourcePageRenderer
         html.Append("<head>\n");
         html.Append("<meta charset=\"utf-8\">\n");
         html.Append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n");
-        html.Append($"<title>{Text(collection.Title)} — VoX</title>\n");
+        html.Append($"<title>{Text(collection.Title)} - VoX</title>\n");
 
         if (!string.IsNullOrWhiteSpace(collection.Description))
             html.Append("<meta name=\"description\" content=\"" +

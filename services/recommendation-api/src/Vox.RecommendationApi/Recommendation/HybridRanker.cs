@@ -87,7 +87,8 @@ internal sealed class HybridRanker
                 // "popular starting points" instead of implying personalisation.
                 score = ColdStartScore(candidate, features);
                 signals.Add(new ScoreSignal("coldStart", score, 1.0m,
-                    "Ranked by how widely attested the concept is, because nothing is known about you yet."));
+                    "Ranked by how widely attested the concept is, because nothing is known about you yet.",
+                    [Reason.Of("cold_start")]));
             }
             else
             {
@@ -114,7 +115,8 @@ internal sealed class HybridRanker
                 Signals: entry.Signals
                     .Select(s => s with { Value = Math.Round(s.Value, 4) })
                     .ToList(),
-                Why: Summarise(entry.Signals, coldStart)))
+                Why: Summarise(entry.Signals, coldStart).Text,
+                WhyReasons: Summarise(entry.Signals, coldStart).Reasons))
             .ToList();
 
         return new RankingOutcome(
@@ -180,10 +182,14 @@ internal sealed class HybridRanker
     private static bool IsExternal(Uri feature) =>
         feature.Host is "www.wikidata.org" or "wikidata.org" or "dbpedia.org" or "schema.org";
 
-    private static string Summarise(IReadOnlyList<ScoreSignal> signals, bool coldStart)
+    private static (string Text, IReadOnlyList<Reason> Reasons) Summarise(
+        IReadOnlyList<ScoreSignal> signals, bool coldStart)
     {
         if (coldStart)
-            return signals.First(s => s.Name == "coldStart").Explanation;
+        {
+            var only = signals.First(s => s.Name == "coldStart");
+            return (only.Explanation, only.Reasons);
+        }
 
         // Lead with whichever signal actually carried this recommendation, so the
         // reason given is the reason it ranked, not a list of everything considered.
@@ -193,14 +199,16 @@ internal sealed class HybridRanker
             .FirstOrDefault();
 
         if (leading is null || leading.Contribution <= 0.0)
-            return "Ranked low: none of the available signals support this concept strongly.";
+            return ("Ranked low: none of the available signals support this concept strongly.",
+                [Reason.Of("ranked_low")]);
 
         var supporting = signals
             .Where(s => s != leading && s.Weight > 0m && s.Contribution > 0.0)
-            .OrderByDescending(s => s.Contribution)
-            .Select(s => s.Explanation);
+            .OrderByDescending(s => s.Contribution);
 
-        return string.Join(" ", new[] { leading.Explanation }.Concat(supporting));
+        var told = supporting.Prepend(leading).ToList();
+
+        return (string.Join(" ", told.Select(s => s.Explanation)), told.SelectMany(s => s.Reasons).ToList());
     }
 }
 

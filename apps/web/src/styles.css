@@ -48,7 +48,11 @@ button {
   background: var(--surface);
   color: var(--ink);
   cursor: pointer;
+  line-height: 1.3;
 }
+/* One control height everywhere. "small" makes a button narrower, never shorter, and
+   fields match so that an input and its button line up. */
+button, select, input:not([type="range"], [type="radio"], [type="checkbox"]) { min-height: 2.25rem; }
 button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
 button:disabled { opacity: .5; cursor: not-allowed; }
 button:focus-visible, input:focus-visible, select:focus-visible {
@@ -59,7 +63,9 @@ button:focus-visible, input:focus-visible, select:focus-visible {
 button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
 button.primary:hover:not(:disabled) { background: #17407f; color: #fff; }
 button.confirm { background: var(--good-soft); border-color: var(--good); color: var(--good); }
+button.confirm:hover:not(:disabled) { background: #d3ecdd; border-color: var(--good); color: var(--good); }
 button.reject  { background: var(--bad-soft);  border-color: var(--bad);  color: var(--bad); }
+button.reject:hover:not(:disabled) { background: #f5d9d9; border-color: var(--bad); color: var(--bad); }
 button.danger  { border-color: var(--bad); color: var(--bad); }
 button.small   { padding: .25rem .55rem; font-size: .85rem; }
 
@@ -80,11 +86,17 @@ input, select, textarea {
      phone and pushed the whole page into horizontal scrolling. */
   flex-wrap: wrap;
   gap: 1rem;
-  padding: .75rem 1.25rem;
+  min-height: 3.5rem;
+  /* The first tab's text starts where the page content starts, so the brand sits to
+     its left: --lead is the brand, the two gaps before the tab and its padding. Both
+     sides take the same padding. */
+  --edge: calc(max(0px, (100% - 1060px) / 2) + 1.25rem);
+  --lead: 5.55rem;
+  padding: 0 max(1rem, var(--edge) - var(--lead));
   background: var(--surface);
   border-bottom: 1px solid var(--line);
 }
-.app-header .brand { font-weight: 650; letter-spacing: .01em; }
+.app-header .brand { width: 3rem; font-size: 1.4rem; font-weight: 700; letter-spacing: .01em; }
 .app-header .spacer { flex: 1; }
 .app-header .who { color: var(--ink-soft); font-size: .9rem; }
 
@@ -103,7 +115,38 @@ main { max-width: 1060px; margin: 0 auto; padding: 1.5rem 1.25rem 4rem; }
 .muted { color: var(--ink-soft); }
 .small { font-size: .875rem; }
 
-.notice { padding: .7rem .9rem; border-radius: var(--radius); margin-bottom: 1rem; }
+/* A heading that shares its line with buttons is centred against them. */
+.row > :is(h1, h2, h3) { margin: 0; }
+.row > .spacer { flex: 1; }
+
+.loading { display: flex; align-items: center; gap: .6rem; }
+.spinner {
+  width: 1.1rem;
+  height: 1.1rem;
+  flex: none;
+  border: 2px solid var(--line);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin .8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) {
+  .spinner { animation-duration: 3s; }
+}
+
+fieldset {
+  min-width: 0;
+  margin: 0 0 1rem;
+  padding: .75rem 1.15rem 1rem;
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+legend { padding: 0 .35rem; font-weight: 600; }
+fieldset > p:first-of-type { margin-top: .25rem; }
+
+.notice { padding: .7rem .9rem; border-radius: var(--radius); margin: .75rem 0 1rem; }
+.notice > div + div { margin-top: .5rem; }
 .notice.error { background: var(--bad-soft); border: 1px solid var(--bad); color: var(--bad); }
 .notice.info  { background: var(--accent-soft); border: 1px solid var(--accent); color: var(--accent); }
 .notice.warn  { background: var(--warn-soft); border: 1px solid var(--warn); color: var(--warn); }
@@ -136,7 +179,6 @@ tbody tr:hover { background: var(--canvas); }
 .parts .value { font-size: .8rem; text-align: right; font-variant-numeric: tabular-nums; }
 
 .candidate { border: 1px solid var(--line); border-radius: var(--radius); padding: .8rem .9rem; }
-.candidate.top { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent-soft); }
 .candidate .score { font-size: 1.1rem; font-weight: 650; font-variant-numeric: tabular-nums; }
 
 .empty { padding: 2rem 1rem; text-align: center; color: var(--ink-soft); }
@@ -148,7 +190,7 @@ tbody tr:hover { background: var(--canvas); }
   /* A table of identifiers does not become readable by being squeezed; it becomes
      unreadable, and takes the page's width with it. Let the table keep its natural
      width and scroll inside its own box instead. */
-  .card > table { display: block; overflow-x: auto; }
+  .card table { display: block; overflow-x: auto; }
 
   .app-header { gap: .5rem; row-gap: .4rem; }
   .app-header .spacer { flex-basis: 100%; }
@@ -160,15 +202,40 @@ code { overflow-wrap: anywhere; }
 
 /* -- recommendations and profile ------------------------------------- */
 
+/* The tabs are as tall as the header: the selected one is marked by its colour and
+   by a line that sits on the header's own bottom edge. */
 .app-header nav {
   display: flex;
+  align-self: stretch;
   gap: 0.25rem;
   margin-left: 1rem;
 }
 
+.app-header nav button {
+  padding: 3px .55rem 0;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+  background: none;
+  color: var(--ink-soft);
+  font-size: .95rem;
+  transition: color .15s ease, border-color .15s ease;
+}
+
+.app-header nav button:hover:not(:disabled, .active) { color: var(--accent); border-color: transparent; }
+
 .app-header nav button.active {
-  background: var(--accent, #2b5797);
-  color: #fff;
+  border-bottom-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* On a narrow screen the header wraps, so the tabs no longer get their height from
+   it. */
+@media (max-width: 680px) {
+  .app-header { padding: .5rem 1rem; }
+  .app-header nav { margin-left: 0; }
+  .app-header nav button { min-height: 2.75rem; }
 }
 
 .strategy {
@@ -213,8 +280,12 @@ code { overflow-wrap: anywhere; }
   font-style: italic;
 }
 
+.recommendation details {
+  margin-top: 0.75rem;
+}
+
 .recommendation .actions {
-  margin-top: 0.5rem;
+  margin-top: 0.75rem;
   gap: 0.4rem;
 }
 
@@ -241,6 +312,10 @@ code { overflow-wrap: anywhere; }
 .preference {
   gap: 0.75rem;
   align-items: center;
+}
+
+.preference + .preference {
+  margin-top: 0.6rem;
 }
 
 .preference label {
@@ -290,6 +365,7 @@ code { overflow-wrap: anywhere; }
 /* A button that reads as a link: the trail entries navigate, so they are buttons,
    but a row of grey boxes would not read as a path. */
 button.link {
+  min-height: 0;
   background: none;
   border: none;
   padding: 0;
@@ -408,13 +484,13 @@ button.link:disabled {
 .sharing-panel {
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  padding: 0.75rem 1rem;
+  padding: 1rem 1.15rem;
   margin-bottom: 1rem;
   background: var(--surface);
 }
 
 .sharing-panel h3 {
-  margin: 0.75rem 0 0.25rem;
+  margin: 1.25rem 0 0.25rem;
   font-size: 0.95rem;
 }
 
@@ -442,3 +518,107 @@ button.link:disabled {
 .sharing-panel .rules code {
   font-size: 0.8rem;
 }
+
+/* -- the term list --------------------------------------------------- */
+
+.term-actions { flex-wrap: nowrap; justify-content: flex-end; }
+
+/* The linking panel opens in a row of its own, directly under its term. */
+tr.expanded > td { border-bottom: 0; }
+tbody tr.expandable-row:hover { background: none; }
+.expandable-row > td { padding-top: 0; padding-bottom: 0; }
+
+/* Containment keeps the panel's content from resizing the table's columns, which
+   would shift the term rows around it as it opens. */
+.expandable { contain: inline-size; overflow: clip; transition: height .2s ease; }
+.expandable-content { display: flow-root; white-space: normal; }
+.expandable-content > .card { border: 0; padding-inline: 0; margin: .25rem 0 .75rem; }
+
+/* On a narrow screen the table scrolls sideways; the panel stays in view, as wide as
+   the card rather than as wide as the table. */
+.terms-card { container-type: inline-size; }
+@media (max-width: 680px) {
+  .expandable-content { position: sticky; left: 0; width: 100cqw; }
+}
+
+/* Not "none": the row unmounts when its closing transition ends. */
+@media (prefers-reduced-motion: reduce) {
+  .expandable { transition-duration: 1ms; }
+}
+
+/* -- the collection list --------------------------------------------- */
+
+/* The whole row opens the collection. */
+.collection-table td { vertical-align: middle; }
+.collection-table tbody tr { cursor: pointer; transition: background-color .15s ease; }
+.collection-table tbody tr:hover { background: var(--accent-soft); }
+
+button.row-title {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  font-weight: 700;
+  text-align: left;
+}
+.collection-table tbody tr:hover .row-title { color: var(--accent); }
+
+@media (prefers-reduced-motion: reduce) {
+  .collection-table tbody tr { transition: none; }
+}
+
+/* The sign-in form is the only thing on its screen, so it sits in the middle. */
+main.sign-in {
+  display: grid;
+  align-content: center;
+  min-height: 100vh;
+  min-height: 100dvh;
+  max-width: 420px;
+  padding-block: 1.5rem;
+}
+
+/* -- content arriving after a spinner -------------------------------- */
+
+.reveal { display: flow-root; }
+
+/* Runs when an element is first put on the page, so data that merely updates does
+   not fade again. */
+.reveal > :not(.loading),
+.expandable-content > .card > :not(.row, .loading) { animation: appear .2s ease backwards; }
+
+@keyframes appear {
+  from { opacity: 0; transform: translateY(6px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal > :not(.loading),
+  .expandable-content > .card > :not(.row, .loading) { animation: none; }
+}
+
+/* -- icons ----------------------------------------------------------- */
+
+/* One size and one stroke for every icon, centred on the text it sits beside. */
+.icon {
+  width: 1rem;
+  height: 1rem;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.with-icon { display: flex; align-items: center; gap: .5rem; }
+
+/* The same space on both sides of the icon inside the field. */
+.search-field { position: relative; display: flex; }
+.search-field .icon {
+  position: absolute;
+  top: 50%;
+  left: .75rem;
+  transform: translateY(-50%);
+  color: var(--ink-soft);
+  pointer-events: none;
+}
+.search-field input { width: 100%; padding-left: 2.5rem; }

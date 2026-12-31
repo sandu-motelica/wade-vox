@@ -45,7 +45,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
   }
 
   return (
-    <main style={{ maxWidth: 420 }}>
+    <main className="sign-in">
       <div className="card">
         <div className="row">
           <h1 style={{ margin: 0 }}>

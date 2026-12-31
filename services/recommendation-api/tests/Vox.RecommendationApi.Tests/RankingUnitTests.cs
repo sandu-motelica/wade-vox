@@ -266,6 +266,10 @@ public class RankingUnitTests
         Assert.Contains(recommendation.Signals, s => s.Name == "profile");
         Assert.Contains(recommendation.Signals, s => s.Name == "behaviour");
         Assert.All(recommendation.Signals, s => Assert.False(string.IsNullOrWhiteSpace(s.Explanation)));
+        // The same explanation as data, which is what a client translates.
+        Assert.All(recommendation.Signals, s => Assert.NotEmpty(s.Reasons));
+        Assert.Contains(recommendation.WhyReasons,
+            r => r.Code == "profile_interest" && r.Values["topic"] == "topic-x");
     }
 
     [Fact]

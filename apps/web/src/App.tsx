@@ -1,6 +1,7 @@
 import { useState } from "react";
 import * as api from "./api/client";
-import { Collections } from "./components/Collections";
+import { Collections, type OpenCollection } from "./components/Collections";
+import { Icon } from "./components/Icon";
 import { KnowledgeGraph } from "./components/KnowledgeGraph";
 import { ProfileEditor } from "./components/ProfileEditor";
 import { Recommendations } from "./components/Recommendations";
@@ -24,7 +25,7 @@ export function App() {
   const { t } = useI18n();
   const [signedIn, setSignedIn] = useState(api.isSignedIn());
   const [screen, setScreen] = useState<Screen>("collections");
-  const [collection, setCollection] = useState<string | null>(null);
+  const [collection, setCollection] = useState<OpenCollection | null>(null);
   const [graph, setGraph] = useState<GraphTarget>(null);
 
   if (!signedIn) return <SignIn onSignedIn={() => setSignedIn(true)} />;
@@ -39,7 +40,6 @@ export function App() {
     <>
       <header className="app-header">
         <span className="brand">VoX</span>
-        <span className="muted small">{t("app.tagline")}</span>
         <nav>
           {tabs.map((tab) => (
             <button
@@ -63,7 +63,7 @@ export function App() {
           {t("app.signedInAs")} <strong>{api.currentIdentifier()}</strong>
         </span>
         <button
-          className="small"
+          className="small with-icon"
           onClick={() => {
             api.signOut();
             setCollection(null);
@@ -72,6 +72,7 @@ export function App() {
             setSignedIn(false);
           }}
         >
+          <Icon name="signOut" />
           {t("app.signOut")}
         </button>
       </header>
@@ -92,9 +93,9 @@ export function App() {
             <Collections onOpen={setCollection} />
           ) : (
             <TermList
-              collectionId={collection}
+              collection={collection}
               onBack={() => setCollection(null)}
-              onOpenGraph={(concept) => setGraph({ collectionId: collection, concept })}
+              onOpenGraph={(concept) => setGraph({ collectionId: collection.id, concept })}
             />
           ))}
       </main>

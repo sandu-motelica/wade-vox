@@ -3,6 +3,7 @@ import * as api from "../api/client";
 import { ApiError, type CandidateRanking, type SearchTermRow } from "../api/types";
 import { pluralKey, useI18n, errorMessage } from "../i18n";
 import { ScoreBreakdown } from "./ScoreBreakdown";
+import { Loading } from "./Loading";
 
 /**
  * Reviewing one term's candidate entities.
@@ -99,16 +100,14 @@ export function MappingReview({
       {term.mappingStatus && (
         <p className="small muted">
           {t("map.currently")}{" "}
-          <span className={`badge ${term.mappingStatus.toLowerCase()}`}>{term.mappingStatus}</span>{" "}
+          <span className={`badge ${term.mappingStatus.toLowerCase()}`}>{t(`status.${term.mappingStatus}`)}</span>{" "}
           → <code>{term.mappingTarget}</code>. {t("map.replaces")}
         </p>
       )}
 
       {error && <div className="notice error" role="alert">{error}</div>}
 
-      {ranking === null && !error && (
-        <p className="muted">{t("map.asking")}</p>
-      )}
+      {ranking === null && !error && <Loading label={t("map.asking")} />}
 
       {ranking && (
         <>
@@ -130,7 +129,7 @@ export function MappingReview({
 
           <div className="stack">
             {ranking.candidates.map((candidate, index) => (
-              <div key={candidate.uri} className={`candidate${index === 0 ? " top" : ""}`}>
+              <div key={candidate.uri} className="candidate">
                 <div className="row">
                   <span className="score">{candidate.score.toFixed(3)}</span>
                   <strong>{candidate.label}</strong>

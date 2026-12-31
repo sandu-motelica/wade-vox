@@ -1,10 +1,28 @@
 import { useEffect, useState } from "react";
 import * as api from "../api/client";
-import { useI18n, errorMessage } from "../i18n";
+import { useI18n, errorMessage, type UiLanguage, type MessageKey } from "../i18n";
 import { ApiError, type CollectionSummary } from "../api/types";
+import { Loading } from "./Loading";
+import { Reveal } from "./Reveal";
+
+/** What the screens inside a collection need to know about it. */
+export type OpenCollection = { id: string; titleEn: string | null; titleRo: string | null };
+
+/** The owner's title in the interface language, with the other language as fallback. */
+export function collectionTitle(
+  collection: { titleEn: string | null; titleRo: string | null },
+  language: UiLanguage,
+  t: (key: MessageKey) => string,
+): string {
+  const [preferred, other] =
+    language === "ro"
+      ? [collection.titleRo, collection.titleEn]
+      : [collection.titleEn, collection.titleRo];
+  return preferred ?? other ?? t("collections.untitled");
+}
 
 /** The collections this account owns, and a form to add one. */
-export function Collections({ onOpen }: { onOpen: (id: string) => void }) {
+export function Collections({ onOpen }: { onOpen: (collection: OpenCollection) => void }) {
   const { t, language } = useI18n();
   const [collections, setCollections] = useState<CollectionSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -37,7 +55,7 @@ export function Collections({ onOpen }: { onOpen: (id: string) => void }) {
       setTitleRo("");
       setDescription("");
       await reload();
-      onOpen(made.id);
+      onOpen(made);
     } catch (failure) {
       setError(failure instanceof ApiError ? errorMessage(t, failure) : t("collections.createFailed"));
     } finally {
@@ -79,50 +97,45 @@ export function Collections({ onOpen }: { onOpen: (id: string) => void }) {
 
       <div className="card">
         <h2>{t("collections.yours")}</h2>
-        {collections === null && <p className="muted">{t("common.loading")}</p>}
-        {collections?.length === 0 && (
-          <div className="empty">{t("collections.empty")}</div>
-        )}
-        {collections && collections.length > 0 && (
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">{t("collections.colCollection")}</th>
-                <th scope="col">{t("collections.colCreated")}</th>
-                <th scope="col" />
-              </tr>
-            </thead>
-            <tbody>
-              {collections.map((c) => {
-                const id = api.localName(c.uri);
-                return (
-                  <tr key={c.uri}>
-                    <td>
-                      {/* The title the owner gave it, in the interface language, with
-                          the other language as the fallback. The identifier stays, in
-                          smaller type: it is what appears in an exported IRI, so it is
-                          worth being able to read, but it is not the name. */}
-                      <div>
-                        <strong>
-                          {(language === "ro" ? c.titleRo : c.titleEn) ??
-                            (language === "ro" ? c.titleEn : c.titleRo) ??
-                            t("collections.untitled")}
-                        </strong>
-                      </div>
-                      <code className="small muted">{id}</code>
-                    </td>
-                    <td className="small muted">{c.created?.slice(0, 10) ?? "—"}</td>
-                    <td style={{ textAlign: "right" }}>
-                      <button className="small" onClick={() => onOpen(id)}>
-                        {t("collections.open")}
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        )}
+        <Reveal loading={collections === null}>
+          {collections === null && <Loading />}
+          {collections?.length === 0 && (
+            <div className="empty">{t("collections.empty")}</div>
+          )}
+          {collections && collections.length > 0 && (
+            <table className="collection-table">
+              <thead>
+                <tr>
+                  <th scope="col">{t("collections.colCollection")}</th>
+                  <th scope="col">{t("collections.colCreated")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {collections.map((c) => {
+                  const id = api.localName(c.uri);
+                  return (
+                    // The click is handled by the row; the title is a button so that the
+                    // keyboard can reach it, and its click bubbles up to the row.
+                    <tr key={c.uri} onClick={() => onOpen({ id, titleEn: c.titleEn, titleRo: c.titleRo })}>
+                      <td>
+                        {/* The title the owner gave it. The identifier stays, in
+                            smaller type: it is what appears in an exported IRI, so it is
+                            worth being able to read, but it is not the name. */}
+                        <div>
+                          <button type="button" className="row-title">
+                            {collectionTitle(c, language, t)}
+                          </button>
+                        </div>
+                        <code className="small muted">{id}</code>
+                      </td>
+                      <td className="small muted">{c.created?.slice(0, 10) ?? "-"}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
+        </Reveal>
       </div>
     </>
   );

@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import * as api from "../api/client";
 import type { ConceptGraph, GraphEdge } from "../api/types";
 import { useI18n } from "../i18n";
+import { Loading } from "./Loading";
+import { Reveal } from "./Reveal";
 
 /**
  * The interactive knowledge-graph view: concepts, the semantic relationships between
@@ -150,103 +152,105 @@ export function KnowledgeGraph({ collectionId, startConcept, onBack }: Props) {
         ))}
       </nav>
 
-      {error !== null && (
-        <p className="error" role="alert">
-          {error}{" "}
-          <button className="small" onClick={() => void load()}>
-            {t("common.retry")}
-          </button>
-        </p>
-      )}
+      <Reveal loading={loading}>
+        {error !== null && (
+          <div className="notice error row" role="alert">
+            {error}
+            <button className="small" onClick={() => void load()}>
+              {t("common.retry")}
+            </button>
+          </div>
+        )}
 
-      {loading && <p className="muted small">{t("common.loading")}</p>}
+        {loading && <Loading />}
 
-      {!loading && error === null && edges.length === 0 && (
-        <p className="muted small">{t("graph.empty")}</p>
-      )}
+        {!loading && error === null && edges.length === 0 && (
+          <p className="muted small">{t("graph.empty")}</p>
+        )}
 
-      {edges.length > 0 && (
-        <>
-          <svg
-            className="concept-graph"
-            viewBox="0 0 420 360"
-            role="img"
-            aria-label={`${centreLabel}: ${edges.length}`}
-          >
-            <defs>
-              <marker
-                id="arrow"
-                viewBox="0 0 10 10"
-                refX="9"
-                refY="5"
-                markerWidth="6"
-                markerHeight="6"
-                orient="auto-start-reverse"
-              >
-                <path d="M 0 0 L 10 5 L 0 10 z" className="arrow-head" />
-              </marker>
-            </defs>
+        {edges.length > 0 && (
+          <>
+            <svg
+              className="concept-graph"
+              viewBox="0 0 420 360"
+              role="img"
+              aria-label={`${centreLabel}: ${edges.length}`}
+            >
+              <defs>
+                <marker
+                  id="arrow"
+                  viewBox="0 0 10 10"
+                  refX="9"
+                  refY="5"
+                  markerWidth="6"
+                  markerHeight="6"
+                  orient="auto-start-reverse"
+                >
+                  <path d="M 0 0 L 10 5 L 0 10 z" className="arrow-head" />
+                </marker>
+              </defs>
 
-            {nodes.map(({ edge, x, y }) => (
-              <line
-                key={`edge-${edge.edge}-${edge.target}`}
-                x1={CENTRE.x}
-                y1={CENTRE.y}
-                x2={x}
-                y2={y}
-                markerEnd="url(#arrow)"
-                className={edge.inferred ? "graph-edge inferred" : "graph-edge"}
-              />
-            ))}
+              {nodes.map(({ edge, x, y }) => (
+                <line
+                  key={`edge-${edge.edge}-${edge.target}`}
+                  x1={CENTRE.x}
+                  y1={CENTRE.y}
+                  x2={x}
+                  y2={y}
+                  markerEnd="url(#arrow)"
+                  className={edge.inferred ? "graph-edge inferred" : "graph-edge"}
+                />
+              ))}
 
-            {nodes.map(({ edge, x, y }) => (
-              <g
-                key={`node-${edge.edge}-${edge.target}`}
-                className={`graph-node ${edge.targetKind}`}
-                transform={`translate(${x}, ${y})`}
-                tabIndex={edge.targetKind === "concept" ? 0 : -1}
-                role={edge.targetKind === "concept" ? "button" : undefined}
-                onClick={() => walkTo(edge)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" || event.key === " ") {
-                    event.preventDefault();
-                    walkTo(edge);
-                  }
-                }}
-              >
-                <circle r={edge.targetKind === "page" ? 7 : 10} />
-                <text y={-16} textAnchor="middle">
-                  {truncate(edge.targetLabel)}
-                </text>
-                <text y={24} textAnchor="middle" className="edge-label">
-                  {shortEdge(edge.edge)}
+              {nodes.map(({ edge, x, y }) => (
+                <g
+                  key={`node-${edge.edge}-${edge.target}`}
+                  className={`graph-node ${edge.targetKind}`}
+                  transform={`translate(${x}, ${y})`}
+                  tabIndex={edge.targetKind === "concept" ? 0 : -1}
+                  role={edge.targetKind === "concept" ? "button" : undefined}
+                  onClick={() => walkTo(edge)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" || event.key === " ") {
+                      event.preventDefault();
+                      walkTo(edge);
+                    }
+                  }}
+                >
+                  <circle r={edge.targetKind === "page" ? 7 : 10} />
+                  <text y={-16} textAnchor="middle">
+                    {truncate(edge.targetLabel)}
+                  </text>
+                  <text y={24} textAnchor="middle" className="edge-label">
+                    {shortEdge(edge.edge)}
+                  </text>
+                </g>
+              ))}
+
+              <g className="graph-node centre" transform={`translate(${CENTRE.x}, ${CENTRE.y})`}>
+                <circle r={14} />
+                <text y={-22} textAnchor="middle">
+                  {truncate(centreLabel)}
                 </text>
               </g>
-            ))}
+            </svg>
 
-            <g className="graph-node centre" transform={`translate(${CENTRE.x}, ${CENTRE.y})`}>
-              <circle r={14} />
-              <text y={-22} textAnchor="middle">
-                {truncate(centreLabel)}
-              </text>
-            </g>
-          </svg>
+            <ul className="legend small">
+              <li>
+                <span className="swatch asserted" /> {t("graph.asserted")}
+              </li>
+              <li>
+                <span className="swatch inferred" /> {t("graph.inferred")}
+              </li>
+              <li>
+                <span className="swatch page" /> {t("graph.page")}
+              </li>
+            </ul>
 
-          <ul className="legend small">
-            <li>
-              <span className="swatch asserted" /> {t("graph.asserted")}
-            </li>
-            <li>
-              <span className="swatch inferred" /> {t("graph.inferred")}
-            </li>
-            <li>
-              <span className="swatch page" /> {t("graph.page")}
-            </li>
-          </ul>
-
-          <p className="muted small">{t("graph.navigateHint")}</p>
-        </>
-      )}
+            <p className="muted small">{t("graph.navigateHint")}</p>
+          </>
+        )}
+      </Reveal>
     </section>
   );
 }

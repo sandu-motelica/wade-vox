@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import * as api from "../api/client";
 import { ApiError, type Profile, type Topic, type TopicPreference } from "../api/types";
 import { useI18n, errorMessage } from "../i18n";
+import { Loading } from "./Loading";
+import { Reveal } from "./Reveal";
 
 /**
  * The topics the recommender is told to care about, and how much.
@@ -21,13 +23,15 @@ export function ProfileEditor({ onBack }: { onBack: () => void }) {
   const [topics, setTopics] = useState<Topic[]>([]);
   const [weights, setWeights] = useState<Record<string, number>>({});
   const [language, setLanguage] = useState<string>("en");
-  const [busy, setBusy] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
 
   useEffect(() => {
     void (async () => {
       setBusy(true);
+      setError(null);
       try {
         // Both in one pass: the topic list and the weights already set on it. Loading
         // the weights first would briefly render every slider against an empty list.
@@ -41,6 +45,7 @@ export function ProfileEditor({ onBack }: { onBack: () => void }) {
         setError(failure instanceof ApiError ? failure : new ApiError(0, "Could not load", String(failure)));
       } finally {
         setBusy(false);
+        setLoaded(true);
       }
     })();
   }, [uiLanguage]);
@@ -84,79 +89,87 @@ export function ProfileEditor({ onBack }: { onBack: () => void }) {
       <p className="muted">{t("profile.stored")}</p>
 
       {error && (
-        <p className="error" role="alert">
+        <div className="notice error" role="alert">
           {errorMessage(t, error)}
-        </p>
+        </div>
       )}
 
-      <fieldset disabled={busy}>
-        <legend>{t("profile.title")}</legend>
-        <p className="muted small">{t("profile.topicsFromStore")}</p>
-        {topics.length === 0 && !busy && <p className="muted small">{t("common.none")}</p>}
-        {topics.map((topic) => {
-          const weight = weights[topic.uri] ?? 0;
-          return (
-            <div className="row preference" key={topic.uri}>
-              <label htmlFor={`w-${topic.uri}`}>
-                {topic.title}{" "}
-                <span className="muted small">
-                  ({topic.concepts} {t("profile.conceptCount")})
-                </span>
-              </label>
+      <Reveal loading={!loaded}>
+        {!loaded ? (
+          <Loading />
+        ) : (
+          <>
+          <fieldset disabled={busy}>
+            <legend>{t("profile.title")}</legend>
+            <p className="muted small">{t("profile.topicsFromStore")}</p>
+            {topics.length === 0 && !busy && <p className="muted small">{t("common.none")}</p>}
+            {topics.map((topic) => {
+              const weight = weights[topic.uri] ?? 0;
+              return (
+                <div className="row preference" key={topic.uri}>
+                  <label htmlFor={`w-${topic.uri}`}>
+                    {topic.title}{" "}
+                    <span className="muted small">
+                      ({topic.concepts} {t("profile.conceptCount")})
+                    </span>
+                  </label>
+                  <input
+                    id={`w-${topic.uri}`}
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.1}
+                    value={weight}
+                    onChange={(event) =>
+                      setWeights({ ...weights, [topic.uri]: Number(event.target.value) })
+                    }
+                  />
+                  <span className="value" aria-live="off">
+                    {weight === 0 ? t("profile.notInterested") : weight.toFixed(1)}
+                  </span>
+                </div>
+              );
+            })}
+          </fieldset>
+
+          <fieldset disabled={busy}>
+            <legend>{t("profile.labelLanguage")}</legend>
+            <p className="muted small">{t("profile.labelLanguageHint")}</p>
+            <label>
               <input
-                id={`w-${topic.uri}`}
-                type="range"
-                min={0}
-                max={1}
-                step={0.1}
-                value={weight}
-                onChange={(event) =>
-                  setWeights({ ...weights, [topic.uri]: Number(event.target.value) })
-                }
-              />
-              <span className="value" aria-live="off">
-                {weight === 0 ? t("profile.notInterested") : weight.toFixed(1)}
+                type="radio"
+                name="language"
+                value="en"
+                checked={language === "en"}
+                onChange={() => setLanguage("en")}
+              />{" "}
+              English
+            </label>{" "}
+            <label>
+              <input
+                type="radio"
+                name="language"
+                value="ro"
+                checked={language === "ro"}
+                onChange={() => setLanguage("ro")}
+              />{" "}
+              Română
+            </label>
+          </fieldset>
+
+          <div className="row">
+            <button onClick={() => void save()} disabled={busy}>
+              {busy ? t("profile.saving") : t("profile.save")}
+            </button>
+            {saved && (
+              <span className="muted small" role="status">
+                {t("profile.savedDetail")}
               </span>
-            </div>
-          );
-        })}
-      </fieldset>
-
-      <fieldset disabled={busy}>
-        <legend>{t("profile.labelLanguage")}</legend>
-        <p className="muted small">{t("profile.labelLanguageHint")}</p>
-        <label>
-          <input
-            type="radio"
-            name="language"
-            value="en"
-            checked={language === "en"}
-            onChange={() => setLanguage("en")}
-          />{" "}
-          English
-        </label>{" "}
-        <label>
-          <input
-            type="radio"
-            name="language"
-            value="ro"
-            checked={language === "ro"}
-            onChange={() => setLanguage("ro")}
-          />{" "}
-          Română
-        </label>
-      </fieldset>
-
-      <div className="row">
-        <button onClick={() => void save()} disabled={busy}>
-          {busy ? t("profile.saving") : t("profile.save")}
-        </button>
-        {saved && (
-          <span className="muted small" role="status">
-            {t("profile.savedDetail")}
-          </span>
+            )}
+          </div>
+          </>
         )}
-      </div>
+      </Reveal>
     </section>
   );
 }
