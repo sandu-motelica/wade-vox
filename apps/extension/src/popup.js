@@ -15,17 +15,19 @@
 
 import { api, getSettings, isSignedIn, saveSettings, signIn, signOut, VoxError } from './api.js';
 import {
-  apply as applyTranslations, has, live, loadLanguage, setLanguage, t, tn,
+  apply as applyTranslations, has, language, live, loadLanguage, setLanguage, t, tn,
 } from './i18n.js';
+import { DASHBOARD_URL } from './config.js';
 
 const el = (id) => document.getElementById(id);
 
 const ui = {
   statusDot: el('status-dot'),
+  dashboardLink: el('dashboard-link'),
   settingsToggle: el('settings-toggle'),
   settings: el('settings'),
-  baseUrl: el('base-url'),
   userIdentifier: el('user-identifier'),
+  passwordField: el('password-field'),
   userPassword: el('user-password'),
   signIn: el('sign-in'),
   register: el('register'),
@@ -62,12 +64,12 @@ let current = { preview: null, selected: new Set() };
 document.addEventListener('DOMContentLoaded', async () => {
   // Before anything is rendered, so the popup never flashes English at a Romanian
   // user on the way to being translated.
+  ui.dashboardLink.href = DASHBOARD_URL;
   ui.uiLanguage.value = await loadLanguage();
   applyTranslations();
   ui.uiLanguage.addEventListener('change', () => void setLanguage(ui.uiLanguage.value));
 
   const settings = await getSettings();
-  ui.baseUrl.value = settings.baseUrl;
   ui.userIdentifier.value = settings.userIdentifier;
 
   const signedIn = await isSignedIn();
@@ -87,7 +89,7 @@ function reflectSignIn(signedIn) {
   ui.signIn.hidden = signedIn;
   ui.register.hidden = signedIn;
   ui.signOut.hidden = !signedIn;
-  ui.userPassword.hidden = signedIn;
+  ui.passwordField.hidden = signedIn;
   ui.userPassword.value = '';
 }
 
@@ -102,10 +104,6 @@ async function authenticate(register) {
     return settingsMessage(() => t('auth.notAnEmail'), false);
   }
   if (!password) return settingsMessage(() => t('auth.passwordRequired'), false);
-
-  // Persist the address first, so the sign-in request goes to the API the user
-  // just typed rather than the previous one.
-  await saveSettings({ baseUrl: ui.baseUrl.value.trim() || 'http://127.0.0.1:8081' });
 
   try {
     const who = await signIn(identifier, password, register);
@@ -187,14 +185,8 @@ ui.saveSettings.addEventListener('click', async () => {
   // The identifier is no longer saved here: it comes back from the API when you
   // sign in, so that what the extension displays is what the token actually
   // authenticates as, rather than what someone last typed into the box.
-  await saveSettings({
-    baseUrl: ui.baseUrl.value.trim() || 'http://127.0.0.1:8081',
-    collectionId: ui.collectionSelect.value,
-  });
-
+  await saveSettings({ collectionId: ui.collectionSelect.value });
   settingsMessage(() => t('settings.saved'), true);
-  checkHealth();
-  if (await isSignedIn()) loadCollections(ui.collectionSelect.value);
 });
 
 ui.refreshCollections.addEventListener('click', () => loadCollections(ui.collectionSelect.value));
@@ -213,9 +205,12 @@ async function loadCollections(preferredId) {
 
     for (const collection of collections) {
       const id = collection.uri.split('/').pop();
-      // Collection titles are not returned by the catalog listing, which holds only
-      // ownership. The identifier is shown instead of inventing a label for it.
-      const option = new Option(id, id);
+      const { titleEn, titleRo } = collection;
+      const option = new Option('', id);
+      live(option, () => {
+        option.textContent =
+          (language() === 'ro' ? titleRo || titleEn : titleEn || titleRo) || id;
+      });
       ui.collectionSelect.append(option);
     }
 
@@ -247,6 +242,12 @@ function settingsMessage(write, ok) {
   text(ui.settingsMessage, write);
   ui.settingsMessage.className = `message ${ok ? 'ok' : 'bad'}`;
   ui.settingsMessage.hidden = false;
+  if (!ok) reveal(ui.settingsMessage);
+}
+
+/** Brings an error into view: the button that caused it can be far down the popup. */
+function reveal(node) {
+  node.scrollIntoView({ block: 'center' });
 }
 
 // --- extraction -------------------------------------------------------------
@@ -319,11 +320,6 @@ function renderPreview(preview) {
 
   preview.terms.forEach((term, index) => ui.termList.append(renderTerm(term, index)));
 
-  // Everything above the default threshold starts ticked: the common case is
-  // "keep most of these", and the user removes rather than re-picks.
-  preview.terms.forEach((term, index) => {
-    if (term.score >= 0.35) current.selected.add(index);
-  });
   syncSelection();
 
   ui.results.hidden = false;
@@ -576,4 +572,5 @@ function describeError(error) {
 function showFailure(actionTitle, error) {
   const own = `${error?.code}.title`;
   showFeedback(() => (has(own) ? t(own) : actionTitle()), () => describeError(error), true);
+  reveal(ui.feedback);
 }

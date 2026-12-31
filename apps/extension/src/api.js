@@ -12,14 +12,13 @@
  * only -- not by any page it runs on. The password is never stored.
  */
 
-const DEFAULT_BASE_URL = 'http://127.0.0.1:8081';
+import { API_URL } from './config.js';
 
 export async function getSettings() {
   const stored = await chrome.storage.local.get([
-    'baseUrl', 'userIdentifier', 'collectionId', 'accessToken', 'tokenExpiresAt',
+    'userIdentifier', 'collectionId', 'accessToken', 'tokenExpiresAt',
   ]);
   return {
-    baseUrl: stored.baseUrl || DEFAULT_BASE_URL,
     userIdentifier: stored.userIdentifier || '',
     collectionId: stored.collectionId || '',
     accessToken: stored.accessToken || '',
@@ -42,18 +41,17 @@ export async function isSignedIn() {
  * when the token expires.
  */
 export async function signIn(identifier, password, register = false) {
-  const { baseUrl } = await getSettings();
   const path = register ? '/api/v1/auth/register' : '/api/v1/auth/login';
 
   let response;
   try {
-    response = await fetch(`${baseUrl}${path}`, {
+    response = await fetch(`${API_URL}${path}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ identifier, password }),
     });
   } catch (cause) {
-    throw new VoxError('client.unreachable', { baseUrl }, cause);
+    throw new VoxError('client.unreachable', {}, cause);
   }
 
   if (!response.ok) throw await failureFrom(response);
@@ -96,7 +94,7 @@ export async function saveSettings(settings) {
 }
 
 async function request(path, options = {}) {
-  const { baseUrl, accessToken, tokenExpiresAt } = await getSettings();
+  const { accessToken, tokenExpiresAt } = await getSettings();
 
   // Health is deliberately exempt. It needs no identity on the server, and
   // requiring one here meant a user who had not signed in yet saw the API
@@ -114,7 +112,7 @@ async function request(path, options = {}) {
 
   let response;
   try {
-    response = await fetch(`${baseUrl}${path}`, {
+    response = await fetch(`${API_URL}${path}`, {
       ...options,
       headers: {
         'Content-Type': 'application/json',
@@ -126,8 +124,8 @@ async function request(path, options = {}) {
     });
   } catch (cause) {
     // fetch rejects identically for "server down", "wrong port" and "blocked by
-    // CORS", so the message asks about the stack and the address rather than guessing.
-    throw new VoxError('client.unreachable', { baseUrl }, cause);
+    // CORS", so the message does not guess which it was.
+    throw new VoxError('client.unreachable', {}, cause);
   }
 
   if (!response.ok) throw await failureFrom(response);

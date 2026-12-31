@@ -69,7 +69,9 @@ def extension_errors(name: str) -> dict[str, str]:
 
     end = source.index("\n  },", start.end())
     block = source[start.end():end]
-    return dict(re.findall(r"'error\.([a-z_]+)':\s*'([^']*)'", block))
+    # Either quote style: an editor's formatter may rewrite the dictionary.
+    entry = r"""(["'])error\.([a-z_]+)\1:\s*(["'])((?:\\.|(?!\3).)*)\3"""
+    return {code: message for _, code, _, message in re.findall(entry, block)}
 
 
 def main() -> int:

@@ -16,6 +16,12 @@ bash scripts/build-extension.sh
 
 The result is in `dist/extension`.
 
+For a deployed VoX, pass its addresses to the build, or set `VOX_API_URL` and `VOX_DASHBOARD_URL`:
+
+```bash
+bash scripts/build-extension.sh --api-url=https://api.example.org --dashboard-url=https://vox.example.org
+```
+
 ## 3. Load it in Chrome
 
 1. Open `chrome://extensions`.

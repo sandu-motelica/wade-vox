@@ -22,9 +22,8 @@ This procedure checks the extension installed in Chrome. **It has not been run y
 ## T1. Popup and language
 
 1. Click the VoX icon on an ordinary web page and open **Settings**.
-2. Check that the API address is `http://127.0.0.1:8081`.
-3. Change **Interface language** to **Română**.
-4. Close the popup and open it again.
+2. Change **Interface language** to **Română**.
+3. Close the popup and open it again.
 
 **Expected:** the labels and buttons change to Romanian immediately, and the choice is kept.
 
@@ -48,7 +47,7 @@ Use a separate identifier for step 4, because that identifier stays blocked for 
 1. Enter a name under **New collection name** and click **Create**.
 2. Open the dashboard with the same account.
 
-**Expected:** the new collection is selected in the popup and appears in the dashboard. The popup lists collections by identifier, not by title.
+**Expected:** the new collection is selected in the popup and appears in the dashboard. The popup lists collections by title.
 
 ## T4. Extraction in English
 
@@ -72,7 +71,7 @@ Use a separate identifier for step 4, because that identifier stays blocked for 
 
 ## T6. Saving
 
-1. Use **Clear**, then select a few terms and save them.
+1. Select a few terms and save them.
 2. Open the collection in the dashboard.
 3. Extract the same page again and save the same terms.
 
@@ -97,7 +96,7 @@ Use a separate identifier for step 4, because that identifier stays blocked for 
 1. Run `docker compose stop core-api` and click **Extract from this page**.
 2. Run `docker compose start core-api`, wait until the API is healthy, and extract again.
 
-**Expected:** the popup first reports **Cannot reach the VoX API**, then works again without a new sign-in.
+**Expected:** the popup first reports **Cannot reach VoX**, then works again without a new sign-in.
 
 ## T9. No access without a click
 

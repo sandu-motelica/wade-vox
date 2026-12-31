@@ -133,9 +133,11 @@ def main() -> None:
                     return i18n[index:position]
         return ""
 
+    # A key may be quoted either way, or bare when it is a plain identifier.
+    key_pattern = r"""^\s*(["']?)([a-zA-Z0-9_.]+)\1\s*:"""
+
     def dictionary(code: str) -> set[str]:
-        return set(re.findall(
-            r"""['"]([a-zA-Z0-9_.]+)['"]\s*:""", _dictionary_body(code)))
+        return {key for _, key in re.findall(key_pattern, _dictionary_body(code), re.M)}
 
     popup_en, popup_ro = dictionary("en"), dictionary("ro")
     check(len(popup_en) > 20, "the popup dictionary was parsed", f"found {len(popup_en)} keys")
@@ -172,8 +174,9 @@ def main() -> None:
     # A translation that drops a placeholder loses the number inside it, and nothing
     # fails: the sentence just renders without the figure it was written around.
     def entries(code: str) -> dict[str, str]:
-        body = _dictionary_body(code)
-        return dict(re.findall(r"'([a-zA-Z0-9_.]+)':\s*\n?\s*'([^']*)'", body))
+        pattern = key_pattern + r"""\s*(["'])((?:\\.|(?!\3).)*)\3"""
+        return {key: value for _, key, _, value
+                in re.findall(pattern, _dictionary_body(code), re.M)}
 
     en_text, ro_text = entries("en"), entries("ro")
     drifted = [
@@ -197,7 +200,9 @@ def main() -> None:
 
     # 5. The code calls the host it asked for.
     api = (EXT / "src" / "api.js").read_text(encoding="utf-8")
+    config = (EXT / "src" / "config.js").read_text(encoding="utf-8")
     called = set(re.findall(r"https?://[0-9a-zA-Z.:\[\]-]+", api))
+    called |= set(re.findall(r"""API_URL = ['"]([^'"]+)""", config))
     allowed_host = hosts[0].rstrip("/*") if hosts else ""
     stray = {u for u in called if not u.startswith(allowed_host)}
     check(not stray,

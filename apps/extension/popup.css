@@ -3,6 +3,7 @@
 
 :root {
   --bg: #ffffff;
+  --surface: #ffffff;
   --fg: #16191d;
   --muted: #5c6670;
   --line: #dfe3e8;
@@ -11,7 +12,7 @@
   --good: #1d7a4c;
   --warn: #9a6a00;
   --bad: #a4302a;
-  --radius: 6px;
+  --radius: 8px;
 }
 
 * { box-sizing: border-box; }
@@ -44,13 +45,14 @@ body {
 .panel:last-of-type { border-bottom: none; }
 
 .field { display: block; margin-bottom: 10px; }
-.field > span { display: block; font-weight: 600; margin-bottom: 3px; }
+.field[hidden] { display: none; }
+.field > span:first-child { display: block; font-weight: 600; margin-bottom: 3px; }
 .field small { display: block; color: var(--muted); margin-top: 3px; line-height: 1.35; }
 
 input, select, button { font: inherit; }
-input[type=text], input[type=url], input[type=number], select {
+input[type=text], input[type=password], input[type=url], input[type=number], select {
   width: 100%; padding: 6px 8px; border: 1px solid var(--line);
-  border-radius: var(--radius); background: #fff; color: var(--fg);
+  border-radius: var(--radius); background: var(--surface); color: var(--fg);
 }
 input:focus-visible, select:focus-visible, button:focus-visible {
   outline: 2px solid var(--accent); outline-offset: 1px;
@@ -59,18 +61,28 @@ input:focus-visible, select:focus-visible, button:focus-visible {
 .row { display: flex; gap: 8px; align-items: center; }
 .row > * { flex: 1; }
 .row > button { flex: 0 0 auto; }
+#settings > .row { margin-bottom: 10px; }
+#auth-actions > button { flex: 1; padding: 8px 12px; }
 .inline { display: flex; align-items: center; gap: 6px; }
 .inline > span { white-space: nowrap; color: var(--muted); }
 
-button { cursor: pointer; border-radius: var(--radius); border: 1px solid var(--line); }
+button {
+  cursor: pointer; border-radius: var(--radius); border: 1px solid var(--line);
+  transition: background-color .18s ease, border-color .18s ease, transform .18s ease;
+}
+button:hover:not(:disabled) { border-color: transparent; transform: translateY(-1px); }
+button:active:not(:disabled) { transform: scale(.98); }
 button:disabled { cursor: not-allowed; opacity: .55; }
 
 .primary { background: var(--accent); color: #fff; border-color: var(--accent); padding: 8px 12px; font-weight: 600; }
-.primary:hover:not(:disabled) { background: #26496b; }
+.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 90%, #000); }
 .wide { width: 100%; margin-top: 8px; }
-.ghost { background: #fff; color: var(--fg); padding: 5px 9px; }
-.ghost:hover:not(:disabled) { background: var(--accent-soft); }
-.icon-button { background: none; border: none; color: var(--accent); padding: 2px 4px; }
+.ghost { background: var(--surface); color: var(--fg); padding: 5px 9px; }
+.ghost:hover:not(:disabled) { background: color-mix(in srgb, var(--surface), var(--fg) 7%); }
+.icon-button { background: none; border: none; color: var(--accent); padding: 2px 6px; }
+.icon-button:hover { background: var(--accent-soft); }
+a.icon-button { border-radius: var(--radius); text-decoration: none; }
+#refresh-collections { display: grid; place-items: center; align-self: stretch; }
 
 .hint, .meta { color: var(--muted); font-size: 11.5px; margin: 6px 0 0; }
 .parsing { font-variant-numeric: tabular-nums; }
@@ -88,6 +100,13 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .toolbar .count { flex: 1; text-align: right; color: var(--muted); font-size: 11.5px; }
 
 .terms { list-style: none; margin: 0; padding: 0; }
+
+/* Stays in reach while the list scrolls; the negative margins span the panel. */
+.actions {
+  position: sticky; bottom: 0; margin: 0 -12px -12px; padding: 8px 12px 12px;
+  background: var(--bg); border-top: 1px solid var(--line);
+}
+.actions > .wide { margin-top: 0; }
 
 .term {
   border: 1px solid var(--line); border-radius: var(--radius);
@@ -128,13 +147,16 @@ details.more > summary::-webkit-details-marker { display: none; }
 details.more > summary::before { content: "▸ "; }
 details.more[open] > summary::before { content: "▾ "; }
 
+@media (prefers-reduced-motion: reduce) {
+  button { transition: none; }
+  button:hover:not(:disabled), button:active:not(:disabled) { transform: none; }
+}
+
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #1b1e21; --fg: #e8eaed; --muted: #9aa3ab; --line: #343a40;
+    --bg: #1b1e21; --surface: #24282c; --fg: #e8eaed; --muted: #9aa3ab; --line: #343a40;
     --accent: #7cb0e0; --accent-soft: #223243;
   }
-  input[type=text], input[type=url], input[type=number], select,
-  .ghost { background: #24282c; color: var(--fg); }
   .primary { color: #11161b; }
   .tag { background: #2a2f34; }
   .message.ok { background: #1d3328; }

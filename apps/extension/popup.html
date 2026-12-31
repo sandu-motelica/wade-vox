@@ -11,6 +11,8 @@
     <div class="bar-actions">
       <span id="status-dot" class="dot dot-unknown" title="Checking the API…"
             data-i18n-title="status.checking"></span>
+      <a id="dashboard-link" class="icon-button" target="_blank" rel="noopener"
+         data-i18n="bar.dashboard">Dashboard</a>
       <button id="settings-toggle" class="icon-button" type="button"
               aria-expanded="false" aria-controls="settings"
               data-i18n="settings.toggle">Settings</button>
@@ -20,11 +22,6 @@
   <!-- Settings -->
   <section id="settings" class="panel" hidden>
     <label class="field">
-      <span data-i18n="settings.apiAddress">API address</span>
-      <input id="base-url" type="url" spellcheck="false" placeholder="http://127.0.0.1:8081">
-    </label>
-
-    <label class="field">
       <span data-i18n="settings.identifier">Your identifier</span>
       <input id="user-identifier" type="text" spellcheck="false" autocomplete="username"
              placeholder="e.g. student-01" data-i18n-placeholder="settings.identifierPlaceholder">
@@ -32,15 +29,13 @@
              decides which collections you can read and write.</small>
     </label>
 
-    <label class="field">
+    <label id="password-field" class="field">
       <span data-i18n="settings.password">Password</span>
       <input id="user-password" type="password" autocomplete="current-password"
              placeholder="at least 12 characters" data-i18n-placeholder="settings.passwordPlaceholder">
-      <small data-i18n="settings.passwordHint">Used to sign in and then discarded. The
-             extension keeps only the token the API issues, never the password.</small>
     </label>
 
-    <span class="row">
+    <span id="auth-actions" class="row">
       <button id="sign-in" class="primary" type="button" data-i18n="settings.signIn">Sign in</button>
       <button id="register" class="ghost" type="button" data-i18n="settings.register">Create account</button>
       <button id="sign-out" class="ghost" type="button" hidden data-i18n="settings.signOut">Sign out</button>
@@ -50,8 +45,13 @@
       <span data-i18n="settings.collection">Collection</span>
       <span class="row">
         <select id="collection-select"><option value="" data-i18n="collection.none">(none yet)</option></select>
-        <button id="refresh-collections" class="ghost" type="button"
-                data-i18n="settings.reload">Reload</button>
+        <button id="refresh-collections" class="ghost" type="button" title="Reload"
+                data-i18n-title="settings.reload">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor"
+               stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12a9 9 0 1 1-2.6-6.4L21 8M21 3v5h-5"/>
+          </svg>
+        </button>
       </span>
     </label>
 
@@ -123,8 +123,10 @@
 
     <ul id="term-list" class="terms"></ul>
 
-    <button id="save-terms" class="primary wide" type="button"
-            data-i18n="results.save">Save selected terms</button>
+    <div class="actions">
+      <button id="save-terms" class="primary wide" type="button"
+              data-i18n="results.save">Save selected terms</button>
+    </div>
   </section>
 
   <script type="module" src="src/popup.js"></script>
