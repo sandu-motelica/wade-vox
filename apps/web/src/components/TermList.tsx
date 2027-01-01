@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import * as api from "../api/client";
 import { useI18n, type MessageKey, errorMessage } from "../i18n";
-import { SharingPanel } from "./SharingPanel";
+import { CollectionPanel } from "./CollectionPanel";
 import {
   ApiError,
   type RelationSuggestions as SuggestionList,
@@ -15,11 +15,8 @@ import { Icon } from "./Icon";
 import { Loading } from "./Loading";
 import { Reveal } from "./Reveal";
 import { MappingReview } from "./MappingReview";
-import { RelationSuggestions } from "./RelationSuggestions";
 import { RelationsPanel } from "./RelationsPanel";
 import { TermEditor } from "./TermEditor";
-
-const NO_SUGGESTIONS: SuggestionList = { available: true, suggestions: [] };
 
 const FILTERS: { value: string; label: MessageKey }[] = [
   { value: "any", label: "terms.filterAny" },
@@ -52,8 +49,9 @@ export function TermList({
   const [editing, setEditing] = useState<string | null>(null);
   const [linking, setLinking] = useState<string | null>(null);
   const [relating, setRelating] = useState<string | null>(null);
-  const [fromTaxonomy, setFromTaxonomy] = useState(NO_SUGGESTIONS);
-  const [fromWikidata, setFromWikidata] = useState(NO_SUGGESTIONS);
+  // Null until the source has answered.
+  const [fromTaxonomy, setFromTaxonomy] = useState<SuggestionList | null>(null);
+  const [fromWikidata, setFromWikidata] = useState<SuggestionList | null>(null);
   const suggestionRequest = useRef(0);
   const [revision, setRevision] = useState(0);
   const [confirmingDelete, setConfirmingDelete] = useState<string | null>(null);
@@ -78,8 +76,8 @@ export function TermList({
     return () => clearTimeout(timer);
   }, [reload]);
 
-  // Suggestions are an addition to this screen, so a failure to load them hides them
-  // instead of replacing the term list with an error.
+  // Suggestions are an addition to this screen, so a failure to load them is reported in
+  // their tab instead of replacing the term list with an error.
   // Each source is shown as soon as it answers, because Wikidata is the slower one.
   const loadSuggestions = useCallback(async () => {
     const request = ++suggestionRequest.current;
@@ -114,7 +112,8 @@ export function TermList({
       setRelating((current) => current ?? uri);
   }
 
-  const suggestions = [...fromTaxonomy.suggestions, ...fromWikidata.suggestions];
+  const suggestions = [...(fromTaxonomy?.suggestions ?? []), ...(fromWikidata?.suggestions ?? [])];
+  const wikidataDown = fromWikidata?.available === false;
 
   async function remove(term: SearchTermRow) {
     try {
@@ -179,19 +178,15 @@ export function TermList({
         </div>
       </div>
 
-      <SharingPanel collectionId={collectionId} revision={revision} />
-
-      {suggestions.length > 0 && (
-        <div className="card">
-          <h2>{t("rel.suggestions")}</h2>
-          <p className="muted small">{t("rel.suggestionsIntro")}</p>
-          <RelationSuggestions
-            collectionId={collectionId}
-            suggestions={suggestions}
-            onChanged={relationsChanged}
-          />
-        </div>
-      )}
+      <CollectionPanel
+        collectionId={collectionId}
+        revision={revision}
+        suggestions={suggestions}
+        suggestionsLoading={fromTaxonomy === null || fromWikidata === null}
+        suggestionsFailed={fromTaxonomy?.available === false}
+        wikidataDown={wikidataDown}
+        onRelationsChanged={relationsChanged}
+      />
 
       <div className="card terms-card">
         <Reveal loading={result === null && !error}>
@@ -343,7 +338,7 @@ export function TermList({
                           term={term}
                           language={language}
                           suggestions={suggestions}
-                          wikidataDown={!fromWikidata.available}
+                          wikidataDown={wikidataDown}
                           revision={revision}
                           onChanged={relationsChanged}
                           onClose={() => setRelating(null)}

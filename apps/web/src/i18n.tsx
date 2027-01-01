@@ -248,6 +248,10 @@ const en = {
   "rel.moreTerms": "Type to find the other terms.",
   "rel.add": "Add",
   "rel.suggestions": "Suggestions",
+  "rel.tab": "Relation suggestions",
+  "rel.empty": "No suggestions right now. Linking terms to Wikidata can bring some.",
+  "rel.loadFailed": "Could not load the suggestions.",
+  "collection.tools": "Collection tools",
   "rel.suggestionsIntro":
     "Possible relations between the terms of your collection.",
   "rel.isUnder": "has the more general term",
@@ -589,6 +593,10 @@ const ro: Record<Key, string> = {
   "rel.moreTerms": "Scrie pentru a găsi și ceilalți termeni.",
   "rel.add": "Adaugă",
   "rel.suggestions": "Sugestii",
+  "rel.tab": "Sugestii de relații",
+  "rel.empty": "Nu sunt sugestii acum. Dacă legi termeni la Wikidata, pot apărea.",
+  "rel.loadFailed": "Sugestiile nu au putut fi încărcate.",
+  "collection.tools": "Instrumentele colecției",
   "rel.suggestionsIntro":
     "Posibile relații între termenii din colecția ta.",
   "rel.isUnder": "are termenul mai general",

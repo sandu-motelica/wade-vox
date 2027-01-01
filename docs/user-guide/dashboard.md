@@ -92,7 +92,7 @@ If a source does not answer, a yellow message says so, and the ranking uses the 
 
 Click **Relations** to see the terms that are more general, more specific or related. Under **Add a relation**, choose the kind, then find the other term by typing part of its name. **Remove** deletes a relation. VoX refuses a relation that contradicts the existing ones, for example two terms that are each more general than the other.
 
-If the public taxonomy or Wikidata relates two terms of your collection, VoX offers the relation under **Suggestions**, above the term list and in the **Relations** section of each term:
+If the public taxonomy or Wikidata relates two terms of your collection, VoX offers the relation in the **Relation suggestions** tab above the term list, which shows how many are waiting, and in the **Relations** section of each term:
 
 - **Accept** adds the relation. Both the suggestion and the accepted relation are marked with their source, **from the public taxonomy** or **from Wikidata**.
 - **Reject** hides the suggestion permanently. You can still add the relation yourself.
@@ -100,7 +100,7 @@ If the public taxonomy or Wikidata relates two terms of your collection, VoX off
 
 VoX recognizes a term in the taxonomy by its confirmed Wikidata link. A term without such a link is recognized by its name, and the suggestion is marked **matched by name**: check that the meaning is the same.
 
-Suggestions from Wikidata appear only between terms that are both linked to Wikidata, never by name. Linking more terms therefore brings more suggestions, and a new link shows its suggestions right away. If Wikidata does not respond, the **Relations** section says so, and the other suggestions still work.
+Suggestions from Wikidata appear only between terms that are both linked to Wikidata, never by name. Linking more terms therefore brings more suggestions, and a new link shows its suggestions right away. If Wikidata does not respond, the **Relations** section and the **Relation suggestions** tab say so, and the other suggestions still work.
 
 ## Explore the knowledge graph
 
@@ -110,11 +110,11 @@ Solid lines are relations that you added or accepted. Dashed lines were derived 
 
 ## Derive new relations
 
-The **Reasoning** panel shows how many relations can be derived from the existing ones, for example that a broader concept has a narrower one. **Materialize entailments** adds them. VoX updates them immediately after a change of relations and within a few minutes after other changes, or you can click **Run reasoning again**.
+The **Reasoning** tab shows how many relations can be derived from the existing ones, for example that a broader concept has a narrower one. **Materialize entailments** adds them. VoX updates them immediately after a change of relations and within a few minutes after other changes, or you can click **Run reasoning again**.
 
 ## Share a collection
 
-Collections are private by default. In the **Sharing** panel, **Publish** makes the collection and all its concepts readable by anyone, without an account. **Make private** withdraws them.
+Collections are private by default. In the **Sharing** tab, **Publish** makes the collection and all its concepts readable by anyone, without an account. **Make private** withdraws them.
 
 The dashboard does not show the public address yet. In a local installation it is:
 

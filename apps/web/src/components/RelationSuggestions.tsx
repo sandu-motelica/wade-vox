@@ -58,21 +58,23 @@ export function RelationSuggestions({
                 {t("rel.byName")}
               </span>
             )}
-            <span className="spacer" />
-            <button
-              className="confirm small"
-              disabled={busy}
-              onClick={() => void decide("accepted", [suggestion])}
-            >
-              {t("rel.accept")}
-            </button>
-            <button
-              className="reject small"
-              disabled={busy}
-              onClick={() => void decide("rejected", [suggestion])}
-            >
-              {t("rel.reject")}
-            </button>
+            {/* One item of the row, so that the two choices wrap together. */}
+            <span className="row decision">
+              <button
+                className="confirm small"
+                disabled={busy}
+                onClick={() => void decide("accepted", [suggestion])}
+              >
+                {t("rel.accept")}
+              </button>
+              <button
+                className="reject small"
+                disabled={busy}
+                onClick={() => void decide("rejected", [suggestion])}
+              >
+                {t("rel.reject")}
+              </button>
+            </span>
           </li>
         ))}
       </ul>
