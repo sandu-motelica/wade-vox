@@ -90,15 +90,17 @@ If a source does not answer, a yellow message says so, and the ranking uses the 
 
 ## Relate terms to each other
 
-Click **Relations** to see the terms that are more general, more specific or related. Under **Add a relation**, choose the kind and the other term. **Remove** deletes a relation. VoX refuses a relation that contradicts the existing ones, for example two terms that are each more general than the other.
+Click **Relations** to see the terms that are more general, more specific or related. Under **Add a relation**, choose the kind, then find the other term by typing part of its name. **Remove** deletes a relation. VoX refuses a relation that contradicts the existing ones, for example two terms that are each more general than the other.
 
-If the public taxonomy relates two terms of your collection, VoX offers the relation under **Suggestions**, above the term list and in the **Relations** section of each term:
+If the public taxonomy or Wikidata relates two terms of your collection, VoX offers the relation under **Suggestions**, above the term list and in the **Relations** section of each term:
 
-- **Accept** adds the relation. It is marked **from the public taxonomy**.
+- **Accept** adds the relation. Both the suggestion and the accepted relation are marked with their source, **from the public taxonomy** or **from Wikidata**.
 - **Reject** hides the suggestion permanently. You can still add the relation yourself.
 - **Accept all** adds every suggestion in the list.
 
-VoX recognizes a term in the taxonomy by its confirmed Wikidata link. A term without such a link is recognized by its name, and the suggestion is marked **matched by name**: check that the meaning is the same. Linking more terms therefore brings more suggestions.
+VoX recognizes a term in the taxonomy by its confirmed Wikidata link. A term without such a link is recognized by its name, and the suggestion is marked **matched by name**: check that the meaning is the same.
+
+Suggestions from Wikidata appear only between terms that are both linked to Wikidata, never by name. Linking more terms therefore brings more suggestions, and a new link shows its suggestions right away. If Wikidata does not respond, the **Relations** section says so, and the other suggestions still work.
 
 ## Explore the knowledge graph
 

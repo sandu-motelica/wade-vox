@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using VDS.RDF;
 using VDS.RDF.Query;
+using Vox.CoreApi.External;
 using Vox.CoreApi.Rdf;
 using Vox.CoreApi.Reasoning;
 using Vox.CoreApi.Security;
@@ -10,15 +11,19 @@ namespace Vox.CoreApi.Linking;
 
 /// <summary>
 /// Relations between the concepts of one collection: suggesting them from the public
-/// taxonomy, adding, refusing and removing them.
+/// taxonomy and from Wikidata, adding, refusing and removing them.
 ///
 /// A hierarchy relation is always stored as skos:broader on the narrower concept, whichever
 /// side the user stated it from. The reasoner derives the other direction, and it runs at
 /// the end of every change here, so the other concept shows the relation at once.
 /// </summary>
 public sealed class RelationService(
-    IRdfStore store, VoxVocabulary vocabulary, ShaclValidator validator, InferenceService inference)
+    IRdfStore store, VoxVocabulary vocabulary, ShaclValidator validator, InferenceService inference,
+    WikidataRelations wikidata)
 {
+    public const string TaxonomySource = "taxonomy";
+    public const string WikidataSource = "wikidata";
+
     private static readonly Uri Broader = new(Ns.Skos + "broader");
     private static readonly Uri Related = new(Ns.Skos + "related");
 
@@ -34,7 +39,57 @@ public sealed class RelationService(
         return results.Results.Select(row => new RelationSuggestion(
             row["subject"].ToString(), Text(row, "subjectLabel"), "broader",
             row["object"].ToString(), Text(row, "objectLabel"),
-            MatchedByName: Text(row, "subjectMatch") == "label" || Text(row, "objectMatch") == "label")).ToList();
+            MatchedByName: Text(row, "subjectMatch") == "label" || Text(row, "objectMatch") == "label",
+            TaxonomySource)).ToList();
+    }
+
+    /// <summary>
+    /// What Wikidata states between the entities the collection's terms are linked to, or null
+    /// when it does not answer. Leaves out relations the collection has or refused, those the
+    /// taxonomy already suggests, and those that would contradict either.
+    /// </summary>
+    public async Task<IReadOnlyList<RelationSuggestion>?> SuggestFromWikidataAsync(
+        string collectionId, Uri graph, string language, CancellationToken cancellationToken = default)
+    {
+        var (terms, relations) = await WikidataAsync(collectionId, graph, language, cancellationToken);
+        if (relations is null) return null;
+        if (relations.Count == 0) return [];
+
+        var (known, rejected) = await ExistingAsync(collectionId, graph, cancellationToken);
+        foreach (var suggestion in await SuggestAsync(collectionId, graph, language, cancellationToken))
+            known.TryAdd(new Relation(new Uri(suggestion.SubjectUri), true, new Uri(suggestion.ObjectUri)));
+
+        // Hierarchy first: two terms cannot be both related and one above the other, and the
+        // hierarchy says more.
+        return relations.OrderByDescending(r => r.Hierarchy)
+            .Where(r => !rejected.Contains(r) && !known.Contains(r) && known.TryAdd(r))
+            .Select(r => new RelationSuggestion(
+                r.Subject.AbsoluteUri, terms[r.Subject], r.Hierarchy ? "broader" : "related",
+                r.Object.AbsoluteUri, terms[r.Object], MatchedByName: false, WikidataSource))
+            .OrderBy(s => s.SubjectLabel, StringComparer.Ordinal)
+            .ThenBy(s => s.ObjectLabel, StringComparer.Ordinal).ToList();
+    }
+
+    /// <summary>Wikidata's relations, carried over from its entities to the terms linked to them.</summary>
+    private async Task<(Dictionary<Uri, string> Labels, HashSet<Relation>? Relations)> WikidataAsync(
+        string collectionId, Uri graph, string language, CancellationToken cancellationToken)
+    {
+        var results = await store.SelectAsync(
+            "q32-wikidata-linked-terms",
+            SparqlParameters.Empty.WithUri("scheme", vocabulary.Id(collectionId)).WithLanguage("lang", language),
+            GraphScope.Of(graph), cancellationToken);
+
+        var labels = new Dictionary<Uri, string>();
+        foreach (var row in results.Results)
+            labels[((IUriNode)row["concept"]).Uri] = Text(row, "label");
+        var terms = results.Results.ToLookup(
+            row => row["entity"].ToString(), row => ((IUriNode)row["concept"]).Uri);
+
+        var stated = await wikidata.BetweenAsync(terms.Select(t => t.Key), cancellationToken);
+        return (labels, stated?
+            .SelectMany(r => terms[r.Subject].SelectMany(
+                subject => terms[r.Object], (subject, target) => new Relation(subject, r.Relation == "broader", target)))
+            .Where(r => r.Subject != r.Object).ToHashSet());
     }
 
     /// <summary>
@@ -42,14 +97,22 @@ public sealed class RelationService(
     /// counted, so accepting many suggestions does not fail because of one.
     /// </summary>
     public async Task<RelationOutcome> AcceptAsync(
-        string collectionId, Uri graph, IEnumerable<RelationInput> relations, Uri owner,
+        string collectionId, Uri graph, IReadOnlyList<RelationInput> relations, Uri owner,
         CancellationToken cancellationToken = default)
     {
         var requested = relations.Select(Normalize).Distinct().ToList();
         var context = await ContextAsync(collectionId, graph, requested, cancellationToken);
-        var existing = await ExistingAsync(collectionId, graph, cancellationToken);
+        var (existing, _) = await ExistingAsync(collectionId, graph, cancellationToken);
 
-        // Where a relation came from is looked up here, never taken from the request.
+        // Where a relation came from is looked up here. The request can only say that it came
+        // from Wikidata, so that a relation added by hand does not wait for an outside service.
+        var fromWikidata = new HashSet<Relation>();
+        if (relations.Any(r => r.Source == WikidataSource))
+        {
+            (_, var stated) = await WikidataAsync(collectionId, graph, "en", cancellationToken);
+            fromWikidata = stated ?? throw new KnowledgeSourceUnavailableException(WikidataAdapter.Name);
+        }
+
         var fromTaxonomy = (await SuggestAsync(collectionId, graph, "en", cancellationToken))
             .Select(s => new Relation(new Uri(s.SubjectUri), true, new Uri(s.ObjectUri))).ToHashSet();
 
@@ -69,7 +132,8 @@ public sealed class RelationService(
             payload.Assert(payload.CreateUriNode(relation.Subject),
                 payload.CreateUriNode(relation.Predicate), payload.CreateUriNode(relation.Object));
             vocabulary.MarkAsserted(payload, relation.Subject, relation.Predicate, relation.Object, owner,
-                fromTaxonomy.Contains(relation) ? vocabulary.PublicTaxonomyGraph : null);
+                fromTaxonomy.Contains(relation) ? vocabulary.PublicTaxonomyGraph
+                : fromWikidata.Contains(relation) ? vocabulary.SourceWikidata : null);
             added.Add(relation);
         }
 
@@ -112,7 +176,7 @@ public sealed class RelationService(
         string collectionId, Uri graph, RelationInput input, CancellationToken cancellationToken = default)
     {
         var relation = Normalize(input);
-        var existing = await ExistingAsync(collectionId, graph, cancellationToken);
+        var (existing, _) = await ExistingAsync(collectionId, graph, cancellationToken);
         if (!existing.Contains(relation)) return false;
 
         // Both directions, because either of them can be the one that was asserted.
@@ -177,7 +241,7 @@ public sealed class RelationService(
         return context;
     }
 
-    private async Task<RelationSet> ExistingAsync(
+    private async Task<(RelationSet Existing, RelationSet Rejected)> ExistingAsync(
         string collectionId, Uri graph, CancellationToken cancellationToken)
     {
         var results = await store.SelectAsync(
@@ -185,10 +249,11 @@ public sealed class RelationService(
             SparqlParameters.Empty.WithUri("scheme", vocabulary.Id(collectionId)),
             GraphScope.Of(graph), cancellationToken);
 
-        return new RelationSet(results.Results.Select(row => new Relation(
+        var relations = results.Results.ToLookup(row => row.HasBoundValue("rejected"), row => new Relation(
             ((IUriNode)row["subject"]).Uri,
             Text(row, "relation") == "broader",
-            ((IUriNode)row["object"]).Uri)).ToList());
+            ((IUriNode)row["object"]).Uri));
+        return (new RelationSet(relations[false].ToList()), new RelationSet(relations[true].ToList()));
     }
 
     private static string Text(ISparqlResult row, string name) =>
@@ -272,7 +337,8 @@ public sealed class RelationService(
 public sealed record RelationInput(
     [property: Required, MaxLength(2000)] string SubjectUri,
     [property: Required] string Relation,
-    [property: Required, MaxLength(2000)] string ObjectUri);
+    [property: Required, MaxLength(2000)] string ObjectUri,
+    string? Source = null);
 
 /// <param name="MatchedByName">
 /// At least one of the two terms was matched to the taxonomy by name rather than by a link,
@@ -280,7 +346,7 @@ public sealed record RelationInput(
 /// </param>
 public sealed record RelationSuggestion(
     string SubjectUri, string SubjectLabel, string Relation, string ObjectUri, string ObjectLabel,
-    bool MatchedByName);
+    bool MatchedByName, string Source);
 
 public sealed record RelationOutcome(int Stored, int Conflicts);
 

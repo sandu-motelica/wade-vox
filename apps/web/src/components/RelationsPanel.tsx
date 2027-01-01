@@ -10,6 +10,7 @@ import {
 import { errorMessage, useI18n } from "../i18n";
 import { Loading } from "./Loading";
 import { RelationSuggestions } from "./RelationSuggestions";
+import { TermPicker } from "./TermPicker";
 
 const KINDS: RelationKind[] = ["broader", "narrower", "related"];
 
@@ -19,6 +20,7 @@ export function RelationsPanel({
   term,
   language,
   suggestions,
+  wikidataDown,
   revision,
   onChanged,
   onClose,
@@ -28,6 +30,8 @@ export function RelationsPanel({
   language: string;
   /** The collection's suggestions; only those about this term are shown. */
   suggestions: RelationSuggestion[];
+  /** Wikidata did not answer, so its suggestions are missing rather than absent. */
+  wikidataDown: boolean;
   /** Changes whenever the collection does, so the list is read again. */
   revision: number;
   onChanged: () => void;
@@ -35,9 +39,8 @@ export function RelationsPanel({
 }) {
   const { t } = useI18n();
   const [edges, setEdges] = useState<GraphEdge[] | null>(null);
-  const [others, setOthers] = useState<SearchTermRow[]>([]);
   const [kind, setKind] = useState<RelationKind>("broader");
-  const [target, setTarget] = useState("");
+  const [target, setTarget] = useState<SearchTermRow | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -45,18 +48,10 @@ export function RelationsPanel({
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([
-      api.getConceptGraph(collectionId, uri, language),
-      api.searchTerms(collectionId, { lang: language, limit: 500 }),
-    ])
-      .then(([graph, all]) => {
-        if (cancelled) return;
-        setEdges(graph.edges.filter((edge) => edge.targetKind === "concept"));
-        setOthers(
-          all.terms
-            .filter((other) => other.conceptUri !== uri)
-            .sort((a, b) => a.label.localeCompare(b.label)),
-        );
+    api
+      .getConceptGraph(collectionId, uri, language)
+      .then((graph) => {
+        if (!cancelled) setEdges(graph.edges.filter((edge) => edge.targetKind === "concept"));
       })
       .catch((failure) => {
         if (!cancelled) setError(failure instanceof ApiError ? errorMessage(t, failure) : t("rel.failed"));
@@ -71,7 +66,7 @@ export function RelationsPanel({
     setError(null);
     try {
       await action();
-      setTarget("");
+      setTarget(null);
       onChanged();
     } catch (failure) {
       setError(failure instanceof ApiError ? errorMessage(t, failure) : t("rel.failed"));
@@ -108,10 +103,14 @@ export function RelationsPanel({
                   <span className="muted small">{t(`rel.${relation}`)}</span>
                   <strong>{edge.targetLabel}</strong>
                   {edge.inferred && <span className="badge none">{t("graph.inferred")}</span>}
-                  {edge.origin && <span className="badge manual">{t("rel.fromTaxonomy")}</span>}
+                  {edge.origin && (
+                    <span className="badge manual">
+                      {t(edge.origin.endsWith("#Wikidata") ? "rel.fromWikidata" : "rel.fromTaxonomy")}
+                    </span>
+                  )}
                   <span className="spacer" />
                   <button
-                    className="small"
+                    className="danger small"
                     disabled={busy}
                     aria-label={`${t("rel.remove")}: ${t(`rel.${relation}`)}, ${edge.targetLabel}`}
                     onClick={() =>
@@ -140,40 +139,42 @@ export function RelationsPanel({
         </>
       )}
 
+      {wikidataDown && <p className="muted small">{t("rel.wikidataDown")}</p>}
+
       <h3>{t("rel.addHeading")}</h3>
       <form
         className="row"
         onSubmit={(event) => {
           event.preventDefault();
+          if (!target) return;
           void change(() =>
             api.decideRelations(collectionId, "accepted", [
-              { subjectUri: uri, relation: kind, objectUri: target },
+              { subjectUri: uri, relation: kind, objectUri: target.conceptUri },
             ]),
           );
         }}
       >
-        <label className="stack small">
-          {t("rel.kind")}
-          <select value={kind} onChange={(event) => setKind(event.target.value as RelationKind)}>
-            {KINDS.map((relation) => (
-              <option key={relation} value={relation}>
-                {t(`rel.${relation}`)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="stack small" style={{ flex: 1, minWidth: 200 }}>
-          {t("rel.term")}
-          <select value={target} onChange={(event) => setTarget(event.target.value)} required>
-            <option value="">{t("rel.choose")}</option>
-            {others.map((other) => (
-              <option key={other.conceptUri} value={other.conceptUri}>
-                {other.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button className="primary small" type="submit" disabled={busy || target === ""}>
+        <select
+          className="small"
+          aria-label={t("rel.kind")}
+          value={kind}
+          onChange={(event) => setKind(event.target.value as RelationKind)}
+        >
+          {KINDS.map((relation) => (
+            <option key={relation} value={relation}>
+              {t(`rel.${relation}`)}
+            </option>
+          ))}
+        </select>
+        <TermPicker
+          collectionId={collectionId}
+          language={language}
+          excludeUri={uri}
+          selected={target}
+          onSelect={setTarget}
+          label={t("rel.term")}
+        />
+        <button className="primary small" type="submit" disabled={busy || target === null}>
           {t("rel.add")}
         </button>
       </form>

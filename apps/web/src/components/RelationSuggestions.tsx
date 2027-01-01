@@ -7,8 +7,8 @@ import { errorMessage, useI18n } from "../i18n";
 const BATCH = 200;
 
 /**
- * Relations the public taxonomy states between terms of the collection, each waiting for
- * a decision. A refused one is remembered by the server and does not come back.
+ * Relations the public taxonomy or Wikidata states between terms of the collection, each
+ * waiting for a decision. A refused one is remembered by the server and does not come back.
  */
 export function RelationSuggestions({
   collectionId,
@@ -42,11 +42,16 @@ export function RelationSuggestions({
       {message && <div className="notice warn small" role="alert">{message}</div>}
       <ul className="relations">
         {suggestions.map((suggestion) => (
-          <li key={`${suggestion.subjectUri} ${suggestion.objectUri}`} className="row">
+          <li key={`${suggestion.subjectUri} ${suggestion.relation} ${suggestion.objectUri}`} className="row">
             <span>
               <strong>{suggestion.subjectLabel}</strong>{" "}
-              <span className="muted">{t("rel.isUnder")}</span>{" "}
+              <span className="muted">
+                {t(suggestion.relation === "related" ? "rel.isRelated" : "rel.isUnder")}
+              </span>{" "}
               <strong>{suggestion.objectLabel}</strong>
+            </span>
+            <span className="badge manual">
+              {t(suggestion.source === "wikidata" ? "rel.fromWikidata" : "rel.fromTaxonomy")}
             </span>
             {suggestion.matchedByName && (
               <span className="badge fallback" title={t("rel.byNameHint")}>

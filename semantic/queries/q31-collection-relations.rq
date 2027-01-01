@@ -1,15 +1,18 @@
-# q31 — Every relation in a collection, in one direction.
+# q31 — Every relation in a collection, in one direction, and every rejected one.
 #
-# Purpose: checking a new relation against the ones that exist. A hierarchy edge is
-# reported as "broader" whichever way it was written, so the caller follows one property.
+# Purpose: checking a new relation against the ones that exist, and a suggestion against
+# the ones refused (?rejected is true). A hierarchy edge is reported as "broader"
+# whichever way it was written, so the caller follows one property.
 #
 # Parameters: ?scheme (collection IRI).
 #
 # Expected on the demo collection: 8 rows, 2 broader and 6 related.
 
 PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+PREFIX vox:  <https://example.org/vox/vocab#>
+PREFIX rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
 
-SELECT DISTINCT ?subject ?relation ?object
+SELECT DISTINCT ?subject ?relation ?object ?rejected
 WHERE {
   ?subject skos:inScheme ?scheme .
   {
@@ -20,5 +23,12 @@ WHERE {
   {
     ?subject skos:related ?object
     BIND ("related" AS ?relation)
+  }
+  UNION
+  {
+    ?rejection rdf:subject ?subject ; rdf:predicate ?predicate ; rdf:object ?object ;
+               vox:rejectedAt ?rejectedAt .
+    BIND (IF(?predicate = skos:broader, "broader", "related") AS ?relation)
+    BIND (true AS ?rejected)
   }
 }

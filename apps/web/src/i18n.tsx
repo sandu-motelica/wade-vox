@@ -238,16 +238,21 @@ const en = {
   "rel.related": "Related",
   "rel.none": "This term has no relations yet.",
   "rel.fromTaxonomy": "from the public taxonomy",
+  "rel.fromWikidata": "from Wikidata",
   "rel.remove": "Remove",
   "rel.addHeading": "Add a relation",
   "rel.kind": "The other term is",
   "rel.term": "Term",
-  "rel.choose": "Choose a term…",
+  "rel.choose": "Search for a term…",
+  "rel.noMatch": "No term found.",
+  "rel.moreTerms": "Type to find the other terms.",
   "rel.add": "Add",
   "rel.suggestions": "Suggestions",
   "rel.suggestionsIntro":
-    "The public taxonomy relates these terms of your collection. Nothing is added until you accept.",
+    "Possible relations between the terms of your collection.",
   "rel.isUnder": "has the more general term",
+  "rel.isRelated": "is related to",
+  "rel.wikidataDown": "Wikidata does not respond, so its suggestions are missing.",
   "rel.byName": "matched by name",
   "rel.byNameHint":
     "A term without a Wikidata link was matched to the taxonomy by its name, so check that the meaning is the same.",
@@ -290,6 +295,7 @@ const en = {
   "error.search_text_too_long": "The search text is too long.",
   "error.unknown_filter": "That filter is not recognised.",
   "error.unknown_decision": "That decision is not recognised.",
+  "error.unknown_source": "That source is not recognised.",
   "error.nothing_to_change": "There was nothing to change.",
   "error.no_label": "A term needs at least one label.",
   "error.invalid_capture": "The captured page could not be read.",
@@ -297,6 +303,8 @@ const en = {
   "error.unusable_topic": "That topic cannot be used.",
   "error.shacl_violation": "The data does not fit the vocabulary model, so nothing was stored.",
   "error.analysis_unavailable": "The analysis service is unavailable. Please try again shortly.",
+  "error.knowledge_source_unavailable":
+    "Wikidata does not respond, so nothing was saved. Please try again shortly.",
   "error.unexpected_error": "Something went wrong at the server.",
 };
 
@@ -571,16 +579,21 @@ const ro: Record<Key, string> = {
   "rel.related": "Înrudit",
   "rel.none": "Acest termen nu are încă relații.",
   "rel.fromTaxonomy": "din taxonomia publică",
+  "rel.fromWikidata": "din Wikidata",
   "rel.remove": "Elimină",
   "rel.addHeading": "Adaugă o relație",
   "rel.kind": "Celălalt termen este",
   "rel.term": "Termen",
-  "rel.choose": "Alege un termen…",
+  "rel.choose": "Caută un termen…",
+  "rel.noMatch": "Niciun termen găsit.",
+  "rel.moreTerms": "Scrie pentru a găsi și ceilalți termeni.",
   "rel.add": "Adaugă",
   "rel.suggestions": "Sugestii",
   "rel.suggestionsIntro":
-    "Taxonomia publică leagă acești termeni din colecția ta. Nu se adaugă nimic până nu accepți.",
+    "Posibile relații între termenii din colecția ta.",
   "rel.isUnder": "are termenul mai general",
+  "rel.isRelated": "este înrudit cu",
+  "rel.wikidataDown": "Wikidata nu răspunde, așa că sugestiile de acolo lipsesc.",
   "rel.byName": "potrivire după nume",
   "rel.byNameHint":
     "Un termen fără link la Wikidata a fost găsit în taxonomie după nume, așa că verifică dacă sensul este același.",
@@ -619,6 +632,7 @@ const ro: Record<Key, string> = {
   "error.search_text_too_long": "Textul căutat este prea lung.",
   "error.unknown_filter": "Filtrul nu este recunoscut.",
   "error.unknown_decision": "Decizia nu este recunoscută.",
+  "error.unknown_source": "Sursa nu este recunoscută.",
   "error.nothing_to_change": "Nu era nimic de modificat.",
   "error.no_label": "Un termen are nevoie de cel puțin o etichetă.",
   "error.invalid_capture": "Pagina capturată nu a putut fi citită.",
@@ -626,6 +640,8 @@ const ro: Record<Key, string> = {
   "error.unusable_topic": "Subiectul nu poate fi folosit.",
   "error.shacl_violation": "Datele nu respectă modelul vocabularului, așa că nu s-a stocat nimic.",
   "error.analysis_unavailable": "Serviciul de analiză nu este disponibil. Reîncearcă în scurt timp.",
+  "error.knowledge_source_unavailable":
+    "Wikidata nu răspunde, așa că nu s-a salvat nimic. Reîncearcă în scurt timp.",
   "error.unexpected_error": "A apărut o eroare pe server.",
 };
 

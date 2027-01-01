@@ -121,6 +121,7 @@ builder.Services.AddSingleton<ExtractionService>();
 // and the HTTP clients live in the adapters it composes.
 builder.Services.AddSingleton<DisambiguationService>();
 builder.Services.AddSingleton<MappingService>();
+builder.Services.AddSingleton<WikidataRelations>();
 builder.Services.AddSingleton<RelationService>();
 builder.Services.AddSingleton<PublicConceptService>();
 builder.Services.AddSingleton<ProfileStore>();
@@ -205,6 +206,11 @@ builder.Services.AddHttpClient<WikidataAdapter>(client =>
     client.Timeout = TimeSpan.FromSeconds(voxOptions.External.TimeoutSeconds);
     client.DefaultRequestHeaders.UserAgent.ParseAdd(voxOptions.External.UserAgent);
 });
+builder.Services.AddHttpClient(WikidataRelations.ClientName, client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(voxOptions.External.TimeoutSeconds);
+    client.DefaultRequestHeaders.UserAgent.ParseAdd(voxOptions.External.UserAgent);
+});
 builder.Services.AddHttpClient<DBpediaAdapter>(client =>
 {
     client.Timeout = TimeSpan.FromSeconds(voxOptions.External.TimeoutSeconds);
@@ -256,6 +262,13 @@ app.UseExceptionHandler(errorApp => errorApp.Run(async context =>
             await context.Response.WriteAsJsonAsync(new ValidationProblem(
                 "Analysis unavailable", nlp.Message, Array.Empty<object>(),
                 ErrorCodes.AnalysisUnavailable));
+            return;
+
+        case KnowledgeSourceUnavailableException source:
+            context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+            await context.Response.WriteAsJsonAsync(new ValidationProblem(
+                "Knowledge source unavailable", source.Message, Array.Empty<object>(),
+                ErrorCodes.KnowledgeSourceUnavailable));
             return;
 
         // A body that is not JSON, or that cannot bind, is the caller's mistake.

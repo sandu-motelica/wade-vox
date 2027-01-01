@@ -1,0 +1,39 @@
+# q33 — What Wikidata states directly between the entities in a list.
+#
+# Runs on the Wikidata endpoint, not on the local store. Only entity identifiers are sent.
+#
+# Each property is read as the SKOS relation it comes closest to:
+#   broader   subclass of (P279), instance of (P31), part of (P361),
+#             and has part (P527) read from the part's side
+#   related   facet of (P1269), uses (P2283), used by (P1535), has use (P366),
+#             studied by (P2579), is the study of (P2578), main subject (P921)
+# "different from" (P1889) is left out on purpose: it warns about a confusion.
+#
+# Parameters: the two entity lists, filled in by the service.
+#
+# Expected on the demo collection: 0 rows, because it holds no Wikidata statements.
+
+PREFIX wdt: <http://www.wikidata.org/prop/direct/>
+
+SELECT DISTINCT ?subject ?relation ?object
+WHERE {
+  VALUES ?from { UNDEF }
+  VALUES ?to { UNDEF }
+  VALUES (?property ?relation ?inverse) {
+    (wdt:P279  "broader" false)
+    (wdt:P31   "broader" false)
+    (wdt:P361  "broader" false)
+    (wdt:P527  "broader" true)
+    (wdt:P1269 "related" false)
+    (wdt:P2283 "related" false)
+    (wdt:P1535 "related" false)
+    (wdt:P366  "related" false)
+    (wdt:P2579 "related" false)
+    (wdt:P2578 "related" false)
+    (wdt:P921  "related" false)
+  }
+  ?from ?property ?to .
+  FILTER (?from != ?to)
+  BIND (IF(?inverse, ?to, ?from) AS ?subject)
+  BIND (IF(?inverse, ?from, ?to) AS ?object)
+}

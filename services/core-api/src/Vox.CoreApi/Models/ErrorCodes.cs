@@ -40,6 +40,7 @@ public static class ErrorCodes
     public const string SearchTextTooLong = "search_text_too_long";
     public const string UnknownFilter = "unknown_filter";
     public const string UnknownDecision = "unknown_decision";
+    public const string UnknownSource = "unknown_source";
     public const string NothingToChange = "nothing_to_change";
     public const string NoLabel = "no_label";
     public const string InvalidCapture = "invalid_capture";
@@ -48,6 +49,7 @@ public static class ErrorCodes
 
     public const string ShaclViolation = "shacl_violation";
     public const string AnalysisUnavailable = "analysis_unavailable";
+    public const string KnowledgeSourceUnavailable = "knowledge_source_unavailable";
     public const string UnexpectedError = "unexpected_error";
 
     /// <summary>

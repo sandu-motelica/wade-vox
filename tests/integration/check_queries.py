@@ -87,6 +87,9 @@ EXPECT = {
     "q29-rejected-targets.rq":          ({"concept": URIRef(ID+"knowledge-graph")}, 1),
     "q30-relation-suggestions.rq":      ({"scheme": URIRef(ID+"web-knowledge"), "lang": Literal("en")}, 1),
     "q31-collection-relations.rq":      ({"scheme": URIRef(ID+"web-knowledge")}, 8),
+    "q32-wikidata-linked-terms.rq":     ({"scheme": URIRef(ID+"web-knowledge"), "lang": Literal("en")}, 2),
+    # Runs on Wikidata in the service; here only its syntax is checked.
+    "q33-wikidata-relations.rq":        ({}, 0),
 }
 
 qdir = ROOT / "semantic" / "queries"

@@ -183,7 +183,7 @@ export interface GraphEdge {
   targetKind: "concept" | "page";
   /** True when a rule derived this edge rather than a person asserting it. */
   inferred: boolean;
-  /** The dataset the relation was taken from, or null when a person stated it. */
+  /** Where the relation was taken from, or null when a person stated it. */
   origin: string | null;
 }
 
@@ -193,13 +193,23 @@ export interface RelationInput {
   subjectUri: string;
   relation: RelationKind;
   objectUri: string;
+  /** Set on a suggestion, so that accepting it records where it came from. */
+  source?: SuggestionSource;
 }
+
+export type SuggestionSource = "taxonomy" | "wikidata";
 
 export interface RelationSuggestion extends RelationInput {
   subjectLabel: string;
   objectLabel: string;
   /** True when a term was matched to the taxonomy by name rather than by a link. */
   matchedByName: boolean;
+}
+
+export interface RelationSuggestions {
+  /** False when the source did not answer, which is not the same as having nothing. */
+  available: boolean;
+  suggestions: RelationSuggestion[];
 }
 
 export interface ConceptGraph {

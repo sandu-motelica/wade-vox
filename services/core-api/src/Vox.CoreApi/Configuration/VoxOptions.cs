@@ -116,7 +116,7 @@ public sealed class FusekiOptions
 public sealed class ExternalSourceOptions
 {
     public string WikidataApiUrl { get; set; } = "https://www.wikidata.org/w/api.php";
-    public string WikidataSparqlUrl { get; set; } = "https://query.wikidata.org/sparql";
+    public string WikidataSparqlUrl { get; set; } = "https://query-next.wikidata.org/sparql";
     public string DBpediaSparqlUrl { get; set; } = "https://dbpedia.org/sparql";
 
     /// <summary>

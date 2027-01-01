@@ -13,19 +13,27 @@ public static class RelationEndpoints
     public static void MapRelationEndpoints(this IEndpointRouteBuilder app)
     {
         app.MapGet("/api/v1/collections/{collectionId}/relation-suggestions", async (
-            string collectionId, string? lang,
+            string collectionId, string? lang, string? source,
             RelationService relations, RequestUser requestUser, CancellationToken ct) =>
         {
             var language = lang ?? "en";
             if (!LanguageTags.IsSupported(language)) return EndpointResults.UnsupportedLanguage();
+            if (source is not (null or RelationService.TaxonomySource or RelationService.WikidataSource))
+                return EndpointResults.BadRequest("Unknown source",
+                    "source must be one of: taxonomy, wikidata.", ErrorCodes.UnknownSource);
 
             var graph = await requestUser.ReadableCollectionGraphAsync(collectionId, ct);
             if (graph is null) return EndpointResults.CollectionNotVisible(collectionId);
 
-            return Results.Ok(new { suggestions = await relations.SuggestAsync(collectionId, graph, language, ct) });
+            // One source per request: Wikidata is an outside service, and a slow answer from it
+            // must not hold back the suggestions that are already here.
+            var suggestions = source == RelationService.WikidataSource
+                ? await relations.SuggestFromWikidataAsync(collectionId, graph, language, ct)
+                : await relations.SuggestAsync(collectionId, graph, language, ct);
+            return Results.Ok(new { available = suggestions is not null, suggestions = suggestions ?? [] });
         })
         .WithName("GetRelationSuggestions")
-        .WithSummary("Relations the public taxonomy states between terms already in the collection.");
+        .WithSummary("Relations the public taxonomy or Wikidata states between terms already in the collection.");
 
         app.MapPost("/api/v1/collections/{collectionId}/relations", async (
             string collectionId, [FromBody] RelationDecisionRequest request,

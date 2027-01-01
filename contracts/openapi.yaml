@@ -334,11 +334,16 @@ paths:
     get:
       tags: [Concepts]
       operationId: getRelationSuggestions
-      summary: Relations the public taxonomy states between terms of the collection.
+      summary: Relations the public taxonomy or Wikidata states between terms of the collection.
       description: |
-        The relation always comes from the public taxonomy. Each term is first matched to
-        a taxonomy concept: by the external entity it is linked to or, when it has no
-        Wikidata link, by name. Nothing is written until a person accepts a suggestion.
+        Nothing is written until a person accepts a suggestion.
+
+        `taxonomy`: each term is first matched to a concept of the public taxonomy, by the
+        external entity it is linked to or, when it has no Wikidata link, by name.
+
+        `wikidata`: what Wikidata states directly between the entities the terms are linked
+        to. A term without a Wikidata link takes no part. Only the entity identifiers are
+        sent to Wikidata. Relations the taxonomy already suggests are not repeated.
 
         Left out: relations the collection already has, rejected ones, and ones that
         contradict the existing hierarchy.
@@ -349,6 +354,11 @@ paths:
           required: false
           schema: { type: string, enum: [en, ro] }
           description: Language of the labels.
+        - name: source
+          in: query
+          required: false
+          schema: { type: string, enum: [taxonomy, wikidata], default: taxonomy }
+          description: Where the suggestions come from. Wikidata is an outside service, so it is asked separately.
       responses:
         '200':
           description: The suggestions, possibly none.
@@ -356,8 +366,11 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [suggestions]
+                required: [available, suggestions]
                 properties:
+                  available:
+                    type: boolean
+                    description: False when Wikidata did not answer, so an outage does not read as "no suggestions".
                   suggestions:
                     type: array
                     items: { $ref: '#/components/schemas/RelationSuggestion' }
@@ -374,7 +387,7 @@ paths:
         `accepted` adds the relations, whether they were suggested or chosen by hand, and
         runs the reasoner, so the other term shows the relation at once. A hierarchy
         relation is stored as `skos:broader` on the narrower term. Each relation records
-        who added it, when, and the taxonomy if it came from there.
+        who added it, when, and the taxonomy or Wikidata if it came from there.
 
         A relation that would create a cycle, or make two terms both related and one above
         the other, is not stored. It is counted in `conflicts`.
@@ -415,6 +428,13 @@ paths:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problem' }
         '422': { $ref: '#/components/responses/ShaclRejected' }
+        '503':
+          description: |
+            `knowledge_source_unavailable`: a relation was said to come from Wikidata, which
+            does not answer, so nothing was stored.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
     delete:
       tags: [Concepts]
       operationId: deleteRelation
@@ -2175,6 +2195,7 @@ components:
             - search_text_too_long
             - unknown_filter
             - unknown_decision
+            - unknown_source
             - nothing_to_change
             - no_label
             - invalid_capture
@@ -2182,6 +2203,7 @@ components:
             - unusable_topic
             - shacl_violation
             - analysis_unavailable
+            - knowledge_source_unavailable
             - unexpected_error
         retryAfterSeconds:
           type: integer
@@ -2397,7 +2419,7 @@ components:
           type: [string, 'null']
           format: uri
           description: |
-            The dataset the relation was taken from, for example the public taxonomy. Null
+            Where the relation was taken from: the public taxonomy or `vox:Wikidata`. Null
             when a person stated it.
 
     RelationInput:
@@ -2410,6 +2432,12 @@ components:
           enum: [broader, narrower, related]
           description: Read as "the object is the subject's broader, narrower or related term".
         objectUri: { type: string, format: uri, maxLength: 2000 }
+        source:
+          type: string
+          enum: [taxonomy, wikidata]
+          description: |
+            The `source` of an accepted suggestion. `wikidata` is checked before it is
+            recorded as the origin; the taxonomy is recognized without it.
 
     RelationDecisionRequest:
       type: object
@@ -2435,11 +2463,11 @@ components:
 
     RelationSuggestion:
       type: object
-      required: [subjectUri, subjectLabel, relation, objectUri, objectLabel, matchedByName]
+      required: [subjectUri, subjectLabel, relation, objectUri, objectLabel, matchedByName, source]
       properties:
         subjectUri: { type: string, format: uri }
         subjectLabel: { type: string }
-        relation: { type: string, enum: [broader] }
+        relation: { type: string, enum: [broader, related] }
         objectUri: { type: string, format: uri }
         objectLabel: { type: string }
         matchedByName:
@@ -2447,6 +2475,7 @@ components:
           description: |
             At least one of the two terms was matched to the taxonomy by name, not by a
             link, so its meaning is less certain.
+        source: { type: string, enum: [taxonomy, wikidata] }
 
     ConceptGraph:
       type: object

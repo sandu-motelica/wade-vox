@@ -1,13 +1,18 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Vox.CoreApi.External;
 using Xunit;
 
 namespace Vox.CoreApi.Tests;
 
 /// <summary>
 /// Relations between the terms of a collection: added by hand, suggested from the public
-/// taxonomy, or brought along by a concept copied from it.
+/// taxonomy or from Wikidata, or brought along by a concept copied from the taxonomy.
 ///
 /// The taxonomy facts used here: RDF is under Semantic Web, and Semantic Web is under
 /// World Wide Web.
@@ -228,5 +233,127 @@ public sealed class RelationTests(VoxApiFactory api)
             (await DecideAsync(stranger, path, "accepted", bottom, "related", top)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound,
             (await stranger.GetAsync($"{path}/relation-suggestions")).StatusCode);
+    }
+
+    /// <summary>A Wikidata query endpoint that answers every query with the same rows, or with an outage.</summary>
+    private sealed class StubWikidata(params (string Subject, string Relation, string Object)[] rows) : HttpMessageHandler
+    {
+        public bool Down { get; init; }
+        public List<string> Requests { get; } = [];
+
+        protected override async Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var body = request.Content is null ? "" : await request.Content.ReadAsStringAsync(cancellationToken);
+            Requests.Add(WebUtility.UrlDecode(request.RequestUri!.Query + body));
+            if (Down) return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+
+            // Like the real endpoint: its JSON carries a "meta" member that the parser refuses.
+            if (!request.Headers.Accept.ToString().Contains("application/sparql-results+xml"))
+                return Answer("""{"head":{"vars":[]},"results":{"bindings":[]},"meta":{}}""", "application/sparql-results+json");
+
+            var results = string.Concat(rows.Select(r =>
+                $"<result><binding name='subject'><uri>{Wikidata}{r.Subject}</uri></binding>"
+                + $"<binding name='relation'><literal>{r.Relation}</literal></binding>"
+                + $"<binding name='object'><uri>{Wikidata}{r.Object}</uri></binding></result>"));
+            return Answer($"""
+                <sparql xmlns="http://www.w3.org/2005/sparql-results#"><head><variable name="subject"/>
+                <variable name="relation"/><variable name="object"/></head><results>{results}</results></sparql>
+                """, "application/sparql-results+xml");
+        }
+
+        private static HttpResponseMessage Answer(string body, string mediaType) =>
+            new(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, mediaType) };
+    }
+
+    private async Task<(WebApplicationFactory<Program> Host, HttpClient Client)> WithWikidataAsync(StubWikidata wikidata)
+    {
+        var host = api.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+            services.AddHttpClient(WikidataRelations.ClientName).ConfigurePrimaryHttpMessageHandler(() => wikidata)));
+        var client = host.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new("Bearer", await api.TokenForAsync("relations-owner"));
+        return (host, client);
+    }
+
+    private static async Task<(bool Available, List<string> Suggestions)> FromWikidataAsync(HttpClient client, string path)
+    {
+        var body = await client.GetFromJsonAsync<JsonElement>($"{path}/relation-suggestions?lang=en&source=wikidata");
+        return (body.GetProperty("available").GetBoolean(), body.GetProperty("suggestions").EnumerateArray()
+            .Select(s => $"{s.GetProperty("subjectLabel").GetString()} {s.GetProperty("relation").GetString()} "
+                         + $"{s.GetProperty("objectLabel").GetString()} {s.GetProperty("source").GetString()}")
+            .Order().ToList());
+    }
+
+    private static Task<HttpResponseMessage> AcceptFromWikidataAsync(
+        HttpClient client, string path, string subject, string relation, string @object) =>
+        client.PostAsJsonAsync($"{path}/relations", new
+        {
+            status = "accepted",
+            relations = new[] { new { subjectUri = subject, relation, objectUri = @object, source = "wikidata" } },
+        });
+
+    [SkippableFact]
+    public async Task Wikidata_relations_between_linked_terms_wait_for_a_decision()
+    {
+        Skip.IfNot(api.Available, api.SkipReason);
+        var (owner, path) = await CollectionAsync();
+        var child = await TermAsync(owner, path, "Triple store");
+        var parent = await TermAsync(owner, path, "Database");
+        var used = await TermAsync(owner, path, "Index");
+        var odd = await TermAsync(owner, path, "Private note");
+        foreach (var (term, entity) in new[] { (child, "Q100"), (parent, "Q200"), (used, "Q300"), (odd, "Q400x") })
+            (await LinkAsync(owner, path, term, entity)).EnsureSuccessStatusCode();
+
+        // A pair that is both hierarchical and related keeps only the hierarchy.
+        var wikidata = new StubWikidata(
+            ("Q100", "related", "Q200"), ("Q100", "broader", "Q200"), ("Q200", "related", "Q300"));
+        var (host, client) = await WithWikidataAsync(wikidata);
+        await using var _ = host;
+
+        var (available, suggested) = await FromWikidataAsync(client, path);
+
+        Assert.True(available);
+        Assert.Equal(["Database related Index wikidata", "Triple store broader Database wikidata"], suggested);
+        Assert.Empty(await SuggestionsAsync(client, path));
+        Assert.Empty(await EdgesAsync(client, path, child));
+        // Only identifiers of linked entities leave the service, never the user's words.
+        var sent = Assert.Single(wikidata.Requests);
+        Assert.Contains("entity/Q100>", sent);
+        Assert.DoesNotContain("Q400x", sent);
+        Assert.DoesNotContain("Triple store", sent);
+
+        (await AcceptFromWikidataAsync(client, path, child, "broader", parent)).EnsureSuccessStatusCode();
+        // Refused from the other side: "related" has no direction.
+        (await DecideAsync(client, path, "rejected", used, "related", parent)).EnsureSuccessStatusCode();
+
+        Assert.Empty((await FromWikidataAsync(client, path)).Suggestions);
+        Assert.Single(wikidata.Requests);
+        Assert.Equal(["broader Database concept asserted"], await EdgesAsync(client, path, child));
+        Assert.Contains("wasDerivedFrom vox:Wikidata", await client.GetStringAsync($"{path}/export?format=turtle"));
+    }
+
+    [SkippableFact]
+    public async Task A_Wikidata_outage_is_reported_and_nothing_is_credited_to_it()
+    {
+        Skip.IfNot(api.Available, api.SkipReason);
+        var (owner, path) = await CollectionAsync();
+        var child = await TermAsync(owner, path, "Triple store");
+        var parent = await TermAsync(owner, path, "Database");
+        (await LinkAsync(owner, path, child, "Q100")).EnsureSuccessStatusCode();
+        (await LinkAsync(owner, path, parent, "Q200")).EnsureSuccessStatusCode();
+
+        var (down, offline) = await WithWikidataAsync(new StubWikidata { Down = true });
+        await using var _ = down;
+        Assert.False((await FromWikidataAsync(offline, path)).Available);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable,
+            (await AcceptFromWikidataAsync(offline, path, child, "broader", parent)).StatusCode);
+        Assert.Empty(await EdgesAsync(offline, path, child));
+
+        // Wikidata answers but does not state it: the relation is the user's own.
+        var (up, online) = await WithWikidataAsync(new StubWikidata());
+        await using var __ = up;
+        (await AcceptFromWikidataAsync(online, path, child, "broader", parent)).EnsureSuccessStatusCode();
+        Assert.Equal(["broader Database concept asserted"], await EdgesAsync(online, path, child));
+        Assert.DoesNotContain("wasDerivedFrom", await online.GetStringAsync($"{path}/export?format=turtle"));
     }
 }

@@ -163,6 +163,7 @@ const dictionaries = {
     "error.search_text_too_long": "The search text is too long.",
     "error.unknown_filter": "That filter is not recognised.",
     "error.unknown_decision": "That decision is not recognised.",
+    "error.unknown_source": "That source is not recognised.",
     "error.nothing_to_change": "There was nothing to change.",
     "error.no_label": "A term needs at least one label.",
     "error.invalid_capture": "The captured page could not be read.",
@@ -172,6 +173,8 @@ const dictionaries = {
       "The data does not fit the vocabulary model, so nothing was stored.",
     "error.analysis_unavailable":
       "The analysis service is unavailable. Please try again shortly.",
+    "error.knowledge_source_unavailable":
+      "Wikidata does not respond, so nothing was saved. Please try again shortly.",
     "error.unexpected_error": "Something went wrong at the server.",
     violationsOne: "{count} validation violation",
     violationsFew: "{count} validation violations",
@@ -327,6 +330,7 @@ const dictionaries = {
     "error.search_text_too_long": "Textul căutat este prea lung.",
     "error.unknown_filter": "Filtrul nu este recunoscut.",
     "error.unknown_decision": "Decizia nu este recunoscută.",
+    "error.unknown_source": "Sursa nu este recunoscută.",
     "error.nothing_to_change": "Nu era nimic de modificat.",
     "error.no_label": "Un termen are nevoie de cel puțin o etichetă.",
     "error.invalid_capture": "Pagina capturată nu a putut fi citită.",
@@ -337,6 +341,8 @@ const dictionaries = {
       "Datele nu respectă modelul vocabularului, așa că nu s-a stocat nimic.",
     "error.analysis_unavailable":
       "Serviciul de analiză nu este disponibil. Reîncearcă în scurt timp.",
+    "error.knowledge_source_unavailable":
+      "Wikidata nu răspunde, așa că nu s-a salvat nimic. Reîncearcă în scurt timp.",
     "error.unexpected_error": "A apărut o eroare pe server.",
     violationsOne: "{count} încălcare de validare",
     violationsFew: "{count} încălcări de validare",

@@ -1,12 +1,13 @@
-import { Fragment, useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import * as api from "../api/client";
 import { useI18n, type MessageKey, errorMessage } from "../i18n";
 import { SharingPanel } from "./SharingPanel";
 import {
   ApiError,
-  type RelationSuggestion,
+  type RelationSuggestions as SuggestionList,
   type SearchResult,
   type SearchTermRow,
+  type SuggestionSource,
 } from "../api/types";
 import { collectionTitle, type OpenCollection } from "./Collections";
 import { ExpandableRow } from "./ExpandableRow";
@@ -17,6 +18,8 @@ import { MappingReview } from "./MappingReview";
 import { RelationSuggestions } from "./RelationSuggestions";
 import { RelationsPanel } from "./RelationsPanel";
 import { TermEditor } from "./TermEditor";
+
+const NO_SUGGESTIONS: SuggestionList = { available: true, suggestions: [] };
 
 const FILTERS: { value: string; label: MessageKey }[] = [
   { value: "any", label: "terms.filterAny" },
@@ -49,7 +52,9 @@ export function TermList({
   const [editing, setEditing] = useState<string | null>(null);
   const [linking, setLinking] = useState<string | null>(null);
   const [relating, setRelating] = useState<string | null>(null);
-  const [suggestions, setSuggestions] = useState<RelationSuggestion[]>([]);
+  const [fromTaxonomy, setFromTaxonomy] = useState(NO_SUGGESTIONS);
+  const [fromWikidata, setFromWikidata] = useState(NO_SUGGESTIONS);
+  const suggestionRequest = useRef(0);
   const [revision, setRevision] = useState(0);
   const [confirmingDelete, setConfirmingDelete] = useState<string | null>(null);
 
@@ -75,10 +80,18 @@ export function TermList({
 
   // Suggestions are an addition to this screen, so a failure to load them hides them
   // instead of replacing the term list with an error.
+  // Each source is shown as soon as it answers, because Wikidata is the slower one.
   const loadSuggestions = useCallback(async () => {
-    const found = await api.suggestRelations(collectionId, language).catch(() => []);
-    setSuggestions(found);
-    return found;
+    const request = ++suggestionRequest.current;
+    const load = async (source: SuggestionSource, show: (list: SuggestionList) => void) => {
+      const list = await api
+        .suggestRelations(collectionId, language, source)
+        .catch(() => ({ available: false, suggestions: [] }));
+      if (request === suggestionRequest.current) show(list);
+      return list.suggestions;
+    };
+    const found = await Promise.all([load("taxonomy", setFromTaxonomy), load("wikidata", setFromWikidata)]);
+    return found.flat();
   }, [collectionId, language]);
 
   useEffect(() => {
@@ -96,8 +109,12 @@ export function TermList({
     void reload();
     const found = await loadSuggestions();
     const uri = term.conceptUri;
-    if (found.some((s) => s.subjectUri === uri || s.objectUri === uri)) setRelating(uri);
+    // Unless another term was opened while the sources were answering.
+    if (found.some((s) => s.subjectUri === uri || s.objectUri === uri))
+      setRelating((current) => current ?? uri);
   }
+
+  const suggestions = [...fromTaxonomy.suggestions, ...fromWikidata.suggestions];
 
   async function remove(term: SearchTermRow) {
     try {
@@ -326,6 +343,7 @@ export function TermList({
                           term={term}
                           language={language}
                           suggestions={suggestions}
+                          wikidataDown={!fromWikidata.available}
                           revision={revision}
                           onChanged={relationsChanged}
                           onClose={() => setRelating(null)}

@@ -1,0 +1,22 @@
+# q32 — The terms of a collection that are linked to Wikidata, with their entities.
+#
+# Purpose: relation suggestions from Wikidata. Only a confirmed or manual link counts: a
+# term is never looked up there by name.
+#
+# Parameters: ?scheme (collection IRI), ?lang.
+#
+# Expected on the demo collection: 2 rows.
+
+PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+
+SELECT ?concept ?entity (MIN(?any) AS ?label)
+WHERE {
+  ?concept skos:inScheme ?scheme ;
+           skos:exactMatch ?entity ;
+           skos:prefLabel ?other .
+  FILTER (STRSTARTS(STR(?entity), "http://www.wikidata.org/entity/Q"))
+  OPTIONAL { ?concept skos:prefLabel ?wanted FILTER (lang(?wanted) = ?lang) }
+  BIND (STR(COALESCE(?wanted, ?other)) AS ?any)
+}
+GROUP BY ?concept ?entity
+ORDER BY ?label

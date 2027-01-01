@@ -168,6 +168,7 @@ public sealed class VoxVocabulary
          PREFIX rdf:     <{Ns.Rdf}>
          PREFIX rdfs:    <{Ns.Rdfs}>
          PREFIX xsd:     <{Ns.Xsd}>
+         PREFIX wdt:     <http://www.wikidata.org/prop/direct/>
 
          """;
 }

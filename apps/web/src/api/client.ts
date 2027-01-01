@@ -14,8 +14,9 @@ import {
   type Profile,
   type RecommendationResult,
   type RelationInput,
-  type RelationSuggestion,
+  type RelationSuggestions,
   type SearchResult,
+  type SuggestionSource,
   type TokenPair,
   type TopicPreference,
 } from "./types";
@@ -201,14 +202,14 @@ export function decideMapping(
 
 // -- relations between terms ------------------------------------------------
 
-export async function suggestRelations(
+export function suggestRelations(
   collectionId: string,
   lang: string,
-): Promise<RelationSuggestion[]> {
-  const body = await request<{ suggestions: RelationSuggestion[] }>(
-    `/api/v1/collections/${collectionId}/relation-suggestions?lang=${lang}`,
+  source: SuggestionSource,
+): Promise<RelationSuggestions> {
+  return request(
+    `/api/v1/collections/${collectionId}/relation-suggestions?lang=${lang}&source=${source}`,
   );
-  return body.suggestions;
 }
 
 export function decideRelations(
@@ -220,10 +221,11 @@ export function decideRelations(
     method: "POST",
     body: JSON.stringify({
       status,
-      relations: relations.map(({ subjectUri, relation, objectUri }) => ({
+      relations: relations.map(({ subjectUri, relation, objectUri, source }) => ({
         subjectUri,
         relation,
         objectUri,
+        source,
       })),
     }),
   });

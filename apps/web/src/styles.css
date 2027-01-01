@@ -614,6 +614,25 @@ button.link:disabled {
 .relations { list-style: none; padding: 0; margin: .5rem 0; }
 .relations > li { padding: .4rem 0; border-bottom: 1px solid var(--line); }
 
+.combobox { position: relative; flex: 1; min-width: 200px; }
+.combobox > input { width: 100%; height: 2.25rem; }
+.combobox-popup {
+  position: absolute;
+  z-index: 10;
+  top: calc(100% + .25rem);
+  left: 0;
+  right: 0;
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: 0 12px 32px -8px rgb(22 40 80 / .28);
+}
+.combobox ul { list-style: none; margin: 0; padding: 0; max-height: 15rem; overflow-y: auto; }
+.combobox li { padding: .35rem .55rem; cursor: pointer; overflow-wrap: anywhere; }
+.combobox li:hover, .combobox li[aria-selected="true"] { background: var(--accent-soft); color: var(--accent); }
+.combobox-popup > :is(p, .loading) { margin: .35rem .55rem; }
+
 /* The linking panel opens in a row of its own, directly under its term. */
 tr.expanded > td { border-bottom: 0; }
 tbody tr.expandable-row:hover { background: none; }
@@ -622,6 +641,8 @@ tbody tr.expandable-row:hover { background: none; }
 /* Containment keeps the panel's content from resizing the table's columns, which
    would shift the term rows around it as it opens. */
 .expandable { contain: inline-size; overflow: clip; transition: height .2s ease; }
+/* The panel clips its content so that it can slide; an open list has to reach past it. */
+.expandable:has([role="combobox"][aria-expanded="true"]) { overflow: visible; }
 .expandable-content { display: flow-root; white-space: normal; }
 .expandable-content > .card { border: 0; padding-inline: 0; margin: .25rem 0 .75rem; }
 
