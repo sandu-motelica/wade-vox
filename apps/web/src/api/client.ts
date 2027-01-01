@@ -123,15 +123,21 @@ export function listCollections(): Promise<CollectionSummary[]> {
   return request<CollectionSummary[]>("/api/v1/collections");
 }
 
+/** `language` is the one the title and the description are written in. */
 export function createCollection(
-  titleEn: string,
-  titleRo: string,
-  descriptionEn: string,
+  title: string,
+  description: string,
+  language: "en" | "ro",
 ): Promise<CreatedCollection> {
   return request<CreatedCollection>("/api/v1/collections", {
     method: "POST",
-    body: JSON.stringify({ titleEn, titleRo, descriptionEn }),
+    body: JSON.stringify({ [language === "ro" ? "titleRo" : "titleEn"]: title, description }),
   });
+}
+
+/** Removes the collection with everything in it, including its public page. */
+export function deleteCollection(collectionId: string): Promise<void> {
+  return request<void>(`/api/v1/collections/${collectionId}`, { method: "DELETE" });
 }
 
 // -- terms ------------------------------------------------------------------

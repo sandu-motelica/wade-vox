@@ -2,6 +2,7 @@
    is the thing, everything else gets out of its way. */
 
 :root {
+  color-scheme: light; /* like the dashboard, whatever the system theme */
   --bg: #ffffff;
   --surface: #ffffff;
   --fg: #16191d;
@@ -150,16 +151,4 @@ details.more[open] > summary::before { content: "▾ "; }
 @media (prefers-reduced-motion: reduce) {
   button { transition: none; }
   button:hover:not(:disabled), button:active:not(:disabled) { transform: none; }
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #1b1e21; --surface: #24282c; --fg: #e8eaed; --muted: #9aa3ab; --line: #343a40;
-    --accent: #7cb0e0; --accent-soft: #223243;
-  }
-  .primary { color: #11161b; }
-  .tag { background: #2a2f34; }
-  .message.ok { background: #1d3328; }
-  .message.bad { background: #3a2422; }
-  .contexts mark { background: #5a4c12; color: #f4edd0; }
 }

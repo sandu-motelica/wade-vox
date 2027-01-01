@@ -100,6 +100,23 @@ public class HttpEndpointTests
     }
 
     [SkippableFact]
+    public async Task A_collection_can_have_only_a_Romanian_title_and_its_description_follows_it()
+    {
+        Skip.IfNot(_api.Available, _api.SkipReason);
+        var client = await _api.ClientForAsync("validation-user");
+
+        var response = await client.PostAsync("/api/v1/collections",
+            Json("""{"titleRo":"Baze de date","description":"Note de curs"}"""));
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var created = await response.Content.ReadFromJsonAsync<JsonElement>();
+
+        var turtle = await client.GetStringAsync(
+            $"/api/v1/collections/{created.GetProperty("id").GetString()}/export?format=turtle");
+        Assert.Contains("\"Baze de date\"@ro", turtle);
+        Assert.Contains("\"Note de curs\"@ro", turtle);
+    }
+
+    [SkippableFact]
     public async Task Malformed_json_is_a_400_not_a_500()
     {
         Skip.IfNot(_api.Available, _api.SkipReason);

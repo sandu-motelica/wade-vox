@@ -30,6 +30,9 @@ public static class CollectionEndpoints
             var identity = await requestUser.IdentityAsync(ct);
             if (identity is null) return EndpointResults.Unauthenticated();
 
+            if (string.IsNullOrWhiteSpace(request.TitleEn) && string.IsNullOrWhiteSpace(request.TitleRo))
+                return EndpointResults.BadRequest("Invalid request", "titleEn or titleRo is required.");
+
             var created = await writer.CreateCollectionAsync(request, identity.Owner, ct);
             return Results.Created($"/api/v1/collections/{created.Id}", created);
         })
@@ -61,6 +64,19 @@ public static class CollectionEndpoints
         })
         .WithName("ListCollections")
         .WithSummary("The collections the caller owns, with their titles.");
+
+        app.MapDelete("/api/v1/collections/{collectionId}", async (
+            string collectionId, IRdfStore store, VoxVocabulary vocabulary, CollectionCatalog catalog,
+            RequestUser requestUser, CancellationToken ct) =>
+        {
+            var graph = await requestUser.ReadableCollectionGraphAsync(collectionId, ct);
+            if (graph is null) return EndpointResults.CollectionNotVisible(collectionId);
+
+            await store.DeleteCollectionAsync(vocabulary.Id(collectionId), graph, catalog.CatalogGraph, ct);
+            return Results.NoContent();
+        })
+        .WithName("DeleteCollection")
+        .WithSummary("Deletes a collection with its terms and withdraws its public page.");
 
         app.MapPost("/api/v1/collections/{collectionId}/concepts", async (
             string collectionId,

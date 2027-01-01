@@ -20,7 +20,7 @@ Source: [WADe project proposals](https://profs.info.uaic.ro/sabin.buraga/teach/c
 | V04 | Associate terms with a knowledge model | Ranked Wikidata and DBpedia candidates, confirmed or rejected by the user; any other IRI entered manually. Relations between terms, added by the user or suggested from the public taxonomy and from Wikidata | Done | `DisambiguationTests`, `TermManagementTests`, `RelationTests` |
 | V05 | Prototype focused on a specific domain | Learning & Research: dashboard, demo collection, public taxonomy of 717 computer science concepts | Done | `e2e_journeys.py`, `recommendation_e2e.py` |
 | V06 | Internationalization | Interfaces in English and Romanian, language fallback marked, diacritic-insensitive search | Done; term explanations are still in English | `check_error_codes.py`, `check_extension.py`, `SearchTextTests` |
-| V07 | Manage the extracted vocabularies | Create collections; search, edit, link, relate and delete terms; export in four RDF formats; publish | Done; collections cannot be renamed or deleted | `TermManagementTests`, `e2e_journeys.py`, `validate_linked_data.py` |
+| V07 | Manage the extracted vocabularies | Create and delete collections; search, edit, link, relate and delete terms; export in four RDF formats; publish | Done; collections cannot be renamed | `TermManagementTests`, `e2e_journeys.py`, `validate_linked_data.py` |
 
 ## General requirements
 

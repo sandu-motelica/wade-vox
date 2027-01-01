@@ -176,10 +176,9 @@ const en = {
   "collections.heading": "Collections",
   "collections.new": "New collection",
   "collections.newHint":
-    "A collection needs a title in both languages: it becomes a skos:ConceptScheme, and the model requires a label in each.",
-  "collections.titleEn": "Title (English)",
-  "collections.titleRo": "Title (Romanian)",
-  "collections.descriptionEn": "Description (English)",
+    "The title and the description are saved as English text, because that is the interface language.",
+  "collections.title": "Title",
+  "collections.description": "Description",
   "collections.create": "Create collection",
   "collections.creating": "Creating…",
   "collections.yours": "Your collections",
@@ -190,6 +189,7 @@ const en = {
   "collections.colCreated": "Created",
   "collections.loadFailed": "Could not load collections.",
   "collections.createFailed": "Could not create it.",
+  "collections.confirmDelete": "Delete this collection and all its terms? This cannot be undone.",
   "profile.heading": "Profile",
   "profile.stored":
     "What you declare here is stored as RDF in your own profile graph and read by the recommendation service. Nothing else reads it, and it holds no personal data, only topics and a language.",
@@ -528,10 +528,9 @@ const ro: Record<Key, string> = {
   "collections.heading": "Colecții",
   "collections.new": "Colecție nouă",
   "collections.newHint":
-    "O colecție are nevoie de un titlu în ambele limbi: devine un skos:ConceptScheme, iar modelul cere o etichetă în fiecare.",
-  "collections.titleEn": "Titlu (engleză)",
-  "collections.titleRo": "Titlu (română)",
-  "collections.descriptionEn": "Descriere (engleză)",
+    "Titlul și descrierea se salvează ca text în română, pentru că aceasta este limba interfeței.",
+  "collections.title": "Titlu",
+  "collections.description": "Descriere",
   "collections.create": "Creează colecția",
   "collections.creating": "Se creează…",
   "collections.yours": "Colecțiile tale",
@@ -542,6 +541,7 @@ const ro: Record<Key, string> = {
   "collections.colCreated": "Creată",
   "collections.loadFailed": "Colecțiile nu au putut fi încărcate.",
   "collections.createFailed": "Nu a putut fi creată.",
+  "collections.confirmDelete": "Ștergi colecția cu toți termenii ei? Acțiunea nu poate fi anulată.",
   "profile.heading": "Profil",
   "profile.stored":
     "Ceea ce declari aici este stocat ca RDF în propriul tău graf de profil și citit de serviciul de recomandări. Nimic altceva nu îl citește și nu conține date personale, doar subiecte și o limbă.",

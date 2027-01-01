@@ -18,8 +18,8 @@ export interface CollectionSummary {
 export interface CreatedCollection {
   id: string;
   uri: string;
-  titleEn: string;
-  titleRo: string;
+  /** The title by language tag. */
+  titles: { en?: string; ro?: string };
 }
 
 export type MappingStatus = "Candidate" | "Confirmed" | "Rejected" | "Manual";

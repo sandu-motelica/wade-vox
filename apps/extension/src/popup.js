@@ -226,7 +226,7 @@ ui.createCollection.addEventListener('click', async () => {
 
   ui.createCollection.disabled = true;
   try {
-    const created = await api.createCollection(title, null);
+    const created = await api.createCollection(title, language());
     await saveSettings({ collectionId: created.id });
     ui.newCollectionTitle.value = '';
     await loadCollections(created.id);

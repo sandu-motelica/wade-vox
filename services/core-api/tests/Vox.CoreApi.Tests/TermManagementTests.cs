@@ -4,6 +4,9 @@ using System.Text.Json;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Vox.CoreApi.External;
+using Vox.CoreApi.Rdf;
+using Vox.CoreApi.Security;
+using Vox.CoreApi.Semantic;
 using Xunit;
 
 namespace Vox.CoreApi.Tests;
@@ -37,7 +40,7 @@ public sealed class TermManagementTests
         {
             titleEn = "Term management fixture",
             titleRo = "Fixtura pentru gestionarea termenilor",
-            descriptionEn = "Created by the term-management tests.",
+            description = "Created by the term-management tests.",
         });
         created.EnsureSuccessStatusCode();
         var collectionId = (await created.Content.ReadFromJsonAsync<JsonElement>())
@@ -267,6 +270,41 @@ public sealed class TermManagementTests
         var turtle = await export.Content.ReadAsStringAsync();
 
         Assert.DoesNotContain("Q33002955", turtle);
+    }
+
+    [SkippableFact]
+    public async Task Deleting_a_collection_removes_all_of_it_and_only_for_its_owner()
+    {
+        Skip.IfNot(_api.Available, _api.SkipReason);
+        var (client, collection, concept, _) = await SeedAsync();
+        var (_, kept, _, _) = await SeedAsync();
+        var path = $"/api/v1/collections/{collection}";
+        (await client.PutAsJsonAsync($"{path}/visibility", new { visibility = "public" }))
+            .EnsureSuccessStatusCode();
+
+        // Looked up in the store itself: its own graph, and the catalog entry that
+        // records who owns it and that it is published.
+        var store = _api.Services.GetRequiredService<IRdfStore>();
+        var vocabulary = _api.Services.GetRequiredService<VoxVocabulary>();
+        var catalog = _api.Services.GetRequiredService<CollectionCatalog>();
+        async Task<(bool Graph, bool Catalog)> StoredAsync() => (
+            await store.AskAsync("ASK { ?s ?p ?o }", SparqlParameters.Empty,
+                GraphScope.Of(vocabulary.GraphForCollection(collection))),
+            await store.AskAsync("ASK { ?collection ?p ?o }",
+                SparqlParameters.Empty.WithUri("collection", vocabulary.Id(collection)), catalog.CatalogScope));
+
+        var stranger = await _api.ClientForAsync(Stranger);
+        Assert.Equal(HttpStatusCode.NotFound, (await stranger.DeleteAsync(path)).StatusCode);
+        Assert.Equal((true, true), await StoredAsync());
+
+        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync(path)).StatusCode);
+        Assert.Equal((false, false), await StoredAsync());
+        Assert.Equal(HttpStatusCode.NotFound, (await client.DeleteAsync(path)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await _api.CreateClient().GetAsync($"/id/concept/{concept}")).StatusCode);
+
+        // The owner's other collection is untouched.
+        Assert.Equal(2, (await Search(client, kept)).GetProperty("total").GetInt32());
     }
 
     // -- mapping decisions ---------------------------------------------------

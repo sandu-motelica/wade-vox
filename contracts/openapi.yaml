@@ -230,13 +230,11 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/CreateCollectionRequest' }
             examples:
-              bilingual:
-                summary: A collection titled in both supported languages
+              romanian:
+                summary: A collection titled in Romanian
                 value:
-                  titleEn: Web Knowledge
                   titleRo: Cunoștințe web
-                  description: Vocabulary built while reading Semantic Web documentation.
-                  ownerIdentifier: demo-alice
+                  description: Vocabular construit din documentația despre Web Semantic.
       responses:
         '201':
           description: Created.
@@ -249,6 +247,25 @@ paths:
               schema: { $ref: '#/components/schemas/Collection' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '422': { $ref: '#/components/responses/ShaclRejected' }
+
+  /api/v1/collections/{collectionId}:
+    delete:
+      tags: [Collections]
+      operationId: deleteCollection
+      summary: Deletes a collection and everything in it.
+      description: |
+        Removes the collection's named graph — terms, mentions, relations, mappings and
+        derived triples — and its catalog entry, so a published collection stops
+        resolving. Both happen in one SPARQL update. It cannot be undone.
+
+        The owner's profile is not part of the collection and is kept.
+      parameters:
+        - $ref: '#/components/parameters/CollectionId'
+      responses:
+        '204':
+          description: Deleted.
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
 
   /api/v1/collections/{collectionId}/concepts:
     post:
@@ -1844,18 +1861,19 @@ components:
 
     CreateCollectionRequest:
       type: object
-      required: [titleEn, ownerIdentifier]
+      description: |
+        At least one title is required, in either language. The owner is the caller and
+        cannot be set here.
+      anyOf:
+        - required: [titleEn]
+        - required: [titleRo]
       properties:
-        titleEn: { type: string, minLength: 1, maxLength: 200 }
+        titleEn: { type: [string, 'null'], maxLength: 200 }
         titleRo: { type: [string, 'null'], maxLength: 200 }
-        description: { type: [string, 'null'], maxLength: 1000 }
-        ownerIdentifier:
-          type: string
-          minLength: 1
-          maxLength: 100
-          description: |
-            Pseudonymous identifier. Must not be an email address or any other personal
-            datum: the SHACL PersonShape refuses `schema:email` and `schema:telephone`.
+        description:
+          type: [string, 'null']
+          maxLength: 1000
+          description: Stored in the language of the title, or in English when there are two.
 
     Collection:
       type: object

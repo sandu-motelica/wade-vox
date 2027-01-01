@@ -13,9 +13,12 @@ namespace Vox.CoreApi.Models;
 /// would let any caller create a collection in someone else's name and then read it
 /// back by claiming that name, because ownership is what the read scope is built
 /// from.
+///
+/// One title is enough, in either language: it is a name, not a term of the
+/// vocabulary. The endpoint refuses a request with neither.
 /// </summary>
 public sealed record CreateCollectionRequest(
-    [property: Required, MinLength(1), MaxLength(200)] string TitleEn,
+    [property: MaxLength(200)] string? TitleEn,
     [property: MaxLength(200)] string? TitleRo,
     [property: MaxLength(1000)] string? Description);
 

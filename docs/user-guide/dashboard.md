@@ -37,9 +37,11 @@ The dashboard is where you review, edit, link and publish the vocabulary capture
 
 1. **Choose the interface language.** The switch between English and Romanian is on the sign-in screen and in the page header.
 2. **Create an account.** Use a pseudonym, not an email address, and a password of at least 12 characters. A lost password cannot be recovered.
-3. **Create a collection.** Give it a title in English and in Romanian.
+3. **Create a collection.** Give it a title, in the language of the interface.
 4. **Capture a page** with the browser extension, signed in with the same account.
 5. **Open the collection** to review its terms.
+
+**Delete** in the list of collections removes a collection with all its terms, and its public link stops working. It asks for confirmation and cannot be undone.
 
 ## Work with terms
 

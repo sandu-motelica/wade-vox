@@ -61,7 +61,8 @@ def main():
     paths = yaml.safe_load(CONTRACT.read_text(encoding="utf-8"))["paths"]
     operations = sorted(
         ((method, path) for path, item in paths.items() for method in item if method in METHODS),
-        key=lambda operation: METHODS.index(operation[0]))
+        # Deeper paths first, so that deleting the collection comes after what it holds.
+        key=lambda operation: (METHODS.index(operation[0]), -operation[1].count("/")))
 
     failed = []
     for method, path in operations:

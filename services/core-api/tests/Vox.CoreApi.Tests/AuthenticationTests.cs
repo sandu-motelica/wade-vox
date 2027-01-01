@@ -275,7 +275,7 @@ public sealed class AuthenticationTests
         {
             titleEn = "Credential leak probe",
             titleRo = "Verificare scurgere credentiale",
-            descriptionEn = "Checks that an account cannot be read through a collection.",
+            description = "Checks that an account cannot be read through a collection.",
         });
         created.EnsureSuccessStatusCode();
         var id = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString();

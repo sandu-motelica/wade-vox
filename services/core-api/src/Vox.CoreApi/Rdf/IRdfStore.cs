@@ -113,6 +113,13 @@ public interface IRdfStore
     Task DeleteConceptAsync(Uri concept, Uri namedGraph, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Removes a collection completely: its named graph, and everything the catalog
+    /// states about it, in a single update.
+    /// </summary>
+    Task DeleteCollectionAsync(Uri collection, Uri collectionGraph, Uri catalogGraph,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Removes every triple in a graph that a rule produced, together with the
     /// reifications that marked it, and reports how many plain triples went.
     ///

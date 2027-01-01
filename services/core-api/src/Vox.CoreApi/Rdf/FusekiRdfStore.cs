@@ -309,6 +309,24 @@ public sealed class FusekiRdfStore : IRdfStore
             concept, namedGraph);
     }
 
+    public async Task DeleteCollectionAsync(
+        Uri collection, Uri collectionGraph, Uri catalogGraph, CancellationToken cancellationToken = default)
+    {
+        // One update request is one transaction, so there is no state in which the
+        // collection is still listed but empty, or gone from the list but still stored.
+        var command = new SparqlParameterizedString("""
+            DELETE WHERE { GRAPH @catalog { @collection ?p ?o } };
+            DROP SILENT GRAPH @graph
+            """);
+        command.SetUri("catalog", catalogGraph);
+        command.SetUri("collection", collection);
+        command.SetUri("graph", collectionGraph);
+
+        await UpdateClient().UpdateAsync(command.ToString(), cancellationToken);
+
+        _logger.LogInformation("Deleted collection {Collection} and {Graph}", collection, collectionGraph);
+    }
+
     public async Task ReplaceSubjectAsync(
         Uri subject, IGraph replacement, Uri namedGraph, IGraph? withdrawn = null,
         CancellationToken cancellationToken = default)

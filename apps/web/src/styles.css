@@ -8,6 +8,7 @@
  */
 
 :root {
+  color-scheme: light; /* whatever the system theme */
   --ink: #16191d;
   --ink-soft: #4a5260;
   --line: #d9dee6;

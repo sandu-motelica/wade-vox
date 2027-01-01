@@ -68,6 +68,10 @@ public sealed class VocabularyWriteService
         var collectionUri = _vocabulary.Id(localName);
         var created = DateTimeOffset.UtcNow;
 
+        var titles = new Dictionary<string, string>();
+        if (!string.IsNullOrWhiteSpace(request.TitleEn)) titles["en"] = request.TitleEn;
+        if (!string.IsNullOrWhiteSpace(request.TitleRo)) titles["ro"] = request.TitleRo;
+
         var graph = new Graph();
         _vocabulary.ApplyPrefixes(graph);
         var f = graph;
@@ -77,16 +81,14 @@ public sealed class VocabularyWriteService
 
         graph.Assert(collection, f.CreateUriNode(new Uri(Ns.Rdf + "type")),
             f.CreateUriNode(new Uri(Ns.Skos + "ConceptScheme")));
-        graph.Assert(collection, f.CreateUriNode(new Uri(Ns.Dcterms + "title")),
-            f.CreateLiteralNode(request.TitleEn, "en"));
-
-        if (!string.IsNullOrWhiteSpace(request.TitleRo))
+        foreach (var (language, title) in titles)
             graph.Assert(collection, f.CreateUriNode(new Uri(Ns.Dcterms + "title")),
-                f.CreateLiteralNode(request.TitleRo, "ro"));
+                f.CreateLiteralNode(title, language));
 
+        // In the language of the title; English when there are two.
         if (!string.IsNullOrWhiteSpace(request.Description))
             graph.Assert(collection, f.CreateUriNode(new Uri(Ns.Dcterms + "description")),
-                f.CreateLiteralNode(request.Description, "en"));
+                f.CreateLiteralNode(request.Description, titles.ContainsKey("en") ? "en" : "ro"));
 
         graph.Assert(collection, f.CreateUriNode(new Uri(Ns.Dcterms + "created")),
             f.CreateLiteralNode(created.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'"),
@@ -119,9 +121,6 @@ public sealed class VocabularyWriteService
         _logger.LogInformation(
             "Created collection {CollectionUri} in {Graph} for {OwnerUri}",
             collectionUri, collectionGraph, ownerUri);
-
-        var titles = new Dictionary<string, string> { ["en"] = request.TitleEn };
-        if (!string.IsNullOrWhiteSpace(request.TitleRo)) titles["ro"] = request.TitleRo!;
 
         return new CollectionResponse(localName, collectionUri.AbsoluteUri, titles,
             request.Description, created, 0);

@@ -27,9 +27,9 @@ export function Collections({ onOpen }: { onOpen: (collection: OpenCollection) =
   const [collections, setCollections] = useState<CollectionSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
-  const [titleEn, setTitleEn] = useState("");
-  const [titleRo, setTitleRo] = useState("");
+  const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
+  const [confirmingDelete, setConfirmingDelete] = useState<string | null>(null);
 
   async function reload() {
     setError(null);
@@ -50,16 +50,26 @@ export function Collections({ onOpen }: { onOpen: (collection: OpenCollection) =
     setCreating(true);
     setError(null);
     try {
-      const made = await api.createCollection(titleEn.trim(), titleRo.trim(), description.trim());
-      setTitleEn("");
-      setTitleRo("");
+      const made = await api.createCollection(title.trim(), description.trim(), language);
+      setTitle("");
       setDescription("");
       await reload();
-      onOpen(made);
+      onOpen({ id: made.id, titleEn: made.titles.en ?? null, titleRo: made.titles.ro ?? null });
     } catch (failure) {
       setError(failure instanceof ApiError ? errorMessage(t, failure) : t("collections.createFailed"));
     } finally {
       setCreating(false);
+    }
+  }
+
+  async function remove(id: string) {
+    // Closed first, so the button cannot be pressed a second time.
+    setConfirmingDelete(null);
+    try {
+      await api.deleteCollection(id);
+      await reload();
+    } catch (failure) {
+      setError(failure instanceof ApiError ? errorMessage(t, failure) : t("terms.deleteFailed"));
     }
   }
 
@@ -73,18 +83,12 @@ export function Collections({ onOpen }: { onOpen: (collection: OpenCollection) =
         <h2>{t("collections.new")}</h2>
         <p className="muted small">{t("collections.newHint")}</p>
         <form className="stack" onSubmit={create}>
-          <div className="row">
-            <label className="stack small" style={{ flex: 1, minWidth: 220 }}>
-              {t("collections.titleEn")}
-              <input value={titleEn} onChange={(e) => setTitleEn(e.target.value)} required maxLength={200} />
-            </label>
-            <label className="stack small" style={{ flex: 1, minWidth: 220 }}>
-              {t("collections.titleRo")}
-              <input value={titleRo} onChange={(e) => setTitleRo(e.target.value)} required maxLength={200} />
-            </label>
-          </div>
           <label className="stack small">
-            {t("collections.descriptionEn")}
+            {t("collections.title")}
+            <input value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={200} />
+          </label>
+          <label className="stack small">
+            {t("collections.description")}
             <input value={description} onChange={(e) => setDescription(e.target.value)} maxLength={1000} />
           </label>
           <div>
@@ -108,6 +112,7 @@ export function Collections({ onOpen }: { onOpen: (collection: OpenCollection) =
                 <tr>
                   <th scope="col">{t("collections.colCollection")}</th>
                   <th scope="col">{t("collections.colCreated")}</th>
+                  <th scope="col" />
                 </tr>
               </thead>
               <tbody>
@@ -129,6 +134,26 @@ export function Collections({ onOpen }: { onOpen: (collection: OpenCollection) =
                         <code className="small muted">{id}</code>
                       </td>
                       <td className="small muted">{c.created?.slice(0, 10) ?? "-"}</td>
+                      {/* A click here is about deleting, not about opening the collection. */}
+                      <td onClick={(e) => e.stopPropagation()}>
+                        <span className="row term-actions">
+                          {confirmingDelete === id ? (
+                            <>
+                              <span className="small">{t("collections.confirmDelete")}</span>
+                              <button className="danger small" onClick={() => void remove(id)}>
+                                {t("terms.delete")}
+                              </button>
+                              <button className="small" onClick={() => setConfirmingDelete(null)}>
+                                {t("terms.keep")}
+                              </button>
+                            </>
+                          ) : (
+                            <button className="danger small" onClick={() => setConfirmingDelete(id)}>
+                              {t("terms.delete")}
+                            </button>
+                          )}
+                        </span>
+                      </td>
                     </tr>
                   );
                 })}

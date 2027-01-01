@@ -151,10 +151,10 @@ export const api = {
 
   listCollections: () => request('/api/v1/collections'),
 
-  createCollection: (titleEn, titleRo) =>
+  createCollection: (title, language) =>
     request('/api/v1/collections', {
       method: 'POST',
-      body: JSON.stringify({ titleEn, titleRo: titleRo || null, description: null }),
+      body: JSON.stringify({ [language === 'ro' ? 'titleRo' : 'titleEn']: title }),
     }),
 
   extract: (capture, language, limit, minScore) =>
