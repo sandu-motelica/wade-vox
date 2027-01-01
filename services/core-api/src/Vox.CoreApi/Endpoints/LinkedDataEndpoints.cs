@@ -293,7 +293,8 @@ public static class LinkedDataEndpoints
                 // The view draws an inferred edge differently from an asserted one. A
                 // derived link that looks identical to one the user drew is a link
                 // nobody can audit.
-                Inferred: Text(row, "inferred") is "true")).ToList();
+                Inferred: Text(row, "inferred") is "true",
+                Origin: Text(row, "origin") is { Length: > 0 } origin ? origin : null)).ToList();
 
             // Every row carries the same centre label; take it from the first.
             var label = results.Results.Count > 0 ? Text(results.Results[0], "conceptLabel") : "";
@@ -424,8 +425,10 @@ public static class LinkedDataEndpoints
 public sealed record VisibilityRequest(string Visibility);
 
 /// <summary>One edge of the knowledge-graph view.</summary>
+/// <param name="Origin">The dataset the relation was taken from; null when a person stated it.</param>
 public sealed record GraphEdge(
-    string Source, string Edge, string Target, string TargetLabel, string TargetKind, bool Inferred);
+    string Source, string Edge, string Target, string TargetLabel, string TargetKind, bool Inferred,
+    string? Origin);
 
 public sealed record ConceptGraph(
     string Concept, string Label, string Language, IReadOnlyList<GraphEdge> Edges);

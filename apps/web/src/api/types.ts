@@ -183,6 +183,23 @@ export interface GraphEdge {
   targetKind: "concept" | "page";
   /** True when a rule derived this edge rather than a person asserting it. */
   inferred: boolean;
+  /** The dataset the relation was taken from, or null when a person stated it. */
+  origin: string | null;
+}
+
+export type RelationKind = "broader" | "narrower" | "related";
+
+export interface RelationInput {
+  subjectUri: string;
+  relation: RelationKind;
+  objectUri: string;
+}
+
+export interface RelationSuggestion extends RelationInput {
+  subjectLabel: string;
+  objectLabel: string;
+  /** True when a term was matched to the taxonomy by name rather than by a link. */
+  matchedByName: boolean;
 }
 
 export interface ConceptGraph {

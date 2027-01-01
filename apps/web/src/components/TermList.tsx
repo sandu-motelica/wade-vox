@@ -2,13 +2,20 @@ import { Fragment, useCallback, useEffect, useState } from "react";
 import * as api from "../api/client";
 import { useI18n, type MessageKey, errorMessage } from "../i18n";
 import { SharingPanel } from "./SharingPanel";
-import { ApiError, type SearchResult, type SearchTermRow } from "../api/types";
+import {
+  ApiError,
+  type RelationSuggestion,
+  type SearchResult,
+  type SearchTermRow,
+} from "../api/types";
 import { collectionTitle, type OpenCollection } from "./Collections";
 import { ExpandableRow } from "./ExpandableRow";
 import { Icon } from "./Icon";
 import { Loading } from "./Loading";
 import { Reveal } from "./Reveal";
 import { MappingReview } from "./MappingReview";
+import { RelationSuggestions } from "./RelationSuggestions";
+import { RelationsPanel } from "./RelationsPanel";
 import { TermEditor } from "./TermEditor";
 
 const FILTERS: { value: string; label: MessageKey }[] = [
@@ -41,6 +48,9 @@ export function TermList({
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [linking, setLinking] = useState<string | null>(null);
+  const [relating, setRelating] = useState<string | null>(null);
+  const [suggestions, setSuggestions] = useState<RelationSuggestion[]>([]);
+  const [revision, setRevision] = useState(0);
   const [confirmingDelete, setConfirmingDelete] = useState<string | null>(null);
 
   const reload = useCallback(async () => {
@@ -63,11 +73,39 @@ export function TermList({
     return () => clearTimeout(timer);
   }, [reload]);
 
+  // Suggestions are an addition to this screen, so a failure to load them hides them
+  // instead of replacing the term list with an error.
+  const loadSuggestions = useCallback(async () => {
+    const found = await api.suggestRelations(collectionId, language).catch(() => []);
+    setSuggestions(found);
+    return found;
+  }, [collectionId, language]);
+
+  useEffect(() => {
+    void loadSuggestions();
+  }, [loadSuggestions]);
+
+  function relationsChanged() {
+    setRevision((current) => current + 1);
+    void loadSuggestions();
+  }
+
+  /** A new link can reveal relations to other terms, so those are offered right away. */
+  async function linkDecided(term: SearchTermRow) {
+    setLinking(null);
+    void reload();
+    const found = await loadSuggestions();
+    const uri = term.conceptUri;
+    if (found.some((s) => s.subjectUri === uri || s.objectUri === uri)) setRelating(uri);
+  }
+
   async function remove(term: SearchTermRow) {
     try {
       await api.deleteConcept(collectionId, api.localName(term.conceptUri));
       setConfirmingDelete(null);
       if (linking === term.conceptUri) setLinking(null);
+      if (relating === term.conceptUri) setRelating(null);
+      relationsChanged();
       await reload();
     } catch (failure) {
       setError(failure instanceof ApiError ? errorMessage(t, failure) : t("terms.deleteFailed"));
@@ -124,7 +162,19 @@ export function TermList({
         </div>
       </div>
 
-      <SharingPanel collectionId={collectionId} />
+      <SharingPanel collectionId={collectionId} revision={revision} />
+
+      {suggestions.length > 0 && (
+        <div className="card">
+          <h2>{t("rel.suggestions")}</h2>
+          <p className="muted small">{t("rel.suggestionsIntro")}</p>
+          <RelationSuggestions
+            collectionId={collectionId}
+            suggestions={suggestions}
+            onChanged={relationsChanged}
+          />
+        </div>
+      )}
 
       <div className="card terms-card">
         <Reveal loading={result === null && !error}>
@@ -154,10 +204,11 @@ export function TermList({
                   const isEditing = editing === term.conceptUri;
                   const isConfirming = confirmingDelete === term.conceptUri;
                   const isLinking = linking === term.conceptUri;
+                  const isRelating = relating === term.conceptUri;
 
                   return (
                     <Fragment key={term.conceptUri}>
-                      <tr className={isLinking ? "expanded" : undefined}>
+                      <tr className={isLinking || isRelating ? "expanded" : undefined}>
                         <td style={{ minWidth: 220 }}>
                           {isEditing ? (
                             <TermEditor
@@ -165,6 +216,7 @@ export function TermList({
                               term={term}
                               onDone={() => {
                                 setEditing(null);
+                                relationsChanged();
                                 void reload();
                               }}
                               onCancel={() => setEditing(null)}
@@ -226,9 +278,22 @@ export function TermList({
                               <button
                                 className="small"
                                 aria-expanded={isLinking}
-                                onClick={() => setLinking(isLinking ? null : term.conceptUri)}
+                                onClick={() => {
+                                  setRelating(null);
+                                  setLinking(isLinking ? null : term.conceptUri);
+                                }}
                               >
                                 {t("terms.link")}
+                              </button>
+                              <button
+                                className="small"
+                                aria-expanded={isRelating}
+                                onClick={() => {
+                                  setLinking(null);
+                                  setRelating(isRelating ? null : term.conceptUri);
+                                }}
+                              >
+                                {t("terms.relations")}
                               </button>
                               <button
                                 className="small"
@@ -251,11 +316,19 @@ export function TermList({
                           collectionId={collectionId}
                           term={term}
                           language={language}
-                          onDecided={() => {
-                            setLinking(null);
-                            void reload();
-                          }}
+                          onDecided={() => void linkDecided(term)}
                           onClose={() => setLinking(null)}
+                        />
+                      </ExpandableRow>
+                      <ExpandableRow open={isRelating} columns={4}>
+                        <RelationsPanel
+                          collectionId={collectionId}
+                          term={term}
+                          language={language}
+                          suggestions={suggestions}
+                          revision={revision}
+                          onChanged={relationsChanged}
+                          onClose={() => setRelating(null)}
                         />
                       </ExpandableRow>
                     </Fragment>

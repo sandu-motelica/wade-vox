@@ -13,7 +13,14 @@ import { Reveal } from "./Reveal";
  * They share a panel because they share a subject and an audience, not because they
  * are related: publishing is a privacy decision, reasoning is a data decision.
  */
-export function SharingPanel({ collectionId }: { collectionId: string }) {
+export function SharingPanel({
+  collectionId,
+  revision,
+}: {
+  collectionId: string;
+  /** Changes whenever the collection's relations do, so the reasoning figures follow. */
+  revision: number;
+}) {
   const { t } = useI18n();
 
   const [share, setShare] = useState<ShareState | null>(null);
@@ -38,7 +45,7 @@ export function SharingPanel({ collectionId }: { collectionId: string }) {
 
   useEffect(() => {
     void load();
-  }, [load]);
+  }, [load, revision]);
 
   async function toggle() {
     if (share === null) return;

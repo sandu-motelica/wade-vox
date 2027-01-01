@@ -236,6 +236,8 @@ def probe_isolation(core: str) -> None:
          f"{core}/api/v1/collections/{cid}/concepts/{secret}/candidates?lang=en", None),
         ("the provenance report", "GET",
          f"{core}/api/v1/collections/{cid}/provenance?lang=en", None),
+        ("relation suggestions", "GET",
+         f"{core}/api/v1/collections/{cid}/relation-suggestions?lang=en", None),
     ]
     leaked = []
     for what, method, url, body in reads:
@@ -258,6 +260,9 @@ def probe_isolation(core: str) -> None:
           "terms": [{"label": "intrusion", "language": "en", "score": 0.9}]}),
         ("publish it", "PUT", f"{core}/api/v1/collections/{cid}/visibility",
          {"visibility": "public"}),
+        ("add a relation", "POST", f"{core}/api/v1/collections/{cid}/relations",
+         {"status": "accepted", "relations": [{"subjectUri": f"{ID}{secret}", "relation": "related",
+                                               "objectUri": f"{ID}other"}]}),
         ("run reasoning on it", "POST", f"{core}/api/v1/collections/{cid}/inferences", None),
         ("decide a mapping", "POST",
          f"{core}/api/v1/collections/{cid}/concepts/{secret}/mappings",

@@ -432,6 +432,15 @@ graph, here or anywhere else."""@en ;
     rdfs:domain rdf:Statement ;
     rdfs:range xsd:dateTime .
 
+vox:rejectedAt a owl:DatatypeProperty ;
+    rdfs:label "rejected at"@en , "respins la"@ro ;
+    rdfs:comment """Marks a reified statement as a suggested relation that a person refused,
+and when. The relation itself is not in the graph. The record is kept so that the same
+suggestion is not made again, and it is never exported."""@en ;
+    rdfs:domain rdf:Statement ;
+    rdfs:range xsd:dateTime ;
+    rdfs:isDefinedBy vox: .
+
 vox:inferredBy a owl:ObjectProperty ;
     rdfs:label "inferred by"@en , "inferat de"@ro ;
     rdfs:comment """Links a reified inferred statement to the rule that produced it.

@@ -609,6 +609,16 @@ voxsh:AssertedStatementShape
         sh:message "A hand-asserted statement names at most one agent."@en ;
     ] .
 
+voxsh:RejectedStatementShape
+    a sh:NodeShape ;
+    sh:targetSubjectsOf vox:rejectedAt ;
+    rdfs:label "A rejected relation is fully reified and attributed"@en ;
+    sh:property [ sh:path rdf:subject   ; sh:minCount 1 ; sh:maxCount 1 ; sh:nodeKind sh:IRI ] ;
+    sh:property [ sh:path rdf:predicate ; sh:minCount 1 ; sh:maxCount 1 ; sh:nodeKind sh:IRI ] ;
+    sh:property [ sh:path rdf:object    ; sh:minCount 1 ; sh:maxCount 1 ; sh:nodeKind sh:IRI ] ;
+    sh:property [ sh:path vox:rejectedAt ; sh:maxCount 1 ; sh:datatype xsd:dateTime ] ;
+    sh:property [ sh:path prov:wasAttributedTo ; sh:minCount 1 ; sh:maxCount 1 ; sh:nodeKind sh:IRI ] .
+
 voxsh:InferredStatementShape
     a sh:NodeShape ;
     sh:targetSubjectsOf vox:inferredBy ;

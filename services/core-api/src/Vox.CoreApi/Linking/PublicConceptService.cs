@@ -9,11 +9,13 @@ namespace Vox.CoreApi.Linking;
 /// Adds a concept of the public taxonomy to a user's collection.
 ///
 /// The collection gets its own concept, with the labels and definitions in both
-/// languages, linked to the same external entity. The client sends only the IRI, so
+/// languages, linked to the same external entity, and related to the terms already there
+/// that are linked to the taxonomy's neighbouring entities. The client sends only the IRI, so
 /// what is stored always comes from the taxonomy.
 /// </summary>
 public sealed class PublicConceptService(
-    IRdfStore store, VoxVocabulary vocabulary, VocabularyWriteService writer, MappingService mappings)
+    IRdfStore store, VoxVocabulary vocabulary, VocabularyWriteService writer, MappingService mappings,
+    RelationService relations)
 {
     /// <summary>Returns null when the taxonomy has no such concept.</summary>
     public async Task<ConceptResponse?> AddToCollectionAsync(
@@ -30,7 +32,7 @@ public sealed class PublicConceptService(
             .Where(alt => !labels.Any(l => l.Value.Equals(alt.Value, StringComparison.OrdinalIgnoreCase)))
             .ToList();
 
-        return await writer.CreateConceptAsync(
+        var created = await writer.CreateConceptAsync(
             collectionId,
             new CreateConceptRequest(
                 labels, alternatives, Literals(source, publicConcept, "definition"), null, null),
@@ -44,6 +46,10 @@ public sealed class PublicConceptService(
                         new MappingDecision(entity.Uri.AbsoluteUri, MappingStatus.Manual, "Wikidata", null), owner);
                 }
             });
+
+        await relations.RelateCopiedConceptAsync(
+            collectionId, vocabulary.GraphForCollection(collectionId), created.Uri, owner, cancellationToken);
+        return created;
     }
 
     private static List<LabelInput> Literals(IGraph graph, Uri subject, string property) =>

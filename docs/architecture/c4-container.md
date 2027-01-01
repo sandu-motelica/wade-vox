@@ -62,11 +62,11 @@ Update endpoint is never exposed through the reverse proxy.
 
 | Container | Main responsibilities |
 |---|---|
-| Triple store | Persistent RDF storage. The 29 queries and 4 inference rules are files under `semantic/`, included in the Core API image |
+| Triple store | Persistent RDF storage. The 31 queries and 4 inference rules are files under `semantic/`, included in the Core API image |
 | Core API | Authentication, collections, terms, extraction, entity linking, export, publication, reasoning, profiles and rate limiting |
 | NLP service | Language detection and term extraction with spaCy models for English and Romanian. It has no published port, no credentials and no address for the store |
 | Browser extension | Captures the page or the selection, shows the extracted terms and saves the chosen ones. Interface in English and Romanian |
-| Dashboard | Collections, term review, entity linking, knowledge graph, sharing, reasoning, recommendations and profile. Interface in English and Romanian |
+| Dashboard | Collections, term review, entity linking, relations between terms, knowledge graph, sharing, reasoning, recommendations and profile. Interface in English and Romanian |
 | Recommendation service | Ranks concepts by content, profile and behavior, and explains each score |
 
 The dashboard is not in Docker Compose. It runs through Vite during development, and its production hosting is not configured yet.

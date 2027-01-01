@@ -121,6 +121,7 @@ builder.Services.AddSingleton<ExtractionService>();
 // and the HTTP clients live in the adapters it composes.
 builder.Services.AddSingleton<DisambiguationService>();
 builder.Services.AddSingleton<MappingService>();
+builder.Services.AddSingleton<RelationService>();
 builder.Services.AddSingleton<PublicConceptService>();
 builder.Services.AddSingleton<ProfileStore>();
 
@@ -243,6 +244,13 @@ app.UseExceptionHandler(errorApp => errorApp.Run(async context =>
                 ErrorCodes.CollectionNotFound));
             return;
 
+        case ConceptNotFoundException missing:
+            context.Response.StatusCode = StatusCodes.Status404NotFound;
+            await context.Response.WriteAsJsonAsync(new ValidationProblem(
+                "Concept not found", missing.Message, Array.Empty<object>(),
+                ErrorCodes.ConceptNotFound));
+            return;
+
         case NlpUnavailableException nlp:
             context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
             await context.Response.WriteAsJsonAsync(new ValidationProblem(
@@ -301,6 +309,7 @@ app.MapCollectionEndpoints();
 app.MapExtractionEndpoints();
 app.MapLinkingEndpoints();
 app.MapTermEndpoints();
+app.MapRelationEndpoints();
 app.MapProfileEndpoints();
 app.MapLinkedDataEndpoints();
 

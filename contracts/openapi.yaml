@@ -301,6 +301,9 @@ paths:
         The collection gets its own concept, with the taxonomy's labels and definitions
         in both languages and a manual mapping to the same external entity. The concept
         then counts as saved, so it is not recommended again while it stays there.
+
+        The taxonomy's relations to terms linked to the same entities are added with it.
+        Relations to terms that match only by name become suggestions.
       parameters:
         - $ref: '#/components/parameters/CollectionId'
       requestBody:
@@ -326,6 +329,131 @@ paths:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problem' }
         '422': { $ref: '#/components/responses/ShaclRejected' }
+
+  /api/v1/collections/{collectionId}/relation-suggestions:
+    get:
+      tags: [Concepts]
+      operationId: getRelationSuggestions
+      summary: Relations the public taxonomy states between terms of the collection.
+      description: |
+        The relation always comes from the public taxonomy. Each term is first matched to
+        a taxonomy concept: by the external entity it is linked to or, when it has no
+        Wikidata link, by name. Nothing is written until a person accepts a suggestion.
+
+        Left out: relations the collection already has, rejected ones, and ones that
+        contradict the existing hierarchy.
+      parameters:
+        - $ref: '#/components/parameters/CollectionId'
+        - name: lang
+          in: query
+          required: false
+          schema: { type: string, enum: [en, ro] }
+          description: Language of the labels.
+      responses:
+        '200':
+          description: The suggestions, possibly none.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [suggestions]
+                properties:
+                  suggestions:
+                    type: array
+                    items: { $ref: '#/components/schemas/RelationSuggestion' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/collections/{collectionId}/relations:
+    post:
+      tags: [Concepts]
+      operationId: decideRelations
+      summary: Adds relations between terms, or refuses suggested ones.
+      description: |
+        `accepted` adds the relations, whether they were suggested or chosen by hand, and
+        runs the reasoner, so the other term shows the relation at once. A hierarchy
+        relation is stored as `skos:broader` on the narrower term. Each relation records
+        who added it, when, and the taxonomy if it came from there.
+
+        A relation that would create a cycle, or make two terms both related and one above
+        the other, is not stored. It is counted in `conflicts`.
+
+        `rejected` records the refusal, so the suggestion is not made again.
+      parameters:
+        - $ref: '#/components/parameters/CollectionId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RelationDecisionRequest' }
+            example:
+              status: accepted
+              relations:
+                - subjectUri: https://example.org/vox/id/concept-rdf
+                  relation: broader
+                  objectUri: https://example.org/vox/id/concept-semantic-web
+      responses:
+        '200':
+          description: What was stored. Both counts are 0 for a rejection.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RelationOutcome' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404':
+          description: |
+            `collection_not_found`, or `concept_not_found` if one of the terms is not in
+            this collection.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '409':
+          description: |
+            `relation_conflict`: every requested relation contradicts the hierarchy.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '422': { $ref: '#/components/responses/ShaclRejected' }
+    delete:
+      tags: [Concepts]
+      operationId: deleteRelation
+      summary: Removes a relation, given from either side.
+      description: |
+        Removes the relation in both directions and recomputes what was derived from it.
+      parameters:
+        - $ref: '#/components/parameters/CollectionId'
+        - name: subject
+          in: query
+          required: true
+          schema: { type: string, format: uri }
+        - name: relation
+          in: query
+          required: true
+          schema: { type: string, enum: [broader, narrower, related] }
+        - name: object
+          in: query
+          required: true
+          schema: { type: string, format: uri }
+      responses:
+        '200':
+          description: The relation was removed.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [removed]
+                properties:
+                  removed: { type: boolean }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404':
+          description: |
+            `collection_not_found`, or `relation_not_found` if the terms do not have this
+            relation.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
 
   /api/v1/extract:
     post:
@@ -2039,6 +2167,8 @@ components:
             - too_many_attempts
             - collection_not_found
             - concept_not_found
+            - relation_not_found
+            - relation_conflict
             - invalid_request
             - malformed_request
             - unsupported_language
@@ -2254,7 +2384,7 @@ components:
         edge:
           type: string
           format: uri
-          description: skos:broader, skos:narrower, skos:related, or vox:onPage.
+          description: skos:broader, skos:narrower, skos:related, or vox:occursIn for a source page.
         target: { type: string, format: uri }
         targetLabel: { type: string }
         targetKind:
@@ -2263,6 +2393,60 @@ components:
         inferred:
           type: boolean
           description: True when a rule derived this edge rather than a person asserting it.
+        origin:
+          type: [string, 'null']
+          format: uri
+          description: |
+            The dataset the relation was taken from, for example the public taxonomy. Null
+            when a person stated it.
+
+    RelationInput:
+      type: object
+      required: [subjectUri, relation, objectUri]
+      properties:
+        subjectUri: { type: string, format: uri, maxLength: 2000 }
+        relation:
+          type: string
+          enum: [broader, narrower, related]
+          description: Read as "the object is the subject's broader, narrower or related term".
+        objectUri: { type: string, format: uri, maxLength: 2000 }
+
+    RelationDecisionRequest:
+      type: object
+      required: [status, relations]
+      properties:
+        status: { type: string, enum: [accepted, rejected] }
+        relations:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items: { $ref: '#/components/schemas/RelationInput' }
+
+    RelationOutcome:
+      type: object
+      required: [stored, conflicts]
+      properties:
+        stored:
+          type: integer
+          description: Relations added. One that already existed is not counted.
+        conflicts:
+          type: integer
+          description: Relations skipped because they contradict the hierarchy.
+
+    RelationSuggestion:
+      type: object
+      required: [subjectUri, subjectLabel, relation, objectUri, objectLabel, matchedByName]
+      properties:
+        subjectUri: { type: string, format: uri }
+        subjectLabel: { type: string }
+        relation: { type: string, enum: [broader] }
+        objectUri: { type: string, format: uri }
+        objectLabel: { type: string }
+        matchedByName:
+          type: boolean
+          description: |
+            At least one of the two terms was matched to the taxonomy by name, not by a
+            link, so its meaning is less certain.
 
     ConceptGraph:
       type: object

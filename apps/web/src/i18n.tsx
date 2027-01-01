@@ -230,6 +230,33 @@ const en = {
   "reason.explain":
     "Rules derive what the data already entails: the inverse of a hierarchy edge, the transitive closure of broader, and the symmetry of related.",
 
+  // -- relations between terms ---------------------------------------
+  "terms.relations": "Relations",
+  "rel.heading": "Relations of",
+  "rel.broader": "More general",
+  "rel.narrower": "More specific",
+  "rel.related": "Related",
+  "rel.none": "This term has no relations yet.",
+  "rel.fromTaxonomy": "from the public taxonomy",
+  "rel.remove": "Remove",
+  "rel.addHeading": "Add a relation",
+  "rel.kind": "The other term is",
+  "rel.term": "Term",
+  "rel.choose": "Choose a term…",
+  "rel.add": "Add",
+  "rel.suggestions": "Suggestions",
+  "rel.suggestionsIntro":
+    "The public taxonomy relates these terms of your collection. Nothing is added until you accept.",
+  "rel.isUnder": "has the more general term",
+  "rel.byName": "matched by name",
+  "rel.byNameHint":
+    "A term without a Wikidata link was matched to the taxonomy by its name, so check that the meaning is the same.",
+  "rel.accept": "Accept",
+  "rel.reject": "Reject",
+  "rel.acceptAll": "Accept all",
+  "rel.conflicts": "Relations not added because they contradict the existing ones: {count}.",
+  "rel.failed": "Could not change the relations.",
+
   // -- term editor -----------------------
   "editor.labelEn": "Label (English)",
   "editor.labelRo": "Label (Romanian)",
@@ -255,6 +282,8 @@ const en = {
   "error.too_many_attempts": "Too many failed attempts. Try again in {seconds} seconds.",
   "error.collection_not_found": "That collection is not available.",
   "error.concept_not_found": "That term is not available.",
+  "error.relation_not_found": "These terms do not have this relation.",
+  "error.relation_conflict": "This relation contradicts the existing ones, so it was not added.",
   "error.invalid_request": "The request was not valid.",
   "error.malformed_request": "The request could not be read.",
   "error.unsupported_language": "That language is not supported.",
@@ -534,6 +563,33 @@ const ro: Record<Key, string> = {
   "reason.explain":
     "Regulile derivă ceea ce datele implică deja: inversa unei muchii ierarhice, închiderea tranzitivă a lui broader și simetria lui related.",
 
+  // -- relații între termeni -----------------------------------------
+  "terms.relations": "Relații",
+  "rel.heading": "Relațiile termenului",
+  "rel.broader": "Mai general",
+  "rel.narrower": "Mai specific",
+  "rel.related": "Înrudit",
+  "rel.none": "Acest termen nu are încă relații.",
+  "rel.fromTaxonomy": "din taxonomia publică",
+  "rel.remove": "Elimină",
+  "rel.addHeading": "Adaugă o relație",
+  "rel.kind": "Celălalt termen este",
+  "rel.term": "Termen",
+  "rel.choose": "Alege un termen…",
+  "rel.add": "Adaugă",
+  "rel.suggestions": "Sugestii",
+  "rel.suggestionsIntro":
+    "Taxonomia publică leagă acești termeni din colecția ta. Nu se adaugă nimic până nu accepți.",
+  "rel.isUnder": "are termenul mai general",
+  "rel.byName": "potrivire după nume",
+  "rel.byNameHint":
+    "Un termen fără link la Wikidata a fost găsit în taxonomie după nume, așa că verifică dacă sensul este același.",
+  "rel.accept": "Acceptă",
+  "rel.reject": "Respinge",
+  "rel.acceptAll": "Acceptă toate",
+  "rel.conflicts": "Relații neadăugate, pentru că le contrazic pe cele existente: {count}.",
+  "rel.failed": "Relațiile nu au putut fi modificate.",
+
   // -- editor de termeni ---------------------------------------------
   "editor.labelEn": "Etichet\u0103 (englez\u0103)",
   "editor.labelRo": "Etichet\u0103 (rom\u00e2n\u0103)",
@@ -555,6 +611,8 @@ const ro: Record<Key, string> = {
   "error.too_many_attempts": "Prea multe încercări eșuate. Reîncearcă peste {seconds} secunde.",
   "error.collection_not_found": "Colecția nu este disponibilă.",
   "error.concept_not_found": "Termenul nu este disponibil.",
+  "error.relation_not_found": "Acești termeni nu au această relație.",
+  "error.relation_conflict": "Relația le contrazice pe cele existente, așa că nu a fost adăugată.",
   "error.invalid_request": "Cererea nu a fost validă.",
   "error.malformed_request": "Cererea nu a putut fi citită.",
   "error.unsupported_language": "Limba nu este acceptată.",

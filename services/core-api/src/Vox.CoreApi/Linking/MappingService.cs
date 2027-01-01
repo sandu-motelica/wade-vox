@@ -81,6 +81,7 @@ public sealed class MappingService
 
         foreach (var scheme in SchemesOf(concept, conceptUri))
             validationGraph.Merge(await _store.DescribeAsync(scheme, namedGraph, cancellationToken));
+        await _store.AddReferencedConceptsAsync(validationGraph, namedGraph, cancellationToken);
 
         _validator.EnsureValid(validationGraph);
 

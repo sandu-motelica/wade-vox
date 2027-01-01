@@ -233,15 +233,38 @@ public sealed class FusekiRdfStore : IRdfStore
             "Removed {Predicate} from {Subject} in {Graph}", predicate, subject, namedGraph);
     }
 
+    public async Task DeleteRelationAsync(
+        Uri subject, Uri predicate, Uri target, Uri namedGraph, CancellationToken cancellationToken = default)
+    {
+        var command = new SparqlParameterizedString("""
+            WITH @graph
+            DELETE { @subject @predicate @target . ?statement ?p ?o }
+            WHERE {
+              { @subject @predicate @target }
+              UNION
+              { ?statement @subjectOf @subject ; @predicateOf @predicate ; @objectOf @target ; ?p ?o }
+            }
+            """);
+        command.SetUri("graph", namedGraph);
+        command.SetUri("subject", subject);
+        command.SetUri("predicate", predicate);
+        command.SetUri("target", target);
+        command.SetUri("subjectOf", new Uri(Ns.Rdf + "subject"));
+        command.SetUri("predicateOf", new Uri(Ns.Rdf + "predicate"));
+        command.SetUri("objectOf", new Uri(Ns.Rdf + "object"));
+
+        await UpdateClient().UpdateAsync(command.ToString(), cancellationToken);
+    }
+
     public async Task DeleteConceptAsync(
         Uri concept, Uri namedGraph, CancellationToken cancellationToken = default)
     {
         // One update, so a crash between steps cannot leave a concept gone and its
-        // occurrences behind. The four DELETE patterns are matched independently --
+        // occurrences behind. The five DELETE patterns are matched independently --
         // a concept with no mappings still has its occurrences removed -- which is why
         // each WHERE block is its own OPTIONAL-free sub-select rather than one join.
         //
-        // The fourth pattern, every triple with the concept as object, is what makes
+        // The last pattern, every triple with the concept as object, is what makes
         // this a cascade rather than a subject delete with extra steps. Without it a
         // sibling's skos:related and a child's skos:broader went on pointing at a
         // concept that no longer existed: SHACL does not catch a dangling reference,
@@ -255,6 +278,7 @@ public sealed class FusekiRdfStore : IRdfStore
               @concept ?cp ?co .
               ?occurrence ?op ?oo .
               ?mapping ?mp ?mo .
+              ?statement ?sp ?so .
               ?referrer ?rp @concept .
             }
             WHERE {
@@ -263,6 +287,8 @@ public sealed class FusekiRdfStore : IRdfStore
               { ?occurrence a @occurrenceType ; @denotes @concept ; ?op ?oo }
               UNION
               { ?mapping a @mappingType ; @mappingSubject @concept ; ?mp ?mo }
+              UNION
+              { ?statement @subjectOf|@objectOf @concept ; ?sp ?so }
               UNION
               { ?referrer ?rp @concept }
             }
@@ -273,6 +299,8 @@ public sealed class FusekiRdfStore : IRdfStore
         command.SetUri("denotes", _vocabulary.Denotes);
         command.SetUri("mappingType", _vocabulary.ConceptMapping);
         command.SetUri("mappingSubject", _vocabulary.MappingSubject);
+        command.SetUri("subjectOf", new Uri(Ns.Rdf + "subject"));
+        command.SetUri("objectOf", new Uri(Ns.Rdf + "object"));
 
         await UpdateClient().UpdateAsync(command.ToString(), cancellationToken);
 

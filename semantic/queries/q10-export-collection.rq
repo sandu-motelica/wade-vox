@@ -68,7 +68,8 @@ CONSTRUCT {
              rdf:predicate ?assertedPredicate ;
              rdf:object    ?assertedObject ;
              vox:assertedAt ?assertedAt ;
-             prov:wasAttributedTo ?assertedBy .
+             prov:wasAttributedTo ?assertedBy ;
+             prov:wasDerivedFrom ?assertedFrom .
 
   ?mapping a vox:ConceptMapping ;
            vox:mappingSubject ?concept ;
@@ -146,6 +147,8 @@ WHERE {
         # (q22, q24) deliberately do not carry it -- publishing a vocabulary says the
         # vocabulary is public, not who wrote it.
         OPTIONAL { ?assertion prov:wasAttributedTo ?assertedBy }
+        # The dataset the relation was taken from, when a person did not state it.
+        OPTIONAL { ?assertion prov:wasDerivedFrom ?assertedFrom }
       }
     }
   }

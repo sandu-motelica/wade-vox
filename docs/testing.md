@@ -1,12 +1,12 @@
 # Testing
 
-What is tested, how to run it, and the latest recorded results. The automated tests, `check_routes.py`, `check_queries.py`, `check_extension.py`, `check_error_codes.py`, `e2e_journeys.py`, `recommendation_e2e.py` and `security_probes.py` were last run on 1 January 2027, when the response time of recommendations was also measured; all other results are from 18 December 2026. Both runs used one development machine, with all services in Docker.
+What is tested, how to run it, and the latest recorded results. The automated tests, `check_routes.py`, `check_queries.py`, `check_extension.py`, `check_error_codes.py`, `e2e_journeys.py`, `recommendation_e2e.py`, `security_probes.py`, `validate_linked_data.py` and `performance.py` were last run on 1 January 2027; all other results are from 18 December 2026. Both runs used one development machine, with all services in Docker.
 
 ## Automated tests
 
 | Suite | Command | Result |
 |---|---|---|
-| Core API | `dotnet test services/core-api/Vox.CoreApi.slnx` | 238 passed |
+| Core API | `dotnet test services/core-api/Vox.CoreApi.slnx` | 244 passed |
 | Recommendation API | `dotnet test services/recommendation-api/Vox.RecommendationApi.slnx` | 36 passed |
 | NLP service | `cd services/nlp && python -m pytest -q` | 57 passed |
 | Dashboard | `cd apps/web && npm run build` | Type check and build only; there are no unit tests |
@@ -23,10 +23,10 @@ The scripts are in `tests/integration/`. Run them from the repository root.
 
 | Script | What it checks | Needs the test stack | Result |
 |---|---|---|---|
-| `check_queries.py` | Every SPARQL query parses and returns its documented row count | No | 29 queries passed |
+| `check_queries.py` | Every SPARQL query parses and returns its documented row count | No | 31 queries passed |
 | `check_extension.py` | Extension manifest, permissions, translations, no inline scripts | No | 27 checks passed |
 | `check_error_codes.py` | API error codes match the dashboard translations and the contract | No | 16 checks passed |
-| `check_routes.py` | The running Core API answers every operation in its OpenAPI contract, and none crashes | Yes | 33 operations passed |
+| `check_routes.py` | The running Core API answers every operation in its OpenAPI contract, and none crashes | Yes | 36 operations passed |
 | `check_production_config.py` | The production configuration does not expose the triple store or the NLP service | Docker Compose only | 21 checks passed |
 | `e2e_journeys.py` | Eight user journeys over HTTP, from registration to public sharing | Yes | 95 checks passed |
 | `recommendation_e2e.py` | Recommendations change with the profile, feedback and saved terms | Yes | 30 checks passed |
@@ -57,18 +57,18 @@ These are measurements of a development stack, not a benchmark.
 
 | Operation | Median | 95th percentile |
 |---|---:|---:|
-| List terms (13 concepts) | 13 ms | 33 ms |
-| Search terms | 12 ms | 15 ms |
-| Knowledge graph | 15 ms | 16 ms |
-| Recommendations | 44 ms | 73 ms |
-| Public concept page, HTML | 76 ms | 94 ms |
-| Public collection page | 65 ms | 85 ms |
+| List terms (13 concepts) | 31 ms | 54 ms |
+| Search terms | 31 ms | 44 ms |
+| Knowledge graph | 37 ms | 49 ms |
+| Recommendations | 79 ms | 116 ms |
+| Public concept page, HTML | 53 ms | 76 ms |
+| Public collection page | 35 ms | 63 ms |
 
-- **Reasoning:** a chain of 40 concepts produced 1,599 derived triples in about one second.
-- **Concurrent reads:** 12 users reading at the same time had a median response of 38 ms, and no user received another user's data.
-- **Concurrent writes:** 8 simultaneous writers lost no updates, with a median of 873 ms per write. Each write is validated with SHACL.
+- **Reasoning:** a chain of 40 concepts produced 1,599 derived triples in 0.7 seconds.
+- **Concurrent reads:** 12 users reading at the same time had a median response of 43 ms, and no user received another user's data.
+- **Concurrent writes:** 8 simultaneous writers lost no updates, with a median of 699 ms per write. Each write is validated with SHACL.
 
-Measurement also exposed three slow queries. Opening a public concept took 2.5 seconds with 203 published collections, because the query searched all of them. It now finds the concept's own graph first and takes 76 ms. Two other queries combined optional patterns that multiplied each other; rewriting them with `UNION` reduced the export of a 25-concept collection from 5,040 ms to 46 ms.
+Measurement also exposed three slow queries. Opening a public concept took 2.5 seconds with 203 published collections, because the query searched all of them. It now finds the concept's own graph first, which reduced the time to 76 ms. Two other queries combined optional patterns that multiplied each other; rewriting them with `UNION` reduced the export of a 25-concept collection from 5,040 ms to 46 ms.
 
 ## Backup and restore
 

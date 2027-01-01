@@ -27,9 +27,16 @@ public static class EndpointResults
         Array.Empty<object>(), ErrorCodes.CollectionNotFound),
         statusCode: StatusCodes.Status404NotFound);
 
-    public static IResult PublicConceptNotFound(string conceptUri) => Results.Json(new ValidationProblem(
-        "Concept not found", $"The public taxonomy has no concept '{conceptUri}'.",
-        Array.Empty<object>(), ErrorCodes.ConceptNotFound),
+    public static IResult PublicConceptNotFound(string conceptUri) =>
+        ConceptNotFound($"The public taxonomy has no concept '{conceptUri}'.");
+
+    public static IResult ConceptNotFound(string detail) => Results.Json(new ValidationProblem(
+        "Concept not found", detail, Array.Empty<object>(), ErrorCodes.ConceptNotFound),
+        statusCode: StatusCodes.Status404NotFound);
+
+    public static IResult RelationNotFound() => Results.Json(new ValidationProblem(
+        "Relation not found", "These two concepts do not have this relation.",
+        Array.Empty<object>(), ErrorCodes.RelationNotFound),
         statusCode: StatusCodes.Status404NotFound);
 
     /// <summary>

@@ -137,6 +137,7 @@ public static class TermEndpoints
             var validationGraph = new Graph();
             validationGraph.Merge(updated);
             validationGraph.Merge(collectionDescription);
+            await store.AddReferencedConceptsAsync(validationGraph, graph, ct);
             validator.EnsureValid(validationGraph);
 
             await store.ReplaceSubjectAsync(conceptUri, updated, graph, cancellationToken: ct);

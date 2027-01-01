@@ -66,7 +66,7 @@ EXPECT = {
     "q19-public-resource.rq":           ({"concept": URIRef(ID+"semantic-web"),
                                           "lang": Literal("en")}, 1),
     "q20-concept-graph.rq":             ({"concept": URIRef(ID+"semantic-web"),
-                                          "lang": Literal("en")}, 3),
+                                          "lang": Literal("en")}, 5),
     # A CONSTRUCT: the count is triples produced, not solution rows.
     "q22-public-concept-description.rq": ({"concept": URIRef(ID+"semantic-web")}, 20),
     # q23 always answers, even on a collection reasoning has never touched: the
@@ -85,6 +85,8 @@ EXPECT = {
     # one scheme it defines, one row per language.
     "q26-owned-collection-titles.rq":   ({}, 2),
     "q29-rejected-targets.rq":          ({"concept": URIRef(ID+"knowledge-graph")}, 1),
+    "q30-relation-suggestions.rq":      ({"scheme": URIRef(ID+"web-knowledge"), "lang": Literal("en")}, 1),
+    "q31-collection-relations.rq":      ({"scheme": URIRef(ID+"web-knowledge")}, 8),
 }
 
 qdir = ROOT / "semantic" / "queries"
@@ -101,8 +103,8 @@ for f in files:
                                 f"VALUES ?{name} {{ {' '.join(v.n3() for v in values)} }}")
     else:
         binds, expected = EXPECT.get(f.name, ({}, None))
-        # The one query that compares a user's terms with the taxonomy reads both.
-        dataset = g + pub if f.name == "q14-known-concepts.rq" else g
+        # The queries that compare a user's terms with the taxonomy read both.
+        dataset = g + pub if f.name in ("q14-known-concepts.rq", "q30-relation-suggestions.rq") else g
     try:
         prepareQuery(text)           # syntax check
         res = dataset.query(text, initBindings=binds)

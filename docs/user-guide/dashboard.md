@@ -61,6 +61,7 @@ Each term has these actions:
 
 - **Graph** opens the knowledge graph around the term.
 - **Link** connects the term to an entity in Wikidata, DBpedia or another source.
+- **Relations** shows how the term relates to the other terms of the collection, and changes it.
 - **Edit** changes the labels and the definition. Mentions and confirmed links are kept.
 - **Delete** removes the term with its mentions and links. It asks for confirmation and cannot be undone.
 
@@ -87,15 +88,27 @@ A new decision about the same term and entity replaces the previous one.
 
 If a source does not answer, a yellow message says so, and the ranking uses the other source. This happens most often with DBpedia, whose public service is not always available.
 
+## Relate terms to each other
+
+Click **Relations** to see the terms that are more general, more specific or related. Under **Add a relation**, choose the kind and the other term. **Remove** deletes a relation. VoX refuses a relation that contradicts the existing ones, for example two terms that are each more general than the other.
+
+If the public taxonomy relates two terms of your collection, VoX offers the relation under **Suggestions**, above the term list and in the **Relations** section of each term:
+
+- **Accept** adds the relation. It is marked **from the public taxonomy**.
+- **Reject** hides the suggestion permanently. You can still add the relation yourself.
+- **Accept all** adds every suggestion in the list.
+
+VoX recognizes a term in the taxonomy by its confirmed Wikidata link. A term without such a link is recognized by its name, and the suggestion is marked **matched by name**: check that the meaning is the same. Linking more terms therefore brings more suggestions.
+
 ## Explore the knowledge graph
 
 The graph shows the concepts related to the selected term and the pages where it was found. Select a neighboring concept to move to it, and use the trail above the graph to go back.
 
-Solid lines are relations stated by a person. Dashed lines were derived by a reasoning rule. **Show** limits the view to concepts or to derived relations.
+Solid lines are relations that you added or accepted. Dashed lines were derived by a reasoning rule. **Show** limits the view to concepts or to derived relations.
 
 ## Derive new relations
 
-The **Reasoning** panel shows how many relations can be derived from the existing ones, for example that a broader concept has a narrower one. **Materialize entailments** adds them. After a change in the collection, VoX updates them automatically within a few minutes, or you can click **Run reasoning again**.
+The **Reasoning** panel shows how many relations can be derived from the existing ones, for example that a broader concept has a narrower one. **Materialize entailments** adds them. VoX updates them immediately after a change of relations and within a few minutes after other changes, or you can click **Run reasoning again**.
 
 ## Share a collection
 

@@ -95,8 +95,15 @@ public interface IRdfStore
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Removes one relation between two concepts together with every reified statement
+    /// about it, whether it records an assertion, a rejection or a rule.
+    /// </summary>
+    Task DeleteRelationAsync(Uri subject, Uri predicate, Uri target, Uri namedGraph,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Removes a concept and everything that exists only to describe it: its
-    /// occurrences and its mappings.
+    /// occurrences, its mappings and the statements about its relations.
     ///
     /// A plain subject delete would leave orphans -- occurrence and mapping resources
     /// whose subject no longer exists -- which SHACL would not catch, because an

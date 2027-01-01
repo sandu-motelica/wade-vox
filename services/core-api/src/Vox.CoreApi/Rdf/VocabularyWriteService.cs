@@ -171,7 +171,7 @@ public sealed class VocabularyWriteService
                 RequireAbsolute(broader, nameof(request.BroaderConceptUris)));
             var predicate = f.CreateUriNode(new Uri(Ns.Skos + "broader"));
             graph.Assert(concept, predicate, target);
-            MarkAsserted(graph, concept, predicate, target, assertedBy);
+            _vocabulary.MarkAsserted(graph, conceptUri, predicate.Uri, target.Uri, assertedBy);
         }
 
         foreach (var related in request.RelatedConceptUris ?? [])
@@ -180,7 +180,7 @@ public sealed class VocabularyWriteService
                 RequireAbsolute(related, nameof(request.RelatedConceptUris)));
             var predicate = f.CreateUriNode(new Uri(Ns.Skos + "related"));
             graph.Assert(concept, predicate, target);
-            MarkAsserted(graph, concept, predicate, target, assertedBy);
+            _vocabulary.MarkAsserted(graph, conceptUri, predicate.Uri, target.Uri, assertedBy);
         }
 
         describe?.Invoke(graph, conceptUri);
@@ -202,56 +202,7 @@ public sealed class VocabularyWriteService
         validationGraph.Merge(graph);
         validationGraph.Merge(collectionDescription);
 
-        // The referenced concepts are merged for exactly the reason the collection
-        // description is. ConceptShape requires skos:broader and skos:related to
-        // resolve to a skos:Concept, and the stored neighbour's `a skos:Concept` triple
-        // lives in the graph this payload is joining, not in the payload. Without this,
-        // creating a concept under a parent in the caller's own collection was refused
-        // with "skos:broader must point to a skos:Concept IRI" -- which made the
-        // hierarchy, and therefore every entailment over it, unreachable through the
-        // API.
-        //
-        // A reference to something that is not a concept in this collection still
-        // fails, and should: nothing is added for it, so the class constraint is
-        // unsatisfied and the write is refused. This admits what is already there; it
-        // does not weaken the check.
-        //
-        // What is copied is exactly what ConceptShape asks of a node it targets, and
-        // no more: the type, the preferred labels and the scheme. Two narrower attempts
-        // failed in opposite directions. Merging the neighbour's whole description
-        // brought in its own skos:broader, whose object then needed its type, and so on
-        // up the hierarchy. Copying only the type made the neighbour a ConceptShape
-        // target with no label, so the shape rejected the neighbour instead. The
-        // neighbour's own relations are deliberately not copied: they are what would
-        // make this recursive, and the shape does not ask about them.
-        foreach (var neighbour in (request.BroaderConceptUris ?? []).Concat(request.RelatedConceptUris ?? []))
-        {
-            var neighbourUri = RequireAbsolute(neighbour, "neighbour");
-            var description = await _store.DescribeAsync(neighbourUri, namedGraph, cancellationToken);
-            var stored = description.CreateUriNode(neighbourUri);
-
-            var isConcept = description.GetTriplesWithSubjectPredicate(
-                    stored, description.CreateUriNode(new Uri(Ns.Rdf + "type")))
-                .Any(t => t.Object is IUriNode type && type.Uri.AbsoluteUri == Ns.Skos + "Concept");
-
-            if (!isConcept) continue;
-
-            var target = validationGraph.CreateUriNode(neighbourUri);
-            validationGraph.Assert(target,
-                validationGraph.CreateUriNode(new Uri(Ns.Rdf + "type")),
-                validationGraph.CreateUriNode(new Uri(Ns.Skos + "Concept")));
-
-            foreach (var required in new[] { "prefLabel", "inScheme" })
-            {
-                var predicate = new Uri(Ns.Skos + required);
-                foreach (var triple in description.GetTriplesWithSubjectPredicate(
-                             stored, description.CreateUriNode(predicate)))
-                {
-                    validationGraph.Assert(
-                        target, validationGraph.CreateUriNode(predicate), triple.Object);
-                }
-            }
-        }
+        await _store.AddReferencedConceptsAsync(validationGraph, namedGraph, cancellationToken);
 
         _validator.EnsureValid(validationGraph);
         await _store.InsertAsync(graph, namedGraph, cancellationToken);
@@ -267,51 +218,6 @@ public sealed class VocabularyWriteService
 
         return new ConceptResponse(localName, conceptUri.AbsoluteUri,
             request.PrefLabels, request.AltLabels ?? [], collectionUri.AbsoluteUri);
-    }
-
-    /// <summary>
-    /// Reifies a relation a person asserted, so retraction can tell it from one a rule
-    /// derived.
-    ///
-    /// <para>A curator may assert a relation that a rule would also produce — asserting
-    /// <c>skos:related</c> in both directions reaches that state in two ordinary
-    /// steps. Retraction removes every triple carrying a rule marking, so without this
-    /// the curator's assertion was deleted and then re-derived: the fact survived and
-    /// the attribution did not. With it, retraction spares the triple and removes only
-    /// the rule's claim on it, which leaves the relation attributed to the person.</para>
-    ///
-    /// <para>The agent is the owner's opaque pseudonym IRI, the same identifier
-    /// <c>MappingService</c> attributes a mapping decision to, so "who decided this" is
-    /// answerable without storing anything personal. It is omitted rather than invented
-    /// when the caller did not supply one.</para>
-    ///
-    /// <para>The statement IRI is derived from the triple it describes, mirroring the
-    /// inference marking, so asserting the same relation twice marks it once.</para>
-    /// </summary>
-    private void MarkAsserted(
-        IGraph graph, INode subject, IUriNode predicate, IUriNode target, Uri? assertedBy)
-    {
-        if (subject is not IUriNode s) return;
-
-        var statement = graph.CreateUriNode(_vocabulary.Id(
-            "assertion-" + VoxUri.Deterministic("", $"{s.Uri}|{predicate.Uri}|{target.Uri}")));
-
-        graph.Assert(statement, graph.CreateUriNode(new Uri(Ns.Rdf + "type")),
-            graph.CreateUriNode(new Uri(Ns.Rdf + "Statement")));
-        graph.Assert(statement, graph.CreateUriNode(new Uri(Ns.Rdf + "subject")), subject);
-        graph.Assert(statement, graph.CreateUriNode(new Uri(Ns.Rdf + "predicate")), predicate);
-        graph.Assert(statement, graph.CreateUriNode(new Uri(Ns.Rdf + "object")), target);
-
-        graph.Assert(statement, graph.CreateUriNode(_vocabulary.AssertedAt),
-            graph.CreateLiteralNode(
-                DateTimeOffset.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'"),
-                new Uri(Ns.Xsd + "dateTime")));
-
-        if (assertedBy is not null)
-        {
-            graph.Assert(statement, graph.CreateUriNode(new Uri(Ns.Prov + "wasAttributedTo")),
-                graph.CreateUriNode(assertedBy));
-        }
     }
 
     private static Uri RequireAbsolute(string value, string parameterName)

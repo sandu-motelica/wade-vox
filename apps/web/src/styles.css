@@ -611,6 +611,9 @@ button.link:disabled {
 
 .term-actions { flex-wrap: nowrap; justify-content: flex-end; }
 
+.relations { list-style: none; padding: 0; margin: .5rem 0; }
+.relations > li { padding: .4rem 0; border-bottom: 1px solid var(--line); }
+
 /* The linking panel opens in a row of its own, directly under its term. */
 tr.expanded > td { border-bottom: 0; }
 tbody tr.expandable-row:hover { background: none; }

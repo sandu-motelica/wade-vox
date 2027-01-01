@@ -1,0 +1,74 @@
+# q30 — Relations the public taxonomy states between terms already in a collection.
+#
+# Purpose: relation suggestions. The relation always comes from the taxonomy. What is
+# matched here is only which taxonomy concept each term stands for: by the external
+# entity it is linked to, or by name when it has no Wikidata link. A term linked to
+# another entity is not matched by name, because the link already says what it means.
+#
+# ?subjectMatch and ?objectMatch say which of the two it was, "entity" or "label". A
+# relation the collection already has, one that was rejected, and one that would
+# contradict the existing hierarchy are left out.
+#
+# Scope: the collection graph plus the public taxonomy graph. Labels are compared in
+# lower case for the reason given in q14.
+#
+# Parameters: ?scheme (collection IRI), ?lang.
+#
+# Expected on the demo collection: 1 row, RDF under Semantic Web.
+
+PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+PREFIX vox:  <https://example.org/vox/vocab#>
+PREFIX rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+
+SELECT ?subject ?object
+       (MIN(?subjectAny) AS ?subjectLabel) (MIN(?objectAny) AS ?objectLabel)
+       (MIN(?subjectBy) AS ?subjectMatch) (MIN(?objectBy) AS ?objectMatch)
+WHERE {
+  { ?subject skos:inScheme ?scheme ; skos:exactMatch ?subjectEntity .
+    ?subjectTopic skos:exactMatch ?subjectEntity .
+    BIND ("entity" AS ?subjectBy) }
+  UNION
+  { ?subject skos:inScheme ?scheme ; skos:prefLabel|skos:altLabel ?subjectName .
+    FILTER NOT EXISTS {
+      ?subject skos:exactMatch ?subjectKnown .
+      FILTER (STRSTARTS(STR(?subjectKnown), "http://www.wikidata.org/entity/"))
+    }
+    VALUES ?subjectLanguage { "en" "ro" }
+    BIND (STRLANG(LCASE(STR(?subjectName)), ?subjectLanguage) AS ?subjectKey)
+    ?subjectTopic skos:prefLabel|skos:altLabel ?subjectKey .
+    BIND ("label" AS ?subjectBy) }
+
+  ?subjectTopic skos:broader ?objectTopic .
+
+  { ?object skos:inScheme ?scheme ; skos:exactMatch ?objectEntity .
+    ?objectTopic skos:exactMatch ?objectEntity .
+    BIND ("entity" AS ?objectBy) }
+  UNION
+  { ?object skos:inScheme ?scheme ; skos:prefLabel|skos:altLabel ?objectName .
+    FILTER NOT EXISTS {
+      ?object skos:exactMatch ?objectKnown .
+      FILTER (STRSTARTS(STR(?objectKnown), "http://www.wikidata.org/entity/"))
+    }
+    VALUES ?objectLanguage { "en" "ro" }
+    BIND (STRLANG(LCASE(STR(?objectName)), ?objectLanguage) AS ?objectKey)
+    ?objectTopic skos:prefLabel|skos:altLabel ?objectKey .
+    BIND ("label" AS ?objectBy) }
+
+  FILTER (?subject != ?object)
+  FILTER NOT EXISTS { ?subject skos:broader|^skos:narrower ?object }
+  FILTER NOT EXISTS { ?object (skos:broader|^skos:narrower)+ ?subject }
+  FILTER NOT EXISTS { ?subject skos:related|^skos:related ?object }
+  FILTER NOT EXISTS {
+    ?rejection rdf:subject ?subject ; rdf:predicate skos:broader ; rdf:object ?object ;
+               vox:rejectedAt ?rejectedAt .
+  }
+
+  OPTIONAL { ?subject skos:prefLabel ?subjectWanted FILTER (lang(?subjectWanted) = ?lang) }
+  OPTIONAL { ?object  skos:prefLabel ?objectWanted  FILTER (lang(?objectWanted)  = ?lang) }
+  ?subject skos:prefLabel ?subjectOther .
+  ?object  skos:prefLabel ?objectOther .
+  BIND (STR(COALESCE(?subjectWanted, ?subjectOther)) AS ?subjectAny)
+  BIND (STR(COALESCE(?objectWanted, ?objectOther)) AS ?objectAny)
+}
+GROUP BY ?subject ?object
+ORDER BY ?subjectLabel ?objectLabel

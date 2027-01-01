@@ -135,6 +135,9 @@ public sealed class VoxVocabulary
     /// <summary>Marks a reified statement as one a person asserted.</summary>
     public Uri AssertedAt => Vocab("assertedAt");
 
+    /// <summary>Marks a reified statement as a suggested relation a person refused.</summary>
+    public Uri RejectedAt => Vocab("rejectedAt");
+
     public Uri InferencesMaterializedAt => Vocab("inferencesMaterializedAt");
     public Uri InferencesStaleSince     => Vocab("inferencesStaleSince");
 

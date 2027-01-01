@@ -13,6 +13,8 @@ import {
   type ProblemDetail,
   type Profile,
   type RecommendationResult,
+  type RelationInput,
+  type RelationSuggestion,
   type SearchResult,
   type TokenPair,
   type TopicPreference,
@@ -130,13 +132,14 @@ export function createCollection(
 
 export function searchTerms(
   collectionId: string,
-  options: { q?: string; lang?: string; status?: string } = {},
+  options: { q?: string; lang?: string; status?: string; limit?: number } = {},
 ): Promise<SearchResult> {
   const query = new URLSearchParams({
     q: options.q ?? "",
     lang: options.lang ?? "en",
     status: options.status ?? "any",
   });
+  if (options.limit !== undefined) query.set("limit", String(options.limit));
   return request<SearchResult>(`/api/v1/collections/${collectionId}/search?${query}`);
 }
 
@@ -194,6 +197,45 @@ export function decideMapping(
     method: "POST",
     body: JSON.stringify(decision),
   });
+}
+
+// -- relations between terms ------------------------------------------------
+
+export async function suggestRelations(
+  collectionId: string,
+  lang: string,
+): Promise<RelationSuggestion[]> {
+  const body = await request<{ suggestions: RelationSuggestion[] }>(
+    `/api/v1/collections/${collectionId}/relation-suggestions?lang=${lang}`,
+  );
+  return body.suggestions;
+}
+
+export function decideRelations(
+  collectionId: string,
+  status: "accepted" | "rejected",
+  relations: RelationInput[],
+): Promise<{ stored: number; conflicts: number }> {
+  return request(`/api/v1/collections/${collectionId}/relations`, {
+    method: "POST",
+    body: JSON.stringify({
+      status,
+      relations: relations.map(({ subjectUri, relation, objectUri }) => ({
+        subjectUri,
+        relation,
+        objectUri,
+      })),
+    }),
+  });
+}
+
+export function deleteRelation(collectionId: string, relation: RelationInput): Promise<unknown> {
+  const query = new URLSearchParams({
+    subject: relation.subjectUri,
+    relation: relation.relation,
+    object: relation.objectUri,
+  });
+  return request(`/api/v1/collections/${collectionId}/relations?${query}`, { method: "DELETE" });
 }
 
 /** Turns a concept IRI into the local name the API's paths use. */

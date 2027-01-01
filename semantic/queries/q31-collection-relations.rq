@@ -1,0 +1,24 @@
+# q31 — Every relation in a collection, in one direction.
+#
+# Purpose: checking a new relation against the ones that exist. A hierarchy edge is
+# reported as "broader" whichever way it was written, so the caller follows one property.
+#
+# Parameters: ?scheme (collection IRI).
+#
+# Expected on the demo collection: 8 rows, 2 broader and 6 related.
+
+PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+
+SELECT DISTINCT ?subject ?relation ?object
+WHERE {
+  ?subject skos:inScheme ?scheme .
+  {
+    ?subject skos:broader|^skos:narrower ?object
+    BIND ("broader" AS ?relation)
+  }
+  UNION
+  {
+    ?subject skos:related ?object
+    BIND ("related" AS ?relation)
+  }
+}

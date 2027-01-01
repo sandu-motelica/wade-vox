@@ -12,16 +12,20 @@
 #
 # Parameters: ?concept (IRI), ?lang.
 #
-# Expected on seed data with ?concept = id:semantic-web, ?lang = "en": 3 rows
-# (measured; the demo concept has three one-step neighbours and no page rows that
-# carry an English page name).
+# ?origin is the dataset a relation was taken from, unbound when a person stated it. It
+# is recorded on the asserted statement, which for a derived inverse is the other way
+# round, so both directions are looked up.
+#
+# Expected on seed data with ?concept = id:semantic-web, ?lang = "en": 5 rows, for three
+# one-step neighbours and two source pages.
 
 PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
 PREFIX vox:  <https://example.org/vox/vocab#>
 PREFIX schema: <https://schema.org/>
 PREFIX rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+PREFIX prov: <http://www.w3.org/ns/prov#>
 
-SELECT DISTINCT ?conceptLabel ?source ?edge ?target ?targetLabel ?targetKind ?inferred
+SELECT DISTINCT ?conceptLabel ?source ?edge ?target ?targetLabel ?targetKind ?inferred ?origin
 WHERE {
   # The label of the concept at the centre, in the requested language where it has
   # one. Without it the client had to reuse whatever label it was already holding,
@@ -44,25 +48,36 @@ WHERE {
     # unreadable: every ancestor would connect to every descendant.
     VALUES ?edge { skos:broader skos:narrower skos:related }
     ?concept ?edge ?target .
-    ?target skos:prefLabel ?targetLabel .
-    FILTER (lang(?targetLabel) = ?lang)
+    # A neighbour with no label in this language keeps the one it has: most captured
+    # terms have a single language, and they must not vanish from the graph.
+    OPTIONAL { ?target skos:prefLabel ?wanted FILTER (lang(?wanted) = ?lang) }
+    OPTIONAL { ?target skos:prefLabel ?any }
+    BIND (COALESCE(?wanted, ?any) AS ?targetLabel)
+    FILTER (BOUND(?targetLabel))
     BIND (?concept AS ?source)
     BIND ("concept" AS ?targetKind)
     BIND (EXISTS {
       ?statement rdf:subject ?concept ; rdf:predicate ?edge ; rdf:object ?target ;
                  vox:inferredBy ?rule .
     } AS ?inferred)
+    OPTIONAL {
+      { ?assertion rdf:subject ?concept ; rdf:object ?target }
+      UNION
+      { ?assertion rdf:subject ?target ; rdf:object ?concept }
+      ?assertion vox:assertedAt ?assertedAt ;
+                 prov:wasDerivedFrom ?origin .
+    }
   }
   UNION
   {
     # Where the term was actually seen. This is what makes the view a map of the
     # user's own reading rather than an abstract taxonomy.
-    ?occurrence vox:denotesConcept ?concept ;
-                vox:onPage ?target .
+    ?occurrence vox:denotes ?concept ;
+                vox:occursIn ?target .
     OPTIONAL { ?target schema:name ?pageName }
     BIND (COALESCE(?pageName, STR(?target)) AS ?targetLabel)
     BIND (?concept AS ?source)
-    BIND (vox:onPage AS ?edge)
+    BIND (vox:occursIn AS ?edge)
     BIND ("page" AS ?targetKind)
     BIND (false AS ?inferred)
   }

@@ -17,7 +17,7 @@ Each suggestion has three buttons. After each action, a confirmation appears at 
 
 | Button | Effect |
 |---|---|
-| **Add to collection** | Opens the list of your collections. Choosing one saves the concept there, with its English and Romanian labels, and brings more related concepts |
+| **Add to collection** | Opens the list of your collections. Choosing one saves the concept there, with its English and Romanian labels, relates it to the terms there that the taxonomy connects to it through a Wikidata link, and brings more related concepts |
 | **More like this** | Brings more related concepts, with half the influence of a saved one, without saving it |
 | **Not interested** | Hides the concept. Other suggestions are not affected |
 

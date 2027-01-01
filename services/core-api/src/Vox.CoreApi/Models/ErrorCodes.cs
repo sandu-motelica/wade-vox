@@ -31,6 +31,8 @@ public static class ErrorCodes
 
     public const string CollectionNotFound = "collection_not_found";
     public const string ConceptNotFound = "concept_not_found";
+    public const string RelationNotFound = "relation_not_found";
+    public const string RelationConflict = "relation_conflict";
 
     public const string InvalidRequest = "invalid_request";
     public const string MalformedRequest = "malformed_request";
