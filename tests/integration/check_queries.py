@@ -76,7 +76,7 @@ EXPECT = {
     # so the expectation is the row, not a count of inferences.
     "q23-inference-status.rq":          ({"collection": URIRef(ID+"web-knowledge")}, 1),
     # Another CONSTRUCT, counted in triples.
-    "q24-public-collection-description.rq": ({"collection": URIRef(ID+"web-knowledge")}, 45),
+    "q24-public-collection-description.rq": ({"collection": URIRef(ID+"web-knowledge")}, 68),
     # The scope-narrowing lookup. One row by construction -- it carries LIMIT 1 -- so
     # the expectation is that a published concept resolves to a scheme at all.
     "q25-published-concept-scheme.rq":  ({"concept": URIRef(ID+"semantic-web")}, 1),

@@ -608,6 +608,13 @@ button.link:disabled {
   padding-left: 0.6rem;
   color: var(--warn);
 }
+.collection-panel .share-block {
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+}
+.collection-panel .share-block > * { margin: 0; }
+.collection-panel .share-block code { overflow-wrap: anywhere; }
 .collection-panel .rules {
   list-style: none;
   padding: 0;

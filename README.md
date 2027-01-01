@@ -34,7 +34,8 @@ React dashboard for searching, editing, linking and discovering vocabulary.
 
 A collection can be published by its owner, after
 which every concept in it is dereferenceable at `/id/concept/{id}` to anyone, with no
-sign-in, as HTML+RDFa, Turtle, JSON-LD or RDF/XML from the same identifier. Withdrawing
+sign-in, as HTML+RDFa, Turtle, JSON-LD, RDF/XML or N-Triples from the same identifier. The
+collection's own address serves the whole vocabulary in the same formats. Withdrawing
 publication stops the URL resolving and touches no data. What a published page
 discloses is constrained three times over — scope, a CONSTRUCT allow-list, and a record
 type with no field for an owner, an interaction or a preference.

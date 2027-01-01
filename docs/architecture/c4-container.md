@@ -92,7 +92,8 @@ What they disclose is constrained three times over, each layer independently suf
 1. **Scope** — the dataset contains only the graphs of published collections.
 2. **Query** — `q22-public-concept-description` and `q24-public-collection-description`
    are CONSTRUCTs with an allow-list of predicates, so a triple nobody listed cannot
-   escape even from a graph in scope.
+   escape even from a graph in scope. The owner's export uses a separate query,
+   `q10-export-collection`, which also carries the captured pages and is never public.
 3. **Record shape** — `PublicResource`, used for concept pages, has no field for an owner,
    an interaction or a preference, so there is nothing for a renderer to print by accident.
 

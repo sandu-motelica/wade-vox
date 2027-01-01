@@ -53,13 +53,10 @@ public static class ResourcePageRenderer
 
         // A description for the benefit of anything that reads meta tags rather than
         // RDFa. It duplicates the definition rather than replacing it.
-        if (!string.IsNullOrWhiteSpace(resource.Definition))
-            html.Append($"<meta name=\"description\" content=\"{Attribute(Truncate(resource.Definition, 300))}\">\n");
+        if (resource.Definition is not null)
+            html.Append($"<meta name=\"description\" content=\"{Attribute(Truncate(resource.Definition.Value, 300))}\">\n");
 
-        // The alternate representations, declared so a client can find the RDF without
-        // having to know that content negotiation is offered.
-        html.Append($"<link rel=\"alternate\" type=\"text/turtle\" href=\"{Attribute(resource.Uri)}?format=turtle\">\n");
-        html.Append($"<link rel=\"alternate\" type=\"application/ld+json\" href=\"{Attribute(resource.Uri)}?format=jsonld\">\n");
+        AppendAlternates(html);
         html.Append($"<link rel=\"canonical\" href=\"{Attribute(resource.Uri)}\">\n");
         html.Append(Style);
         html.Append("</head>\n<body>\n");
@@ -83,17 +80,20 @@ public static class ResourcePageRenderer
                         $"showing <code>{Text(resource.LabelLanguage)}</code>.</p>\n");
         }
 
-        if (!string.IsNullOrWhiteSpace(resource.Definition))
-            html.Append($"  <p property=\"schema:description skos:definition\" " +
-                        $"xml:lang=\"{Attribute(resource.Language)}\" lang=\"{Attribute(resource.Language)}\">" +
-                        $"{Text(resource.Definition)}</p>\n");
+        if (resource.Definition is not null)
+            html.Append($"  <p property=\"schema:description skos:definition\" {Lang(resource.Definition)}>" +
+                        $"{Text(resource.Definition.Value)}</p>\n");
 
         if (resource.SchemeUri is not null)
         {
             html.Append("  <p>In <span property=\"schema:inDefinedTermSet skos:inScheme\" " +
                         $"resource=\"{Attribute(resource.SchemeUri)}\" typeof=\"schema:DefinedTermSet skos:ConceptScheme\">" +
-                        $"<a href=\"{Attribute(resource.SchemeUri)}\" property=\"schema:name\">" +
-                        $"{Text(resource.SchemeLabel ?? resource.SchemeUri)}</a></span></p>\n");
+                        $"<a {Target(resource.SchemeUri, vocabulary)}>" +
+                        (resource.SchemeLabel is null
+                            ? Text(resource.SchemeUri)
+                            : $"<span property=\"schema:name dcterms:title\" {Lang(resource.SchemeLabel)}>" +
+                              $"{Text(resource.SchemeLabel.Value)}</span>") +
+                        "</a></span></p>\n");
         }
 
         // Alternative labels in the other languages: the multilingual model is the
@@ -127,9 +127,9 @@ public static class ResourcePageRenderer
         if (resource.Broader.Count > 0 || resource.Narrower.Count > 0 || resource.Related.Count > 0)
         {
             html.Append("  <section>\n    <h2>Related concepts</h2>\n");
-            AppendLinkList(html, "Broader", "skos:broader", resource.Broader);
-            AppendLinkList(html, "Narrower", "skos:narrower", resource.Narrower);
-            AppendLinkList(html, "Related", "skos:related", resource.Related);
+            AppendLinkList(html, "Broader", "skos:broader", resource.Broader, vocabulary);
+            AppendLinkList(html, "Narrower", "skos:narrower", resource.Narrower, vocabulary);
+            AppendLinkList(html, "Related", "skos:related", resource.Related, vocabulary);
             html.Append("  </section>\n");
         }
 
@@ -142,12 +142,7 @@ public static class ResourcePageRenderer
 
         html.Append("</article>\n");
 
-        html.Append("<footer>\n");
-        html.Append("  <p>Published from a VoX collection. " +
-                    $"Also available as <a href=\"{Attribute(resource.Uri)}?format=turtle\">Turtle</a>, " +
-                    $"<a href=\"{Attribute(resource.Uri)}?format=jsonld\">JSON-LD</a> and " +
-                    $"<a href=\"{Attribute(resource.Uri)}?format=rdfxml\">RDF/XML</a>.</p>\n");
-        html.Append("</footer>\n");
+        AppendFooter(html);
         html.Append("</main>\n</body>\n</html>\n");
 
         return html.ToString();
@@ -173,12 +168,11 @@ public static class ResourcePageRenderer
         html.Append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n");
         html.Append($"<title>{Text(collection.Title)} - VoX</title>\n");
 
-        if (!string.IsNullOrWhiteSpace(collection.Description))
+        if (collection.Description is not null)
             html.Append("<meta name=\"description\" content=\"" +
-                        $"{Attribute(Truncate(collection.Description, 300))}\">\n");
+                        $"{Attribute(Truncate(collection.Description.Value, 300))}\">\n");
 
-        html.Append($"<link rel=\"alternate\" type=\"text/turtle\" href=\"{Attribute(collection.Uri)}?format=turtle\">\n");
-        html.Append($"<link rel=\"alternate\" type=\"application/ld+json\" href=\"{Attribute(collection.Uri)}?format=jsonld\">\n");
+        AppendAlternates(html);
         html.Append($"<link rel=\"canonical\" href=\"{Attribute(collection.Uri)}\">\n");
         html.Append(Style);
         html.Append("</head>\n<body>\n");
@@ -195,10 +189,9 @@ public static class ResourcePageRenderer
             html.Append($"  <p class=\"note\">No title in <code>{Text(collection.Language)}</code>; " +
                         $"showing <code>{Text(collection.TitleLanguage)}</code>.</p>\n");
 
-        if (!string.IsNullOrWhiteSpace(collection.Description))
-            html.Append($"  <p property=\"schema:description dcterms:description\" " +
-                        $"xml:lang=\"{Attribute(collection.Language)}\" " +
-                        $"lang=\"{Attribute(collection.Language)}\">{Text(collection.Description)}</p>\n");
+        if (collection.Description is not null)
+            html.Append($"  <p property=\"schema:description dcterms:description\" {Lang(collection.Description)}>" +
+                        $"{Text(collection.Description.Value)}</p>\n");
 
         foreach (var (language, title) in collection.OtherTitles.OrderBy(p => p.Key, StringComparer.Ordinal))
         {
@@ -215,7 +208,7 @@ public static class ResourcePageRenderer
                 // skos:hasTopConcept is what q24 emits; see that query for why a
                 // scheme-to-member link is expressed with it.
                 html.Append("      <li><a property=\"schema:hasDefinedTerm skos:hasTopConcept\" " +
-                            $"href=\"{Attribute(member.Uri)}\">{Text(member.Label)}</a></li>\n");
+                            $"{Target(member.Uri, vocabulary)}>{Text(member.Label)}</a></li>\n");
             }
             html.Append("    </ul>\n");
         }
@@ -235,33 +228,71 @@ public static class ResourcePageRenderer
 
         html.Append("</article>\n");
 
-        html.Append("<footer>\n");
-        html.Append("  <p>Published from VoX. " +
-                    $"Also available as <a href=\"{Attribute(collection.Uri)}?format=turtle\">Turtle</a>, " +
-                    $"<a href=\"{Attribute(collection.Uri)}?format=jsonld\">JSON-LD</a> and " +
-                    $"<a href=\"{Attribute(collection.Uri)}?format=rdfxml\">RDF/XML</a>.</p>\n");
-        html.Append("</footer>\n");
+        AppendFooter(html);
         html.Append("</main>\n</body>\n</html>\n");
 
         return html.ToString();
     }
 
+    /// <summary>The RDF representations of a page, all at the page's own address.</summary>
+    private static readonly (string Name, string Format, string MediaType)[] Alternates =
+    [
+        ("Turtle", "turtle", "text/turtle"),
+        ("JSON-LD", "jsonld", "application/ld+json"),
+        ("RDF/XML", "rdfxml", "application/rdf+xml"),
+        ("N-Triples", "ntriples", "application/n-triples"),
+    ];
+
+    /// <summary>
+    /// Declares the RDF representations, so a client can find them without having to know
+    /// that content negotiation is offered.
+    /// </summary>
+    private static void AppendAlternates(StringBuilder html)
+    {
+        foreach (var (_, format, mediaType) in Alternates)
+            html.Append($"<link rel=\"alternate\" type=\"{mediaType}\" href=\"?format={format}\">\n");
+    }
+
+    private static void AppendFooter(StringBuilder html)
+    {
+        var links = Alternates.Select(a => $"<a href=\"?format={a.Format}\">{a.Name}</a>");
+        html.Append($"<footer>\n  <p>Published from VoX. Also available as: {string.Join(", ", links)}.</p>\n</footer>\n");
+    }
+
+    /// <summary>
+    /// The attributes of a link to a resource: its identifier for RDFa, where
+    /// <c>resource</c> takes precedence over <c>href</c>, and the address to follow.
+    ///
+    /// VoX's own resources are followed on the server that rendered the page, so the links
+    /// also work when <c>VOX_BASE_URI</c> is not its address, as in a local run.
+    /// </summary>
+    private static string Target(string uri, VoxVocabulary vocabulary)
+    {
+        var address = uri.StartsWith(vocabulary.IdNamespace, StringComparison.Ordinal)
+            ? "/id/" + uri[vocabulary.IdNamespace.Length..]
+            : uri;
+        return $"resource=\"{Attribute(uri)}\" href=\"{Attribute(address)}\"";
+    }
+
+    private static string Lang(PublicText text) =>
+        $"xml:lang=\"{Attribute(text.Language)}\" lang=\"{Attribute(text.Language)}\"";
+
     private static void AppendLinkList(StringBuilder html, string heading, string property,
-        IReadOnlyList<PublicLink> links)
+        IReadOnlyList<PublicLink> links, VoxVocabulary vocabulary)
     {
         if (links.Count == 0) return;
 
         html.Append($"    <h3>{Text(heading)}</h3>\n    <ul>\n");
         foreach (var link in links)
         {
-            html.Append($"      <li><a property=\"{Attribute(property)}\" href=\"{Attribute(link.Uri)}\">" +
+            html.Append($"      <li><a property=\"{Attribute(property)}\" {Target(link.Uri, vocabulary)}>" +
                         $"{Text(link.Label)}</a>");
 
             // An inferred link is marked in the page, not only in the data. Someone
             // reading a published vocabulary should be able to see which relations a
             // curator stated and which the system derived, and which rule did it.
             //
-            // The rule link carries no property attribute on purpose. vox:inferredBy
+            // The mark carries no property attribute on purpose. vox:inferredBy
             // has rdf:Statement as its domain, so attaching it here would say that the
             // *concept* was inferred by the rule, which is false. The machine-readable
             // form of this marking is the reification in the Turtle and JSON-LD
@@ -270,8 +301,8 @@ public static class ResourcePageRenderer
             {
                 html.Append(link.InferredBy is null
                     ? " <span class=\"tag\">inferred</span>"
-                    : $" <a class=\"tag\" href=\"{Attribute(link.InferredBy)}\" " +
-                      $"title=\"Derived by rule {Attribute(RuleName(link.InferredBy))}\">inferred</a>");
+                    : $" <span class=\"tag\" title=\"Derived by rule " +
+                      $"{Attribute(RuleName(link.InferredBy))}\">inferred</span>");
             }
             html.Append("</li>\n");
         }
@@ -339,15 +370,18 @@ public sealed record PublicResource(
     string Label,
     string LabelLanguage,
     string Language,
-    string? Definition,
+    PublicText? Definition,
     string? SchemeUri,
-    string? SchemeLabel,
+    PublicText? SchemeLabel,
     string? Modified,
     IReadOnlyDictionary<string, string> OtherLabels,
     IReadOnlyList<string> ExactMatches,
     IReadOnlyList<PublicLink> Broader,
     IReadOnlyList<PublicLink> Narrower,
     IReadOnlyList<PublicLink> Related);
+
+/// <summary>A published text and the language it is written in.</summary>
+public sealed record PublicText(string Value, string Language);
 
 /// <summary>
 /// One neighbour of a published concept.
@@ -369,7 +403,7 @@ public sealed record PublicCollection(
     string Title,
     string TitleLanguage,
     string Language,
-    string? Description,
+    PublicText? Description,
     string? Created,
     string? License,
     IReadOnlyDictionary<string, string> OtherTitles,

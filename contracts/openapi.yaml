@@ -676,8 +676,13 @@ paths:
       description: |
         Served by the CONSTRUCT query `q10-export-collection.rq`.
 
-        The export deliberately omits user identifiers, preferences, interactions and
+        The export deliberately omits account names, preferences, interactions and
         rejected mappings: an export is a vocabulary, not a behavioural record.
+
+        Only the owner can request it, whether or not the collection is published. It
+        carries two things that the public representation at `/id/{localName}` does
+        not: the pages where the terms were found, and the owner's pseudonymous IRI on
+        the relations and mappings they decided.
       parameters:
         - $ref: '#/components/parameters/CollectionId'
         - name: format
@@ -1276,10 +1281,11 @@ paths:
         route serves exactly what has been published and nothing else.
 
         Content negotiation. `Accept: text/html` returns a readable page carrying
-        RDFa 1.1 and Schema.org annotations; `text/turtle`, `application/ld+json` and
-        `application/rdf+xml` return the data. `Accept: */*` -- what curl sends -- is
-        answered with Turtle rather than HTML, since a client expressing no preference
-        is more usefully given data. `?format=` overrides the header.
+        RDFa 1.1 and Schema.org annotations; `text/turtle`, `application/ld+json`,
+        `application/rdf+xml` and `application/n-triples` return the data.
+        `Accept: */*` -- what curl sends -- is answered with Turtle rather than HTML,
+        since a client expressing no preference is more usefully given data. `?format=`
+        overrides the header.
 
         Language. `?lang=` is strict: asking for a language the concept has no label
         in returns that absence honestly rather than silently substituting another.
@@ -1300,7 +1306,7 @@ paths:
           required: false
           schema:
             type: string
-            enum: [html, turtle, jsonld, rdfxml]
+            enum: [html, turtle, jsonld, rdfxml, ntriples]
         - name: lang
           in: query
           required: false
@@ -1317,6 +1323,8 @@ paths:
               schema: { type: object }
             application/rdf+xml:
               schema: { type: string }
+            application/n-triples:
+              schema: { type: string }
         '404':
           description: No such published concept.
           content:
@@ -1331,10 +1339,12 @@ paths:
       security: []
       description: |
         The persistent, dereferenceable URI of a published collection. Negotiates the
-        same four representations as `/id/concept/{id}`, on the same terms.
+        same representations as `/id/concept/{id}`, on the same terms.
 
-        The representation lists the collection's concepts with their labels, so a
-        consumer that dereferences a collection can navigate into it. It does **not**
+        The RDF holds the whole vocabulary: the collection and, for every concept,
+        what its own page publishes. The HTML page lists the concepts with their
+        labels and links to them. Neither carries the pages where the terms were
+        found, which are the owner's reading history. The representation does **not**
         carry `dcterms:creator`: publishing a vocabulary states that the vocabulary is
         public, not who made it. A pseudonymous owner IRI repeated across several
         published collections would link one person's work together, so it is withheld
@@ -1352,7 +1362,7 @@ paths:
           required: false
           schema:
             type: string
-            enum: [html, turtle, jsonld, rdfxml]
+            enum: [html, turtle, jsonld, rdfxml, ntriples]
         - name: lang
           in: query
           required: false
@@ -1368,6 +1378,8 @@ paths:
             application/ld+json:
               schema: { type: object }
             application/rdf+xml:
+              schema: { type: string }
+            application/n-triples:
               schema: { type: string }
         '400':
           $ref: '#/components/responses/BadRequest'
@@ -1401,7 +1413,8 @@ paths:
         Resolving an IRI requires the server to be reachable at `VOX_BASE_URI`. In a
         local run the base URI is `https://example.org/vox/` while the service listens
         on `127.0.0.1`, so the route is exercised against the listening host; the IRIs
-        themselves resolve only in a deployment whose base URI is its own address.
+        themselves resolve only in a deployment whose base URI is its own address. The
+        links on the HTML pages are relative, so they work in both cases.
       parameters:
         - name: localName
           in: path
@@ -1413,7 +1426,7 @@ paths:
           required: false
           schema:
             type: string
-            enum: [html, turtle, jsonld, rdfxml]
+            enum: [html, turtle, jsonld, rdfxml, ntriples]
         - name: lang
           in: query
           required: false
@@ -1429,6 +1442,8 @@ paths:
             application/ld+json:
               schema: { type: object }
             application/rdf+xml:
+              schema: { type: string }
+            application/n-triples:
               schema: { type: string }
         '400':
           $ref: '#/components/responses/BadRequest'
@@ -2300,7 +2315,7 @@ components:
         uri: https://example.org/vox/id/collection-c84337fd
         isPublic: true
         publishedAt: "2026-12-17T20:18:44Z"
-        publicUrl: http://localhost:8081/id/collection/collection-c84337fd
+        publicUrl: https://example.org/vox/id/collection-c84337fd
 
     RuleDescription:
       type: object

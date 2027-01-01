@@ -15,16 +15,18 @@
 # implementation detail of the store, and publishing it would hand a reader the exact
 # argument a SPARQL endpoint would need to scope a query to this collection.
 #
-# Members are emitted with their labels only. That is what makes the collection page
-# navigable -- a reader can see what is in it and follow a concept -- without the page
-# becoming a second copy of every concept's full description.
+# Members are emitted with everything q22 publishes about a concept, so a consumer gets
+# the whole vocabulary from the one address the owner shares. The HTML page lists only
+# their labels. As in q22, the pages where a term was found stay out, because they are
+# the owner's reading history.
 #
 # Parameters: ?collection (IRI).
 #
-# Expected on seed data with ?collection = id:web-knowledge: 45 triples (measured).
+# Expected on seed data with ?collection = id:web-knowledge: 68 triples (measured).
 
 PREFIX skos:    <http://www.w3.org/2004/02/skos/core#>
 PREFIX dcterms: <http://purl.org/dc/terms/>
+PREFIX rdf:     <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
 PREFIX vox:     <https://example.org/vox/vocab#>
 
 CONSTRUCT {
@@ -37,8 +39,22 @@ CONSTRUCT {
               skos:hasTopConcept  ?member .
 
   ?member a skos:Concept ;
-          skos:prefLabel ?memberLabel ;
-          skos:inScheme  ?collection .
+          skos:inScheme    ?collection ;
+          skos:prefLabel   ?label ;
+          skos:altLabel    ?altLabel ;
+          skos:definition  ?definition ;
+          skos:exactMatch  ?match ;
+          skos:broader     ?broader ;
+          skos:narrower    ?narrower ;
+          skos:related     ?related ;
+          dcterms:modified ?modified .
+
+  # Which of those relations a rule derived, marked as in q22.
+  ?statement a rdf:Statement ;
+             rdf:subject    ?member ;
+             rdf:predicate  ?relation ;
+             rdf:object     ?neighbour ;
+             vox:inferredBy ?rule .
 }
 WHERE {
   ?collection a skos:ConceptScheme ;
@@ -57,6 +73,32 @@ WHERE {
   OPTIONAL {
     ?member skos:inScheme ?collection ;
             a             skos:Concept .
-    OPTIONAL { ?member skos:prefLabel ?memberLabel }
+
+    # Alternatives, not sibling OPTIONALs, whose solutions would multiply (see q10).
+    OPTIONAL {
+      { ?member skos:prefLabel ?label }
+      UNION
+      { ?member skos:altLabel ?altLabel }
+      UNION
+      { ?member skos:definition ?definition }
+      UNION
+      { ?member skos:exactMatch ?match }
+      UNION
+      { ?member skos:broader ?broader }
+      UNION
+      { ?member skos:narrower ?narrower }
+      UNION
+      { ?member skos:related ?related }
+      UNION
+      { ?member dcterms:modified ?modified }
+      UNION
+      {
+        ?statement rdf:subject    ?member ;
+                   rdf:predicate  ?relation ;
+                   rdf:object     ?neighbour ;
+                   vox:inferredBy ?rule .
+        FILTER (?relation IN (skos:broader, skos:narrower, skos:related))
+      }
+    }
   }
 }

@@ -20,7 +20,7 @@ Source: [WADe project proposals](https://profs.info.uaic.ro/sabin.buraga/teach/c
 | V04 | Associate terms with a knowledge model | Ranked Wikidata and DBpedia candidates, confirmed or rejected by the user; any other IRI entered manually. Relations between terms, added by the user or suggested from the public taxonomy and from Wikidata | Done | `DisambiguationTests`, `TermManagementTests`, `RelationTests` |
 | V05 | Prototype focused on a specific domain | Learning & Research: dashboard, demo collection, public taxonomy of 717 computer science concepts | Done | `e2e_journeys.py`, `recommendation_e2e.py` |
 | V06 | Internationalization | Interfaces in English and Romanian, language fallback marked, diacritic-insensitive search | Done; term explanations are still in English | `check_error_codes.py`, `check_extension.py`, `SearchTextTests` |
-| V07 | Manage the extracted vocabularies | Create collections; search, edit, link, relate and delete terms; export; publish | Done; collections cannot be renamed or deleted | `TermManagementTests`, `e2e_journeys.py` |
+| V07 | Manage the extracted vocabularies | Create collections; search, edit, link, relate and delete terms; export in four RDF formats; publish | Done; collections cannot be renamed or deleted | `TermManagementTests`, `e2e_journeys.py`, `validate_linked_data.py` |
 
 ## General requirements
 
@@ -33,7 +33,7 @@ Source: [WADe requirements and deliverables](https://profs.info.uaic.ro/sabin.bu
 | G03 | Application data described in RDF, based on existing models | Apache Jena Fuseki is the only data store; SKOS, Schema.org, Dublin Core and PROV-O, plus a small `vox:` vocabulary | Done | `RdfStoreIntegrationTests`, CI persistence check |
 | G04 | Data queried with SPARQL | 33 queries in `semantic/queries/` and 4 inference rules in `semantic/rules/` | Done | `check_queries.py`, `RdfStoreIntegrationTests` |
 | G05 | Valid HTML with schema.org and RDFa | Server-rendered pages for published concepts and collections | Done | `validate_linked_data.py` |
-| G06 | A generated URL for each resource of interest | `/id/{name}` for published concepts and collections, as HTML+RDFa, Turtle, JSON-LD or RDF/XML | Done; public only after deployment | `LinkedDataAndReasoningTests`, `RetractionAndDereferencingTests` |
+| G06 | A generated URL for each resource of interest | `/id/{name}` for published concepts and collections, as HTML+RDFa, Turtle, JSON-LD, RDF/XML or N-Triples; the dashboard shows the link | Done; public only after deployment | `LinkedDataAndReasoningTests`, `RetractionAndDereferencingTests`, `validate_linked_data.py` |
 | G07 | Documented REST or GraphQL API | One OpenAPI 3.1 contract per REST service in `contracts/` | Partial: case studies missing | `ContractTests` in both services |
 | G08 | Current Web engineering practices | Automated tests, GitHub Actions, modular services | Partial: wiki and issue tracking not published | `.github/workflows/ci.yml` |
 | G09 | Open source and Creative Commons licenses | MIT for code, CC BY 4.0 for project data | Done | `LICENSE`, `DATA-LICENSE.md`, `THIRD-PARTY-NOTICES.md` |
@@ -55,7 +55,7 @@ Source: [WADe requirements and deliverables](https://profs.info.uaic.ro/sabin.bu
 ## Before deployment
 
 1. The SHACL shapes, seed data and load script use the development address `https://example.org/vox/`. They must follow the configured `VOX_BASE_URI`; otherwise shapes that target `vox:` classes validate nothing.
-2. The dashboard needs a static host and a reverse proxy that serves `/api`, `/rec` and `/id` on the same origin.
+2. The dashboard needs a static host and a reverse proxy that serves `/api`, `/rec` and `/id` at the root of the same origin.
 3. Several variables in `.env.example` do not match the names read by `docker-compose.yml`, including the recommendation weights.
 4. HTTPS, a permanent domain and a backup destination must be configured.
 5. The `vox:` vocabulary terms have no page that describes them when their IRI is opened.

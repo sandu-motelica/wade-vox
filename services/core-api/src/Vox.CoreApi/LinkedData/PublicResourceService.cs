@@ -195,10 +195,7 @@ public sealed class PublicResourceService
             Title: chosen.Value,
             TitleLanguage: string.IsNullOrEmpty(chosen.Language) ? language : chosen.Language,
             Language: language,
-            Description: graph.GetTriplesWithSubjectPredicate(subject, dcterms("description"))
-                .Select(t => t.Object).OfType<ILiteralNode>()
-                .OrderByDescending(l => l.Language == language)
-                .FirstOrDefault()?.Value,
+            Description: TextOf(graph, subject, dcterms("description"), language),
             Created: graph.GetTriplesWithSubjectPredicate(subject, dcterms("created"))
                 .Select(t => t.Object).OfType<ILiteralNode>().FirstOrDefault()?.Value,
             License: graph.GetTriplesWithSubjectPredicate(subject, dcterms("license"))
@@ -238,23 +235,8 @@ public sealed class PublicResourceService
             .GroupBy(l => l.Language, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(group => group.Key, group => group.First().Value, StringComparer.OrdinalIgnoreCase);
 
-        var definition = graph.GetTriplesWithSubjectPredicate(subject, skos("definition"))
-            .Select(t => t.Object).OfType<ILiteralNode>()
-            .OrderByDescending(l => l.Language == language)
-            .FirstOrDefault()?.Value;
-
         var schemeNode = graph.GetTriplesWithSubjectPredicate(subject, skos("inScheme"))
             .Select(t => t.Object).OfType<IUriNode>().FirstOrDefault();
-
-        string? schemeLabel = null;
-        if (schemeNode is not null)
-        {
-            schemeLabel = graph.GetTriplesWithSubjectPredicate(
-                    schemeNode, graph.CreateUriNode(new Uri(Ns.Dcterms + "title")))
-                .Select(t => t.Object).OfType<ILiteralNode>()
-                .OrderByDescending(l => l.Language == language)
-                .FirstOrDefault()?.Value;
-        }
 
         var modified = graph.GetTriplesWithSubjectPredicate(
                 subject, graph.CreateUriNode(new Uri(Ns.Dcterms + "modified")))
@@ -265,9 +247,11 @@ public sealed class PublicResourceService
             Label: chosen.Value,
             LabelLanguage: string.IsNullOrEmpty(chosen.Language) ? language : chosen.Language,
             Language: language,
-            Definition: definition,
+            Definition: TextOf(graph, subject, skos("definition"), language),
             SchemeUri: schemeNode?.Uri.AbsoluteUri,
-            SchemeLabel: schemeLabel,
+            SchemeLabel: schemeNode is null
+                ? null
+                : TextOf(graph, schemeNode, graph.CreateUriNode(new Uri(Ns.Dcterms + "title")), language),
             Modified: modified,
             OtherLabels: others,
             ExactMatches: graph.GetTriplesWithSubjectPredicate(subject, skos("exactMatch"))
@@ -277,6 +261,18 @@ public sealed class PublicResourceService
             Narrower: LinksFrom(graph, subject, skos("narrower"), language, _vocabulary.InferredBy),
             Related: LinksFrom(graph, subject, skos("related"), language, _vocabulary.InferredBy));
     }
+
+    /// <summary>
+    /// A property's text in the requested language, or in another one when that is all
+    /// there is, together with the language it is actually written in.
+    /// </summary>
+    private static PublicText? TextOf(IGraph graph, INode subject, INode predicate, string language) =>
+        graph.GetTriplesWithSubjectPredicate(subject, predicate)
+            .Select(t => t.Object).OfType<ILiteralNode>()
+            .Where(l => !string.IsNullOrWhiteSpace(l.Value))
+            .OrderByDescending(l => l.Language == language)
+            .Select(l => new PublicText(l.Value, l.Language))
+            .FirstOrDefault();
 
     private static IReadOnlyList<PublicLink> LinksFrom(
         IGraph graph, INode subject, INode predicate, string language, Uri inferredByTerm)

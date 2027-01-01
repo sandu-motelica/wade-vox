@@ -59,7 +59,7 @@ export function signOut(): void {
   sessionStorage.removeItem(IDENTIFIER_KEY);
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+async function send(path: string, init: RequestInit = {}): Promise<Response> {
   const headers = new Headers(init.headers);
   if (init.body !== undefined) headers.set("Content-Type", "application/json");
   if (token) headers.set("Authorization", `Bearer ${token}`);
@@ -90,6 +90,11 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     );
   }
 
+  return response;
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const response = await send(path, init);
   if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
 }
@@ -329,7 +334,13 @@ export function materializeInferences(collectionId: string): Promise<InferenceRe
   });
 }
 
-/** Where a published concept can be read by anyone, with no token. */
-export function publicUrlFor(conceptUri: string): string {
-  return `/id/concept/${localName(conceptUri)}`;
+/** Where a published collection can be read by anyone, with no token. */
+export function publicUrlFor(collectionId: string): string {
+  return `${window.location.origin}/id/${collectionId}`;
+}
+
+/** The owner's complete export, as a file in one of the RDF formats. */
+export async function exportCollection(collectionId: string, format: string): Promise<Blob> {
+  const response = await send(`/api/v1/collections/${collectionId}/export?format=${format}`);
+  return response.blob();
 }

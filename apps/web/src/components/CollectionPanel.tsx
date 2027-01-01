@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useState, type KeyboardEvent } from "rea
 import * as api from "../api/client";
 import type { InferenceResult, InferenceStatus, RelationSuggestion, ShareState } from "../api/types";
 import { useI18n } from "../i18n";
+import { ExportDownloads, PublicLink } from "./CollectionExport";
 import { Icon } from "./Icon";
 import { Loading } from "./Loading";
 import { RelationSuggestions } from "./RelationSuggestions";
@@ -177,6 +178,9 @@ export function CollectionPanel({
               <button className="small" disabled={busy} onClick={() => void toggle()}>
                 {share.isPublic ? t("share.withdraw") : t("share.publish")}
               </button>
+
+              {share.isPublic && <PublicLink collectionId={collectionId} />}
+              <ExportDownloads collectionId={collectionId} />
             </>
           )}
         </div>

@@ -112,17 +112,24 @@ Solid lines are relations that you added or accepted. Dashed lines were derived 
 
 The **Reasoning** tab shows how many relations can be derived from the existing ones, for example that a broader concept has a narrower one. **Materialize entailments** adds them. VoX updates them immediately after a change of relations and within a few minutes after other changes, or you can click **Run reasoning again**.
 
-## Share a collection
+## Share or export a collection
 
-Collections are private by default. In the **Sharing** tab, **Publish** makes the collection and all its concepts readable by anyone, without an account. **Make private** withdraws them.
+Both are in the **Sharing and export** tab.
 
-The dashboard does not show the public address yet. In a local installation it is:
+**To share:** collections are private by default. **Publish** makes the collection and all its concepts readable by anyone, without an account, and shows the **Public link**. **Copy link** copies it, and **Open the public page** opens what other people see. **Make private** withdraws the collection, and the link stops working.
 
-```
-http://127.0.0.1:8081/id/<collection identifier>
-```
+The same link also gives the whole vocabulary as RDF, for use in other applications: choose a format next to **Open as**. Your account name, your activity, the pages where you found the terms and your other collections are not included.
 
-The identifier is shown under the collection title. The page is also available as RDF, for example by adding `?format=turtle`. Your account name, your activity and your other collections are not included.
+**To export:** under **Download the complete vocabulary**, choose a format. This works for private collections too. The file is meant for you: it also contains the pages where you found the terms and your pseudonymous identifier.
+
+| Format | File | Typical use |
+|---|---|---|
+| Turtle | `.ttl` | Easiest to read |
+| JSON-LD | `.jsonld` | Web applications |
+| RDF/XML | `.rdf` | Ontology editors and older tools |
+| N-Triples | `.nt` | Loading large amounts of data, one statement per line |
+
+All four contain the same data.
 
 ## Sign out
 

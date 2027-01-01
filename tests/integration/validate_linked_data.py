@@ -1,202 +1,189 @@
-"""Validates the published Linked Data: HTML, RDFa, Schema.org and the RDF serializations.
+"""Validates the RDF export and the published Linked Data over real HTTP.
 
-Fetches a live resource page from a running Core API and checks, in order:
+Builds one collection, publishes it, and reads it back the way another application would:
+the owner's export, the public collection and a public concept. It checks that:
 
-  1. The HTML parses as HTML5 (html5lib, in strict mode).
-  2. The RDFa 1.1 in that HTML extracts to triples (pyRdfa).
-  3. The extracted RDFa agrees with the Turtle representation of the same URL --
-     the page and the data must not disagree about what was published.
-  4. Schema.org terms used actually exist in the Schema.org vocabulary.
-  5. Turtle, JSON-LD and RDF/XML all parse and describe the same subject.
-  6. Nothing private appears in any representation.
+  1. Turtle, JSON-LD, RDF/XML and N-Triples parse from the bytes sent and hold the same graph.
+  2. The public collection holds the whole vocabulary, and nothing that is not in the export.
+  3. The HTML pages are valid HTML5, and their RDFa says nothing the RDF does not.
+  4. Every link from a public page to another VoX resource resolves on this server.
+  5. Nothing private appears in any public representation.
 
 Usage:
-    python tests/integration/validate_linked_data.py --concept pub-relational-database
-    python tests/integration/validate_linked_data.py --api http://127.0.0.1:8091 --concept X
+    bash scripts/run-tests.sh python tests/integration/validate_linked_data.py
 """
 from __future__ import annotations
 
 import argparse
 import io
+import re
 import sys
-import urllib.error
+import urllib.parse
 import urllib.request
 import warnings
 
 warnings.filterwarnings("ignore")
 
-from rdflib import Graph, URIRef  # noqa: E402
+import html5lib  # noqa: E402
+from pyRdfa import pyRdfa  # noqa: E402
+from rdflib import Graph, Literal, URIRef  # noqa: E402
+from rdflib.compare import isomorphic  # noqa: E402
+from rdflib.namespace import DCTERMS, RDF, SKOS, XSD  # noqa: E402
 
-SKOS = "http://www.w3.org/2004/02/skos/core#"
+from e2e_journeys import ID, account, collection, concept, ok  # noqa: E402
+
+VOX = "https://example.org/vox/vocab#"
 SCHEMA = "https://schema.org/"
 
-# Predicates that must never appear in anything served publicly. Each is something a
-# scoped query could reach but publication must not expose.
-FORBIDDEN = [
-    "https://example.org/vox/vocab#passwordHash",
-    "https://example.org/vox/vocab#passwordSalt",
-    "https://example.org/vox/vocab#interactionActor",
-    "https://example.org/vox/vocab#interactionTarget",
-    "https://example.org/vox/vocab#hasPreference",
-    "https://example.org/vox/vocab#preferredTopic",
-    "https://example.org/vox/vocab#preferenceWeight",
-    "https://example.org/vox/vocab#denotes",
-    "https://example.org/vox/vocab#occursIn",
-    "https://example.org/vox/vocab#context",
-    "http://purl.org/dc/terms/creator",
-    "https://schema.org/email",
+# ?format= value, media type, rdflib parser
+FORMATS = [
+    ("turtle", "text/turtle", "turtle"),
+    ("jsonld", "application/ld+json", "json-ld"),
+    ("rdfxml", "application/rdf+xml", "xml"),
+    ("ntriples", "application/n-triples", "nt"),
 ]
 
-# Schema.org terms the renderer emits. Checked against the real vocabulary so a typo
-# like "schema:descriptionn" is caught rather than silently producing a dead predicate.
-SCHEMA_TERMS_USED = [
-    "DefinedTerm", "DefinedTermSet", "name", "description",
-    "inDefinedTermSet", "sameAs", "dateModified",
-]
+# Each is something the store holds and publication must not expose.
+PRIVATE = [URIRef(VOX + name) for name in (
+    "passwordHash", "passwordSalt", "interactionActor", "interactionTarget", "hasPreference",
+    "preferredTopic", "preferenceWeight", "denotes", "occursIn", "context", "inGraph",
+)] + [DCTERMS.creator, URIRef("http://www.w3.org/ns/prov#wasAttributedTo")]
 
 failures: list[str] = []
 checks = 0
 
 
-def check(ok: bool, description: str, detail: str = "") -> bool:
+def check(condition: bool, description: str, detail: object = "") -> None:
     global checks
     checks += 1
-    print(f"  {'ok  ' if ok else 'FAIL'}  {description}")
-    if not ok:
+    print(f"  {'ok  ' if condition else 'FAIL'}  {description}")
+    if not condition:
         if detail:
-            print(f"          {detail}")
+            print(f"          {str(detail)[:400]}")
         failures.append(description)
-    return ok
 
 
-def fetch(url: str, accept: str) -> tuple[int, str, str]:
-    req = urllib.request.Request(url, headers={"Accept": accept})
-    try:
-        with urllib.request.urlopen(req, timeout=30) as response:
-            return response.status, response.read().decode("utf-8"), response.headers.get("Content-Type", "")
-    except urllib.error.HTTPError as error:
-        return error.code, error.read().decode("utf-8", "replace"), error.headers.get("Content-Type", "")
+def fetch(url: str, accept: str = "*/*", token: str | None = None) -> tuple[str, bytes]:
+    """Returns (media type, body). The body stays bytes: decoding it here would hide a
+    document that declares an encoding it is not in."""
+    headers = {"Accept": accept}
+    if token is not None:
+        headers["Authorization"] = f"Bearer {token}"
+    with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=30) as response:
+        return response.headers.get_content_type(), response.read()
+
+
+def parse(body: bytes, parser: str) -> Graph:
+    """Parses RDF, writing "x"^^xsd:string as "x": one literal in RDF 1.1, two in rdflib."""
+    graph = Graph()
+    for s, p, o in Graph().parse(data=body, format=parser):
+        graph.add((s, p, Literal(str(o)) if getattr(o, "datatype", None) == XSD.string else o))
+    return graph
+
+
+def read_rdf(name: str, url: str, token: str | None = None) -> Graph:
+    """Reads every serialization, by ?format= and by Accept, and returns the graph."""
+    print(f"\n{name}: RDF")
+    reference = Graph()
+    for fmt, media_type, parser in FORMATS:
+        try:
+            sent_as, body = fetch(f"{url}?format={fmt}", token=token)
+            graph = parse(body, parser)
+            negotiated = parse(fetch(url, media_type, token)[1], parser)
+        except Exception as error:
+            check(False, f"{fmt} is served and parses", error)
+            continue
+        reference = reference if len(reference) else graph
+        declared = re.match(rb'<\?xml[^>]*encoding="([^"]+)"', body)
+        check(sent_as == media_type and (declared is None or declared[1].lower() == b"utf-8"),
+              f"{fmt} is sent as {media_type}, in the encoding it declares", (sent_as, body[:60]))
+        check(len(graph) > 0 and isomorphic(graph, reference) and isomorphic(graph, negotiated),
+              f"{fmt} holds the same graph as the other formats ({len(graph)} triples)")
+    return reference
+
+
+def read_page(name: str, core: str, local_name: str, rdf: Graph) -> None:
+    print(f"\n{name}: HTML and RDFa")
+    subject = URIRef(ID + local_name)
+    for lang in ("en", "ro"):
+        url = f"{core}/id/{local_name}?lang={lang}"
+        media_type, body = fetch(url, "text/html")
+        page = body.decode("utf-8")
+        try:
+            html5lib.HTMLParser(strict=True).parse(io.StringIO(page))
+            check(media_type == "text/html", f"[{lang}] the page is valid HTML5")
+        except Exception as error:
+            check(False, f"[{lang}] the page is valid HTML5", repr(error))
+
+        # Without media_type, pyRdfa reads the page as XML and finds nothing.
+        rdfa = pyRdfa(base=url, media_type="text/html").graph_from_source(
+            io.BytesIO(body), graph=Graph(), rdfOutput=True)
+        check((subject, URIRef(SCHEMA + "name"), None) in rdfa
+              and any(str(kind).startswith(SCHEMA) for kind in rdfa.objects(subject, RDF.type)),
+              f"[{lang}] its RDFa describes the resource with Schema.org ({len(rdfa)} triples)")
+        # Schema.org statements exist only in the page; everything else must be in the RDF.
+        extra = [triple for triple in rdfa if triple not in rdf
+                 and not any(str(term).startswith(SCHEMA) for term in triple[1:])]
+        check(not extra, f"[{lang}] its RDFa says nothing that the RDF does not", extra)
+
+        links = set(re.findall(r'<a [^>]*href="([^"]+)"', page))
+        check(not any(link.startswith(ID) for link in links),
+              f"[{lang}] no link depends on VOX_BASE_URI being this server", links)
+        broken = []
+        for link in links:
+            if link.startswith(("/", "?")):
+                try:
+                    fetch(urllib.parse.urljoin(url, link), "text/html")
+                except Exception as error:
+                    broken.append((link, error))
+        check(not broken, f"[{lang}] every link to a VoX resource or format resolves", broken)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--api", default="http://127.0.0.1:8091")
-    parser.add_argument("--concept", required=True, help="local name, e.g. pub-relational-database")
-    parser.add_argument("--save-html", help="write the fetched page here")
-    args = parser.parse_args()
+    parser.add_argument("--core", default="http://127.0.0.1:8091")
+    core = parser.parse_args().core
 
-    url = f"{args.api}/id/concept/{args.concept}"
+    # Markup, quotes, a line break and Romanian letters: what each serializer must escape.
+    # The definition exists only in English, so the Romanian page has to fall back.
+    _, token = account(core, "linked-data")
+    cid = collection(core, token, 'Databases <b>& "storage"', "Învățare și cercetare")
+    parent = concept(core, token, cid,
+                     prefLabels=[{"value": "Database", "language": "en"},
+                                 {"value": "Bază de date", "language": "ro"}],
+                     definitions=[{"value": 'A "store" & <more>\nsecond line', "language": "en"}])
+    child = concept(core, token, cid, prefLabels=[{"value": "Index", "language": "en"}],
+                    broaderConceptUris=[ID + parent])
+    api = f"{core}/api/v1/collections/{cid}"
+    entity = "http://www.wikidata.org/entity/Q8513"
+    ok(f"{api}/concepts/{parent}/mappings", token=token, method="POST",
+       body={"targetUri": entity, "status": "manual"})
+    ok(f"{api}/inferences", token=token, method="POST")
+    ok(f"{api}/visibility", token=token, method="PUT", body={"visibility": "public"})
 
-    print("1. HTML")
-    status, html, content_type = fetch(url, "text/html")
-    if not check(status == 200, f"the page is served ({status})", html[:200]):
-        sys.exit(1)
-    check("text/html" in content_type, f"as text/html ({content_type})")
+    export = read_rdf("Export", f"{api}/export", token)
+    public = read_rdf("Public collection", f"{core}/id/{cid}")
+    described = read_rdf("Public concept", f"{core}/id/{parent}")
 
-    if args.save_html:
-        with open(args.save_html, "w", encoding="utf-8") as handle:
-            handle.write(html)
+    print("\nContent")
+    parent_iri, child_iri = URIRef(ID + parent), URIRef(ID + child)
+    expected = [
+        (parent_iri, SKOS.prefLabel, Literal("Bază de date", lang="ro")),
+        (parent_iri, SKOS.definition, Literal('A "store" & <more>\nsecond line', lang="en")),
+        (child_iri, SKOS.broader, parent_iri),
+        (parent_iri, SKOS.narrower, child_iri),
+        (parent_iri, SKOS.exactMatch, URIRef(entity)),
+    ]
+    for name, graph in (("export", export), ("public collection", public)):
+        missing = [triple for triple in expected if triple not in graph]
+        check(not missing, f"the {name} holds labels, definitions, relations and links", missing)
+    extra = [triple for triple in public if triple not in export and triple[1] != SKOS.hasTopConcept]
+    check(not extra, "the public collection says nothing that the export does not", extra)
+    leaked = [term for term in PRIVATE if (None, term, None) in public + described]
+    check(not leaked, "nothing private is in the public RDF", leaked)
 
-    import html5lib
-    try:
-        parser_strict = html5lib.HTMLParser(strict=True)
-        parser_strict.parse(io.StringIO(html))
-        check(True, "parses as HTML5 with no errors (html5lib strict)")
-    except Exception as error:
-        check(False, "parses as HTML5 with no errors (html5lib strict)", str(error)[:300])
-
-    check(html.startswith("<!DOCTYPE html>"), "starts with an HTML5 doctype")
-    check('lang="' in html, "declares a document language")
-    check("<script" not in html.lower(), "contains no script element at all")
-
-    print("\n2. RDFa")
-    from pyRdfa import pyRdfa
-    rdfa = Graph()
-    try:
-        # media_type and base both matter. Without media_type pyRdfa parses the page
-        # as XML, where a void element like <meta charset="utf-8"> is a "mismatched
-        # tag" and extraction silently yields zero triples -- which looks exactly like
-        # a page with no RDFa in it. Without base, relative references would resolve
-        # against nothing.
-        pyRdfa(base=url, media_type="text/html").graph_from_source(
-            io.BytesIO(html.encode("utf-8")), graph=rdfa, rdfOutput=True)
-    except Exception as error:
-        check(False, "RDFa extracts without error", str(error)[:300])
-        rdfa = Graph()
-
-    check(len(rdfa) > 0, f"RDFa extraction yields triples ({len(rdfa)})")
-
-    subject = URIRef(f"https://example.org/vox/id/{args.concept}")
-    check((subject, None, None) in rdfa, f"the page's subject is the concept IRI {subject}")
-    check((subject, URIRef(SKOS + "prefLabel"), None) in rdfa, "it carries skos:prefLabel")
-    check((subject, URIRef(SCHEMA + "name"), None) in rdfa, "and the Schema.org schema:name twin")
-
-    print("\n3. RDF serializations")
-    graphs: dict[str, Graph] = {}
-    for fmt, accept, parse_as in [
-        ("turtle", "text/turtle", "turtle"),
-        ("jsonld", "application/ld+json", "json-ld"),
-        ("rdfxml", "application/rdf+xml", "xml"),
-    ]:
-        status, body, content_type = fetch(f"{url}?format={fmt}", accept)
-        if not check(status == 200, f"{fmt} is served ({status})"):
-            continue
-        g = Graph()
-        try:
-            g.parse(data=body, format=parse_as)
-            graphs[fmt] = g
-            check(True, f"{fmt} parses ({len(g)} triples)")
-        except Exception as error:
-            check(False, f"{fmt} parses", str(error)[:200])
-
-    if len(graphs) == 3:
-        sizes = {k: len(v) for k, v in graphs.items()}
-        check(len(set(sizes.values())) == 1,
-              f"all three serializations carry the same triple count {sizes}")
-        check(all((subject, None, None) in g for g in graphs.values()),
-              "all three describe the concept")
-
-    print("\n4. The page and the data agree")
-    if "turtle" in graphs and len(rdfa) > 0:
-        ttl = graphs["turtle"]
-        # Every skos: statement the RDFa asserts about the subject must be backed by
-        # the RDF representation. The RDF may legitimately say more -- the page shows
-        # a readable subset -- but it must never say less.
-        rdfa_skos = {(p, o) for s, p, o in rdfa if s == subject and str(p).startswith(SKOS)}
-        ttl_skos = {(p, o) for s, p, o in ttl if s == subject and str(p).startswith(SKOS)}
-        missing = rdfa_skos - ttl_skos
-        check(not missing,
-              f"every SKOS statement in the RDFa is in the Turtle ({len(rdfa_skos)} checked)",
-              f"only in the page: {sorted(str(m) for m in missing)[:3]}")
-
-    print("\n5. Schema.org terms are real")
-    # Checked against the vocabulary's own published list rather than a hard-coded
-    # set, so a term removed from Schema.org would be noticed.
-    try:
-        req = urllib.request.Request(
-            "https://schema.org/version/latest/schemaorg-current-https-types.csv",
-            headers={"User-Agent": "VoX-WADe-StudentProject/0.5"})
-        with urllib.request.urlopen(req, timeout=40) as response:
-            types_csv = response.read().decode("utf-8")
-        known = {line.split(",")[1].strip('"') for line in types_csv.splitlines()[1:] if "," in line}
-        for term in ["DefinedTerm", "DefinedTermSet"]:
-            check(term in known, f"schema:{term} exists in the Schema.org type list")
-    except Exception as error:
-        print(f"  skip  Schema.org type list unavailable ({str(error)[:80]})")
-
-    print("\n6. Nothing private is published")
-    everything = Graph()
-    for g in graphs.values():
-        everything += g
-    everything += rdfa
-
-    for predicate in FORBIDDEN:
-        leaked = (None, URIRef(predicate), None) in everything
-        check(not leaked, f"no {predicate.rsplit('/', 1)[-1].rsplit('#', 1)[-1]} in any representation")
-
-    lowered = html.lower()
-    for secret in ["passwordhash", "interactionactor", "preferenceweight"]:
-        check(secret not in lowered, f"the HTML does not contain '{secret}'")
+    read_page("Public collection", core, cid, public)
+    read_page("Public concept", core, parent, described)
 
     print()
     if failures:

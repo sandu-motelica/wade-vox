@@ -1,11 +1,13 @@
 # q10 — CONSTRUCT export of a shared collection.
 #
-# Purpose: the export endpoint (Turtle / JSON-LD) and the public resource page. This
-# is a CONSTRUCT, not a SELECT: it emits a self-contained RDF graph that a third party
-# can consume without knowing VoX's internal structure.
+# Purpose: the owner's export endpoint. This is a CONSTRUCT, not a SELECT: it emits a
+# self-contained RDF graph that a third party can consume without knowing VoX's internal
+# structure.
 #
-# What is deliberately NOT exported: user identifiers, preferences, interactions and
-# rejected mappings. An export is a vocabulary, not a behavioural record.
+# What is deliberately NOT exported: account names, preferences, interactions and
+# rejected mappings. An export is a vocabulary, not a behavioural record. It does carry
+# the pages where terms were found and the owner's pseudonymous IRI on their decisions,
+# which is why only the owner can request it. Everyone else is served q24.
 #
 # What IS exported: the derived relations and the reified markings that say
 # which rule produced them. Emitting skos:broader and skos:related
@@ -35,6 +37,7 @@ PREFIX rdf:     <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
 CONSTRUCT {
   ?scheme a skos:ConceptScheme ;
           dcterms:title ?schemeTitle ;
+          dcterms:description ?schemeDescription ;
           dcterms:created ?schemeCreated ;
           dcterms:license ?schemeLicense .
 
@@ -43,6 +46,7 @@ CONSTRUCT {
            skos:prefLabel ?prefLabel ;
            skos:altLabel ?altLabel ;
            skos:definition ?definition ;
+           dcterms:modified ?modified ;
            skos:broader ?broader ;
            skos:narrower ?narrower ;
            skos:related ?related ;
@@ -95,6 +99,7 @@ WHERE {
   ?scheme a skos:ConceptScheme ;
           dcterms:title ?schemeTitle ;
           dcterms:created ?schemeCreated .
+  OPTIONAL { ?scheme dcterms:description ?schemeDescription }
   OPTIONAL { ?scheme dcterms:license ?schemeLicense }
 
   # Optional, so that a collection with no concepts still exports as itself -- its
@@ -108,6 +113,7 @@ WHERE {
 
     OPTIONAL { ?concept skos:altLabel ?altLabel }
     OPTIONAL { ?concept skos:definition ?definition }
+    OPTIONAL { ?concept dcterms:modified ?modified }
 
     # One OPTIONAL holding a UNION, not six sibling OPTIONALs. Sibling OPTIONALs are
     # joined, so their solutions multiply: a concept with 24 narrower concepts, 24

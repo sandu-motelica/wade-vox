@@ -42,12 +42,19 @@ account then points to the owner. `ProfileAndOwnershipTests` checks this.
 ## Content negotiation
 
 `GET /id/{localName}` serves any published concept or collection as HTML+RDFa, Turtle,
-JSON-LD or RDF/XML from one identifier, chosen by the `Accept` header and overridable with `?format=`.
+JSON-LD, RDF/XML or N-Triples from one identifier, chosen by the `Accept` header and
+overridable with `?format=`. For a collection, the RDF holds the whole vocabulary, while
+the HTML page lists its concepts.
 
 A bare `Accept: */*` -- what curl sends -- is answered with Turtle, not HTML. A client
 that expresses no preference at a resource IRI is far more likely to be a data client
 than a browser, and the alternative is that every script has to opt out of a web page
 it cannot use.
+
+The links on an HTML page lead to `/id/{localName}` on the server that rendered it, while
+the RDFa keeps the full identifier. The pages can therefore be browsed in a local run,
+where `VOX_BASE_URI` is not the address in use. A deployment must serve `/id/` at the root
+of its origin.
 
 The identifier is the same in every representation, and it does not carry the API
 version: `/id/` sits outside `/api/v1/` precisely because a versioned identifier stops

@@ -11,7 +11,7 @@ What is tested, how to run it, and the latest recorded results. The automated te
 | NLP service | `cd services/nlp && python -m pytest -q` | 57 passed |
 | Dashboard | `cd apps/web && npm run build` | Type check and build only; there are no unit tests |
 
-`bash scripts/run-tests.sh` runs both .NET suites, `check_routes.py`, `e2e_journeys.py`, `recommendation_e2e.py` and `security_probes.py`. It starts a separate stack with an empty store on ports 3031, 8091 and 8092, and removes it at the end, so the tests never touch the development data. To run one other script the same way, pass the command: `bash scripts/run-tests.sh python tests/integration/performance.py`.
+`bash scripts/run-tests.sh` runs both .NET suites, `check_routes.py`, `e2e_journeys.py`, `recommendation_e2e.py`, `validate_linked_data.py` and `security_probes.py`. It starts a separate stack with an empty store on ports 3031, 8091 and 8092, and removes it at the end, so the tests never touch the development data. To run one other script the same way, pass the command: `bash scripts/run-tests.sh python tests/integration/performance.py`.
 
 Without the test store, `dotnet test` skips the tests that need it.
 
@@ -30,7 +30,7 @@ The scripts are in `tests/integration/`. Run them from the repository root.
 | `check_production_config.py` | The production configuration does not expose the triple store or the NLP service | Docker Compose only | 21 checks passed |
 | `e2e_journeys.py` | Eight user journeys over HTTP, from registration to public sharing | Yes | 95 checks passed |
 | `recommendation_e2e.py` | Recommendations change with the profile, feedback and saved terms | Yes | 30 checks passed |
-| `validate_linked_data.py` | HTML, RDFa, Schema.org terms, and agreement between RDF formats | Yes | 36 checks passed |
+| `validate_linked_data.py` | The export, a public collection and a public concept: the same graph in Turtle, JSON-LD, RDF/XML and N-Triples, valid HTML, RDFa that agrees with the RDF, working links, nothing private | Yes | 48 checks passed |
 | `security_probes.py` | Authentication, isolation between users, injection, SSRF, rate limiting | Yes | 90 probes passed |
 | `evaluate_extraction.py` | Extraction quality on annotated pages | Yes | See below |
 | `performance.py` | Response times and concurrent use | Yes | See below |
@@ -57,16 +57,16 @@ These are measurements of a development stack, not a benchmark.
 
 | Operation | Median | 95th percentile |
 |---|---:|---:|
-| List terms (13 concepts) | 31 ms | 54 ms |
-| Search terms | 31 ms | 44 ms |
-| Knowledge graph | 37 ms | 49 ms |
-| Recommendations | 79 ms | 116 ms |
-| Public concept page, HTML | 53 ms | 76 ms |
-| Public collection page | 35 ms | 63 ms |
+| List terms (13 concepts) | 36 ms | 54 ms |
+| Search terms | 33 ms | 55 ms |
+| Knowledge graph | 37 ms | 56 ms |
+| Recommendations | 75 ms | 98 ms |
+| Public concept page, HTML | 49 ms | 68 ms |
+| Public collection page | 53 ms | 69 ms |
 
 - **Reasoning:** a chain of 40 concepts produced 1,599 derived triples in 0.7 seconds.
-- **Concurrent reads:** 12 users reading at the same time had a median response of 43 ms, and no user received another user's data.
-- **Concurrent writes:** 8 simultaneous writers lost no updates, with a median of 699 ms per write. Each write is validated with SHACL.
+- **Concurrent reads:** 12 users reading at the same time had a median response of 50 ms, and no user received another user's data.
+- **Concurrent writes:** 8 simultaneous writers lost no updates, with a median of 748 ms per write. Each write is validated with SHACL.
 
 Measurement also exposed three slow queries. Opening a public concept took 2.5 seconds with 203 published collections, because the query searched all of them. It now finds the concept's own graph first, which reduced the time to 76 ms. Two other queries combined optional patterns that multiplied each other; rewriting them with `UNION` reduced the export of a 25-concept collection from 5,040 ms to 46 ms.
 

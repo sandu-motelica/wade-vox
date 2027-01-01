@@ -1,3 +1,4 @@
+using System.Text;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Net.Http.Headers;
 using VDS.RDF;
@@ -105,24 +106,39 @@ public static class RdfResults
         return null;
     }
 
+    /// <summary>
+    /// Writes the graph as UTF-8 bytes. A plain string writer reports UTF-16, which
+    /// <see cref="RdfXmlWriter"/> copies into the XML declaration, so the document would
+    /// name an encoding it is not in.
+    /// </summary>
     private static IResult Write(IGraph graph, string mediaType)
     {
-        // JSON-LD is written by an IStoreWriter rather than an IRdfWriter, because the
-        // format describes a dataset. The single graph is wrapped for it.
-        if (mediaType == JsonLd)
+        using var buffer = new MemoryStream();
+        using (var output = new StreamWriter(buffer, new UTF8Encoding(false), leaveOpen: true))
         {
-            var dataset = new TripleStore();
-            dataset.Add(graph);
-            return Results.Text(VDS.RDF.Writing.StringWriter.Write(dataset, new JsonLdWriter()), JsonLd);
+            // JSON-LD is written by an IStoreWriter rather than an IRdfWriter, because the
+            // format describes a dataset. The single graph is wrapped for it.
+            if (mediaType == JsonLd)
+            {
+                var dataset = new TripleStore();
+                dataset.Add(graph);
+                new JsonLdWriter().Save(dataset, output, leaveOpen: true);
+            }
+            else
+            {
+                IRdfWriter writer = mediaType switch
+                {
+                    NTriples => new NTriplesWriter(),
+                    RdfXml => new RdfXmlWriter(),
+                    _ => new CompressingTurtleWriter(),
+                };
+                writer.Save(graph, output, leaveOpen: true);
+            }
         }
 
-        IRdfWriter writer = mediaType switch
-        {
-            NTriples => new NTriplesWriter(),
-            RdfXml => new RdfXmlWriter(),
-            _ => new CompressingTurtleWriter(),
-        };
-
-        return Results.Text(VDS.RDF.Writing.StringWriter.Write(graph, writer), mediaType);
+        // The only text/* type here: without a charset, a browser guesses one and shows
+        // Romanian letters wrongly.
+        return Results.Bytes(buffer.ToArray(),
+            mediaType == Turtle ? $"{Turtle}; charset=utf-8" : mediaType);
     }
 }

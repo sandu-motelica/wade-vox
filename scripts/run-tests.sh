@@ -19,7 +19,7 @@ trap cleanup EXIT
 # The scripts need a few packages; they stay in the ignored .venv-tools.
 [[ -d .venv-tools ]] || python -m venv .venv-tools
 export PATH="$PWD/.venv-tools/Scripts:$PWD/.venv-tools/bin:$PATH" PYTHONUTF8=1
-python -m pip install -q pyshacl==0.40.2 pyyaml html5lib
+python -m pip install -q pyshacl==0.40.2 pyyaml html5lib pyRdfa3
 
 cleanup   # a run that was killed may have left its store behind
 stack up -d --build --wait
@@ -37,6 +37,7 @@ run stack run --rm dotnet-tests
 run python tests/integration/check_routes.py
 run python tests/integration/e2e_journeys.py
 run python tests/integration/recommendation_e2e.py
+run python tests/integration/validate_linked_data.py
 run python tests/integration/security_probes.py
 
 echo
