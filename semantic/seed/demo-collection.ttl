@@ -295,27 +295,13 @@ id:linked-data  skos:closeMatch dbr:Linked_data .
 id:int-1
     a vox:Interaction ;
     vox:interactionActor id:user-alice ;
-    vox:interactionTarget id:semantic-web ;
-    vox:interactionType vox:Saved ;
-    prov:generatedAtTime "2026-12-17T09:06:10Z"^^xsd:dateTime .
+    vox:interactionTarget <https://cso.kmi.open.ac.uk/topics/ontology_engineering> ;
+    vox:interactionType vox:LikedRecommendation ;
+    prov:generatedAtTime "2026-12-17T09:16:10Z"^^xsd:dateTime .
 
 id:int-2
     a vox:Interaction ;
     vox:interactionActor id:user-alice ;
-    vox:interactionTarget id:map-1 ;
-    vox:interactionType vox:AcceptedMapping ;
-    prov:generatedAtTime "2026-12-17T09:06:12Z"^^xsd:dateTime .
-
-id:int-3
-    a vox:Interaction ;
-    vox:interactionActor id:user-bogdan ;
-    vox:interactionTarget id:knowledge-graph ;
-    vox:interactionType vox:Viewed ;
-    prov:generatedAtTime "2026-12-17T09:14:00Z"^^xsd:dateTime .
-
-id:int-4
-    a vox:Interaction ;
-    vox:interactionActor id:user-bogdan ;
-    vox:interactionTarget id:map-5 ;
-    vox:interactionType vox:RejectedMapping ;
-    prov:generatedAtTime "2026-12-17T09:14:05Z"^^xsd:dateTime .
+    vox:interactionTarget <https://cso.kmi.open.ac.uk/topics/html> ;
+    vox:interactionType vox:DismissedRecommendation ;
+    prov:generatedAtTime "2026-12-17T09:16:12Z"^^xsd:dateTime .

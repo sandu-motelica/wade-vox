@@ -113,9 +113,10 @@ public class RankingUnitTests
     }
 
     [Fact]
-    public void Saving_counts_for_more_than_viewing_and_dismissing_counts_for_nothing()
+    public void Saving_counts_for_more_than_liking_and_dismissing_counts_for_nothing()
     {
-        Assert.True(BehaviourScorer.TypeWeight("Saved") > BehaviourScorer.TypeWeight("Viewed"));
+        Assert.True(BehaviourScorer.TypeWeight("Saved") > BehaviourScorer.TypeWeight("LikedRecommendation"));
+        Assert.True(BehaviourScorer.TypeWeight("LikedRecommendation") > 0.0);
         Assert.Equal(0.0, BehaviourScorer.TypeWeight("DismissedRecommendation"));
         Assert.Equal(0.0, BehaviourScorer.TypeWeight("not-a-type"));
     }
@@ -263,10 +264,6 @@ public class RankingUnitTests
             BehaviourScorer.TypeWeight("Saved"));
         Assert.Equal(Endpoints.RecommendationEndpoints.BehaviourWeights.Liked,
             BehaviourScorer.TypeWeight("LikedRecommendation"));
-        Assert.Equal(Endpoints.RecommendationEndpoints.BehaviourWeights.Accepted,
-            BehaviourScorer.TypeWeight("AcceptedMapping"));
-        Assert.Equal(Endpoints.RecommendationEndpoints.BehaviourWeights.Viewed,
-            BehaviourScorer.TypeWeight("Viewed"));
         Assert.Equal(Endpoints.RecommendationEndpoints.BehaviourWeights.Dismissed,
             BehaviourScorer.TypeWeight("DismissedRecommendation"));
     }

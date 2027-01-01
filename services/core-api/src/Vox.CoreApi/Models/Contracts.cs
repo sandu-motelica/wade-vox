@@ -34,6 +34,8 @@ public sealed record CreateConceptRequest(
     IReadOnlyList<string>? BroaderConceptUris,
     IReadOnlyList<string>? RelatedConceptUris);
 
+public sealed record AddPublicConceptRequest([property: Required] string ConceptUri);
+
 public sealed record LabelInput(
     [property: Required, MinLength(1), MaxLength(500)] string Value,
     [property: Required, RegularExpression("^(en|ro)$", ErrorMessage = "Language must be 'en' or 'ro'.")] string Language);

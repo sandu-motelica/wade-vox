@@ -360,8 +360,7 @@ voxsh:InteractionShape
         sh:path vox:interactionType ;
         sh:minCount 1 ;
         sh:maxCount 1 ;
-        sh:in ( vox:Viewed vox:Saved vox:AcceptedMapping vox:RejectedMapping
-                vox:LikedRecommendation vox:DismissedRecommendation ) ;
+        sh:in ( vox:LikedRecommendation vox:DismissedRecommendation ) ;
         sh:message "vox:interactionType must be one of the defined interaction types."@en ;
     ] ;
     sh:property [
@@ -516,19 +515,16 @@ voxsh:KnowledgeSourceShape
 voxsh:InteractionTypeShape
     a sh:NodeShape ;
     sh:targetClass vox:InteractionType ;
-    rdfs:label "Interaction type is one of the six defined values"@en ;
+    rdfs:label "Interaction type is one of the defined values"@en ;
     sh:property [
         sh:path rdfs:label ;
         sh:minCount 1 ;
         sh:message "Every interaction type needs a label."@en ;
     ] ;
-    # The recommendation service weights these by name. A seventh value would be
+    # The recommendation service weights these by name. Any other value would be
     # stored happily and then weighted at zero by every scorer, which looks like
     # feedback being ignored rather than like a modelling error.
-    sh:in (
-        vox:Viewed vox:Saved vox:AcceptedMapping
-        vox:RejectedMapping vox:LikedRecommendation vox:DismissedRecommendation
-    ) ;
+    sh:in ( vox:LikedRecommendation vox:DismissedRecommendation ) ;
     sh:message "Unknown interaction type."@en .
 
 # --------------------------------------------------------------------------

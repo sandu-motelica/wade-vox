@@ -27,6 +27,11 @@ public static class EndpointResults
         Array.Empty<object>(), ErrorCodes.CollectionNotFound),
         statusCode: StatusCodes.Status404NotFound);
 
+    public static IResult PublicConceptNotFound(string conceptUri) => Results.Json(new ValidationProblem(
+        "Concept not found", $"The public taxonomy has no concept '{conceptUri}'.",
+        Array.Empty<object>(), ErrorCodes.ConceptNotFound),
+        statusCode: StatusCodes.Status404NotFound);
+
     /// <summary>
     /// <paramref name="code"/> defaults to the generic one so that the seventeen call
     /// sites that have no better answer stay readable; the ones that do pass theirs.

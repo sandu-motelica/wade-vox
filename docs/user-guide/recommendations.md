@@ -11,15 +11,17 @@ The suggestions come from a public taxonomy of 717 computer science concepts, in
 3. Choose the language for labels. If a concept has no label in that language, another label is shown with a **fallback** badge.
 4. Click **Save preferences**.
 
-## Give feedback
+## Act on a suggestion
+
+Each suggestion has three buttons. After each action, a confirmation appears at the top of the window.
 
 | Button | Effect |
 |---|---|
-| **Useful** | Strong positive signal |
-| **Not for me** | The concept is not suggested again |
-| **Mark as seen** | Weak positive signal |
+| **Add to collection** | Opens the list of your collections. Choosing one saves the concept there, with its English and Romanian labels, and brings more related concepts |
+| **More like this** | Brings more related concepts, with half the influence of a saved one, without saving it |
+| **Not interested** | Hides the concept. Other suggestions are not affected |
 
-A concept is no longer suggested after any of these actions, because recommendations are meant to be new. Positive feedback still influences the other suggestions.
+The concept leaves the list in all three cases. A saved concept can be suggested again if you delete it from your collections; the other two choices are permanent.
 
 ## Read a score
 
@@ -27,7 +29,7 @@ Each score is between 0 and 1 and combines three signals:
 
 | Signal | Weight | Meaning |
 |---|---:|---|
-| Content | 0.50 | Similarity to concepts you have saved or rated: how closely they are connected in the taxonomy |
+| Content | 0.50 | Similarity to concepts you have saved or liked: how closely they are connected in the taxonomy |
 | Profile | 0.30 | Match with your declared topics and language |
 | Behavior | 0.20 | Match with your recent activity. The influence of an action halves every 30 days |
 
@@ -44,7 +46,7 @@ If a signal has no data, its weight is shared among the others. A new account is
 
 ## New accounts
 
-Without interests, activity or matching terms, VoX shows **Popular starting points**: the main concepts of each topic, starting with the best connected ones. Save terms, set an interest or give feedback on a few concepts to make the list personal.
+Without interests, activity or matching terms, VoX shows **Popular starting points**: the main concepts of each topic, starting with the best connected ones. Save terms, set an interest or choose **More like this** on a few concepts to make the list personal.
 
 ## Your data
 

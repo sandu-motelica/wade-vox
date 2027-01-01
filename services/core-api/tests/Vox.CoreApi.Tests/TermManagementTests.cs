@@ -66,6 +66,34 @@ public sealed class TermManagementTests
         return uri[(uri.LastIndexOf('/') + 1)..];
     }
 
+    // -- adding a recommended concept ----------------------------------------
+
+    [SkippableFact]
+    public async Task A_public_concept_is_copied_with_both_languages_and_its_link()
+    {
+        Skip.IfNot(_api.Available, _api.SkipReason);
+        var (client, collection, _, _) = await SeedAsync();
+        var path = $"/api/v1/collections/{collection}/public-concepts";
+
+        var added = await client.PostAsJsonAsync(path,
+            new { conceptUri = "https://cso.kmi.open.ac.uk/topics/semantic_web" });
+        Assert.Equal(HttpStatusCode.Created, added.StatusCode);
+
+        var turtle = await client.GetStringAsync($"/api/v1/collections/{collection}/export?format=turtle");
+        Assert.Contains("\"Semantic Web\"@en", turtle);
+        Assert.Contains("\"web semantic\"@ro", turtle, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Q54837", turtle);
+
+        // Only the taxonomy can be copied from, and only into the caller's own collection.
+        var unknown = await client.PostAsJsonAsync(path, new { conceptUri = "https://example.org/vox/id/semantic-web" });
+        Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
+
+        var stranger = await _api.ClientForAsync(Stranger);
+        var refused = await stranger.PostAsJsonAsync(path,
+            new { conceptUri = "https://cso.kmi.open.ac.uk/topics/semantic_web" });
+        Assert.Equal(HttpStatusCode.NotFound, refused.StatusCode);
+    }
+
     // -- search and filter ---------------------------------------------------
 
     [SkippableFact]

@@ -262,10 +262,6 @@ vox:InteractionType a owl:Class ;
     rdfs:label "Interaction type"@en ;
     rdfs:isDefinedBy <https://example.org/vox/vocab> .
 
-vox:Viewed            a vox:InteractionType ; rdfs:label "viewed"@en .
-vox:Saved             a vox:InteractionType ; rdfs:label "saved"@en .
-vox:AcceptedMapping   a vox:InteractionType ; rdfs:label "accepted mapping"@en .
-vox:RejectedMapping   a vox:InteractionType ; rdfs:label "rejected mapping"@en .
 vox:LikedRecommendation a vox:InteractionType ; rdfs:label "liked recommendation"@en .
 vox:DismissedRecommendation a vox:InteractionType ; rdfs:label "dismissed recommendation"@en .
 

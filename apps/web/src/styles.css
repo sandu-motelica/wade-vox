@@ -258,8 +258,9 @@ code { overflow-wrap: anywhere; }
 
 .recommendation {
   border: 1px solid var(--border, #d8dce3);
-  border-radius: 6px;
-  padding: 0.75rem 1rem;
+  border-radius: var(--radius);
+  padding: 1rem 1.15rem;
+  background: var(--surface);
 }
 
 .recommendation h3 {
@@ -274,10 +275,18 @@ code { overflow-wrap: anywhere; }
   font-weight: 600;
 }
 
-/* The explanation is the point of this screen, so it is not small print. */
+/* What the term means is what the reader decides on, so it is the one coloured block. */
+.recommendation .definition {
+  margin: 0.6rem 0;
+  padding: 0.7rem 0.9rem;
+  border-radius: 6px;
+  background: var(--accent-soft);
+}
+
 .recommendation .why {
-  margin: 0.4rem 0;
-  font-style: italic;
+  margin: 0 0 0.6rem;
+  color: var(--ink-soft);
+  font-size: .875rem;
 }
 
 .recommendation details {
@@ -287,6 +296,85 @@ code { overflow-wrap: anywhere; }
 .recommendation .actions {
   margin-top: 0.75rem;
   gap: 0.4rem;
+}
+
+/* Keeps the scroll position when the list is ranked again. */
+.recommendations { overflow-anchor: none; }
+
+/* Pinned to the window: the action may be far down the list. */
+.toast-area {
+  position: fixed;
+  z-index: 20;
+  top: 1rem;
+  left: 1rem;
+  right: 1rem;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+.toast {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+  min-width: min(34rem, 100%);
+  max-width: 56rem;
+  margin: 0;
+  padding: .75rem 1.1rem;
+  border-radius: 12px;
+  background: #2a8050;
+  color: #fff;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  animation: drop-in .2s ease-out;
+}
+.toast.failed { background: #c03f3f; }
+@keyframes drop-in { from { opacity: 0; transform: translateY(-.75rem); } }
+
+/* -- choosing a collection -------------------------------------------- */
+
+.picker { position: relative; }
+.picker > [aria-expanded="true"] .icon:last-child { transform: rotate(180deg); }
+.picker > button .icon:last-child { transition: transform .15s ease; }
+
+.picker-panel {
+  position: absolute;
+  z-index: 10;
+  top: calc(100% + .4rem);
+  left: 0;
+  width: 18rem;
+  max-width: calc(100vw - 4rem);
+  padding: .4rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 12px 32px -8px rgb(22 40 80 / .28);
+  transform-origin: top left;
+  animation: open-panel .14s ease-out;
+  /* Room below the panel when it is scrolled into view. */
+  scroll-margin: 1rem;
+}
+@keyframes open-panel { from { opacity: 0; transform: scale(.96); } }
+
+.picker-panel p { margin: .25rem .65rem .35rem; }
+.picker-panel ul { list-style: none; margin: 0; padding: 0; max-height: 15rem; overflow-y: auto; }
+.picker-panel button {
+  width: 100%;
+  min-height: 2.5rem;
+  border-color: transparent;
+  text-align: left;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.picker-panel button:is(:hover, :focus-visible):not(:disabled) {
+  background: var(--accent-soft);
+  border-color: transparent;
+  color: var(--accent);
+  outline-offset: -2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast, .picker-panel { animation: none; }
+  .picker > button .icon:last-child { transition: none; }
 }
 
 .signals {

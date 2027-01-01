@@ -27,7 +27,7 @@ internal sealed class ContentScorer
 
         // Each engaged concept contributes its own vector, weighted by what the act
         // says and how long ago it was. A save from this morning should pull harder
-        // than a view from last spring.
+        // than one from last spring.
         var parts = evidence.Interactions
             .Select(i => (i.Target, Weight: BehaviourScorer.TypeWeight(i.Type)
                                             * BehaviourScorer.Decay(i.At, ranking.BehaviourHalfLifeDays)))
@@ -45,7 +45,7 @@ internal sealed class ContentScorer
         if (!_hasInterest)
         {
             return new ScoreSignal("content", 0.0, weight,
-                "No content signal: nothing has been saved or opened yet, so there is nothing to be similar to.",
+                "No content signal: nothing has been saved or liked yet, so there is nothing to be similar to.",
                 [Reason.Of("content_no_history")]);
         }
 
@@ -284,21 +284,16 @@ internal sealed class BehaviourScorer
     /// <summary>
     /// What each kind of act is taken to be worth.
     ///
-    /// Saving is the strongest positive because it costs the user something. A view is
-    /// weak: opening a detail page may mean interest or may mean a mis-click.
-    /// Dismissals and rejections contribute nothing here -- they are not negative
-    /// weights, because a negative would merely lower the concept while still leaving
+    /// Keeping a concept in a collection is the strongest positive; asking for more like
+    /// it counts for half. A dismissal contributes nothing here -- it is not a negative
+    /// weight, because a negative would merely lower the concept while still leaving
     /// it in the list. Suppression happens in the ranker instead, which is what a
     /// person who said "no" actually expects.
     /// </summary>
     public static double TypeWeight(string type) => type switch
     {
         "Saved" => 1.0,
-        "AcceptedMapping" => 0.8,
-        "LikedRecommendation" => 0.9,
-        "Viewed" => 0.3,
-        "DismissedRecommendation" => 0.0,
-        "RejectedMapping" => 0.0,
+        "LikedRecommendation" => 0.5,
         _ => 0.0,
     };
 

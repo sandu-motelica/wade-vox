@@ -40,6 +40,7 @@ WHERE {
   FILTER NOT EXISTS { ?topic dcterms:creator ?person }
 
   OPTIONAL { ?occurrence vox:denotes ?own ; vox:occursIn/prov:generatedAtTime ?captured }
-  BIND (COALESCE(?captured, ?created) AS ?when)
+  OPTIONAL { ?own dcterms:created ?added }
+  BIND (COALESCE(?captured, ?added, ?created) AS ?when)
 }
 GROUP BY ?concept

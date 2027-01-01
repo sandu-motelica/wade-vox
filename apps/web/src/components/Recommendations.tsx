@@ -1,16 +1,26 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import * as api from "../api/client";
 import { useI18n, errorMessage, languageNames, pluralKey, type MessageKey } from "../i18n";
 import {
   ApiError,
-  type InteractionKind,
+  type CollectionSummary,
   type Reason,
   type Recommendation,
   type RecommendationResult,
 } from "../api/types";
+import { CollectionPicker } from "./CollectionPicker";
+import { collectionTitle } from "./Collections";
+import { Icon } from "./Icon";
 import { ScoreBreakdown, signalName } from "./ScoreBreakdown";
 import { Loading } from "./Loading";
 import { Reveal } from "./Reveal";
+
+/** What the last action did. */
+type Outcome = { text: string; failed: boolean };
+
+function asApiError(failure: unknown): ApiError {
+  return failure instanceof ApiError ? failure : new ApiError(0, "Unexpected error", String(failure), "unknown");
+}
 
 /**
  * Recommended concepts, each with the reasoning that produced it.
@@ -22,39 +32,56 @@ import { Reveal } from "./Reveal";
  * was considered, not only what won.
  */
 export function Recommendations({ onBack }: { onBack: () => void }) {
-  const { t } = useI18n();
+  const { t, language: uiLanguage } = useI18n();
   const [language, setLanguage] = useState("en");
   const [result, setResult] = useState<RecommendationResult | null>(null);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState<ApiError | null>(null);
   const [acting, setActing] = useState<string | null>(null);
+  const [outcome, setOutcome] = useState<Outcome | null>(null);
+  const [collections, setCollections] = useState<CollectionSummary[]>([]);
 
-  const load = useCallback(async () => {
+  useEffect(() => {
+    let current = true;
     setBusy(true);
     setError(null);
-    try {
-      setResult(await api.getRecommendations(language, 12));
-    } catch (failure) {
-      setError(failure instanceof ApiError ? failure : new ApiError(0, "Unexpected error", String(failure), "unknown"));
-    } finally {
-      setBusy(false);
-    }
+    setOutcome(null);
+    api.getRecommendations(language, 12)
+      .then((ranked) => current && setResult(ranked))
+      .catch((failure) => current && setError(asApiError(failure)))
+      .finally(() => current && setBusy(false));
+    return () => {
+      current = false;
+    };
   }, [language]);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    api.listCollections().then(setCollections, (failure) => setError(asApiError(failure)));
+  }, []);
 
-  async function give(concept: Recommendation, kind: InteractionKind) {
-    setActing(concept.conceptUri);
+  // A confirmation leaves by itself; a failure stays until the next action.
+  useEffect(() => {
+    if (!outcome || outcome.failed) return;
+    const timer = setTimeout(() => setOutcome(null), 6000);
+    return () => clearTimeout(timer);
+  }, [outcome]);
+
+  /** Sends one action, confirms it, and ranks the list again without the concept. */
+  async function act(
+    { conceptUri, label }: Recommendation, message: MessageKey,
+    send: () => Promise<unknown>, collection = "",
+  ) {
+    setActing(conceptUri);
+    setOutcome(null);
     try {
-      await api.recordInteraction(concept.conceptUri, kind);
-      // Reload rather than patch the list in place. The feedback changes the ranking
-      // of everything, not just this row, and showing the stale order would make the
-      // feedback look as though it did nothing.
-      await load();
+      await send();
+      setOutcome({
+        text: t(message).replace("{label}", () => label).replace("{collection}", () => collection),
+        failed: false,
+      });
+      setResult(await api.getRecommendations(language, 12));
     } catch (failure) {
-      setError(failure instanceof ApiError ? failure : new ApiError(0, "Could not save", String(failure), "unknown"));
+      setOutcome({ text: errorMessage(t, asApiError(failure)), failed: true });
     } finally {
       setActing(null);
     }
@@ -114,6 +141,15 @@ export function Recommendations({ onBack }: { onBack: () => void }) {
         </label>
       </div>
 
+      <div className="toast-area" role="status">
+        {outcome && (
+          <p className={outcome.failed ? "toast failed" : "toast"}>
+            {!outcome.failed && <Icon name="check" />}
+            {outcome.text}
+          </p>
+        )}
+      </div>
+
       <Reveal loading={busy}>
         {error && (
           <div className="notice error" role="alert">
@@ -166,8 +202,7 @@ export function Recommendations({ onBack }: { onBack: () => void }) {
                 </span>
               </div>
 
-              {item.topic && <p className="muted small">{item.topic}</p>}
-              {item.definition && <p>{item.definition}</p>}
+              {item.definition && <p className="definition">{item.definition}</p>}
 
               <p className="why">{explain(item.whyReasons, item.why)}</p>
 
@@ -194,26 +229,28 @@ export function Recommendations({ onBack }: { onBack: () => void }) {
               </details>
 
               <div className="row actions">
+                <CollectionPicker
+                  collections={collections}
+                  disabled={acting !== null}
+                  onCreate={onBack}
+                  onPick={(collection) => void act(item, "rec.added",
+                    () => api.addPublicConcept(api.localName(collection.uri), item.conceptUri),
+                    collectionTitle(collection, uiLanguage, t))}
+                />
                 <button
-                  className="confirm"
-                  disabled={acting === item.conceptUri}
-                  onClick={() => void give(item, "LikedRecommendation")}
+                  disabled={acting !== null}
+                  onClick={() => void act(item, "rec.liked",
+                    () => api.recordInteraction(item.conceptUri, "LikedRecommendation"))}
                 >
-                  {t("rec.useful")}
+                  {t("rec.moreLikeThis")}
                 </button>
                 <button
                   className="reject"
-                  disabled={acting === item.conceptUri}
-                  onClick={() => void give(item, "DismissedRecommendation")}
+                  disabled={acting !== null}
+                  onClick={() => void act(item, "rec.dismissed",
+                    () => api.recordInteraction(item.conceptUri, "DismissedRecommendation"))}
                 >
-                  {t("rec.notForMe")}
-                </button>
-                <button
-                  disabled={acting === item.conceptUri}
-                  onClick={() => void give(item, "Viewed")}
-                  title={t("rec.markSeenHint")}
-                >
-                  {t("rec.markSeen")}
+                  {t("rec.notInterested")}
                 </button>
               </div>
             </li>

@@ -6,7 +6,7 @@
 #
 # What it deliberately does NOT return, even though a scoped query could reach it:
 #   - the owner's identity beyond the collection's own creator statement;
-#   - any vox:Interaction, so no view, like or dismissal can be read off a page;
+#   - any vox:Interaction, so no like or dismissal can be read off a page;
 #   - any vox:TopicPreference, so nobody's declared interests become public;
 #   - any vox:Account triple, which no read scope reaches in any case.
 # Those exclusions are enforced again by the endpoint, because a query is the wrong

@@ -323,7 +323,7 @@ public static class LinkedDataEndpoints
 
             // The public taxonomy only: recommendations come from it, so an interest in
             // anything else could never match.
-            var scope = GraphScope.Of(new Uri($"{vocabulary.GraphNamespace}public/taxonomy"));
+            var scope = GraphScope.Of(vocabulary.PublicTaxonomyGraph);
 
             var results = await store.SelectAsync(
                 "q21-topic-catalogue", SparqlParameters.Empty.WithLanguage("lang", language),

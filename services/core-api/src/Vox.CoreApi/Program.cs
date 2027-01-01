@@ -121,6 +121,7 @@ builder.Services.AddSingleton<ExtractionService>();
 // and the HTTP clients live in the adapters it composes.
 builder.Services.AddSingleton<DisambiguationService>();
 builder.Services.AddSingleton<MappingService>();
+builder.Services.AddSingleton<PublicConceptService>();
 builder.Services.AddSingleton<ProfileStore>();
 
 // Reasoning. The rules are read from disk at startup, so the set of entailments the

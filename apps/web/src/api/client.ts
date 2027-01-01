@@ -140,6 +140,14 @@ export function searchTerms(
   return request<SearchResult>(`/api/v1/collections/${collectionId}/search?${query}`);
 }
 
+/** Copies a recommended concept, in both languages, into one of the user's collections. */
+export function addPublicConcept(collectionId: string, conceptUri: string): Promise<unknown> {
+  return request(`/api/v1/collections/${collectionId}/public-concepts`, {
+    method: "POST",
+    body: JSON.stringify({ conceptUri }),
+  });
+}
+
 export function editConcept(
   collectionId: string,
   conceptId: string,

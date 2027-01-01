@@ -292,6 +292,41 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/ShaclRejected' }
 
+  /api/v1/collections/{collectionId}/public-concepts:
+    post:
+      tags: [Concepts]
+      operationId: addPublicConcept
+      summary: Copies a concept of the public taxonomy into a collection.
+      description: |
+        The collection gets its own concept, with the taxonomy's labels and definitions
+        in both languages and a manual mapping to the same external entity. The concept
+        then counts as saved, so it is not recommended again while it stays there.
+      parameters:
+        - $ref: '#/components/parameters/CollectionId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AddPublicConceptRequest' }
+            example:
+              conceptUri: 'https://cso.kmi.open.ac.uk/topics/linked_data'
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Concept' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404':
+          description: |
+            `collection_not_found` if the collection is not the caller's, or
+            `concept_not_found` if the public taxonomy has no such concept.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '422': { $ref: '#/components/responses/ShaclRejected' }
+
   /api/v1/extract:
     post:
       tags: [Extraction]
@@ -1694,6 +1729,15 @@ components:
           type: array
           items: { type: string, format: uri }
 
+    AddPublicConceptRequest:
+      type: object
+      required: [conceptUri]
+      properties:
+        conceptUri:
+          type: string
+          format: uri
+          description: A concept of the public taxonomy, as returned in a recommendation.
+
     Concept:
       type: object
       properties:
@@ -2070,15 +2114,11 @@ components:
         kind:
           type: string
           description: |
-            One of the closed `vox:InteractionType` set. Saving is the strongest positive
-            signal because it costs the user something; a view is weak, since opening a
-            detail page may mean interest or a mis-click. Dismissals and rejections
-            suppress a concept rather than merely lowering it.
+            One of the closed `vox:InteractionType` set. Both remove the concept from
+            later recommendations. A like also brings more concepts related to it; a
+            dismissal has no other effect. Saving a concept is not an interaction: its
+            presence in a collection already records it.
           enum:
-            - Viewed
-            - Saved
-            - AcceptedMapping
-            - RejectedMapping
             - LikedRecommendation
             - DismissedRecommendation
 

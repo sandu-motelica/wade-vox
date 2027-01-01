@@ -212,10 +212,6 @@ public sealed class ProfileStore
 
     public Uri TypeUriFor(InteractionKind kind) => kind switch
     {
-        InteractionKind.Viewed => _vocabulary.Viewed,
-        InteractionKind.Saved => _vocabulary.Saved,
-        InteractionKind.AcceptedMapping => _vocabulary.AcceptedMapping,
-        InteractionKind.RejectedMapping => _vocabulary.RejectedMapping,
         InteractionKind.LikedRecommendation => _vocabulary.LikedRecommendation,
         InteractionKind.DismissedRecommendation => _vocabulary.DismissedRecommendation,
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown interaction type."),
@@ -233,13 +229,12 @@ public sealed class ProfileStore
     }
 }
 
-/// <summary>The six acts the ontology models. Names match the vox:InteractionType set.</summary>
+/// <summary>
+/// The two reactions to a recommendation. Names match the vox:InteractionType set.
+/// Saving is not one: the concept in the collection already records it.
+/// </summary>
 public enum InteractionKind
 {
-    Viewed,
-    Saved,
-    AcceptedMapping,
-    RejectedMapping,
     LikedRecommendation,
     DismissedRecommendation,
 }

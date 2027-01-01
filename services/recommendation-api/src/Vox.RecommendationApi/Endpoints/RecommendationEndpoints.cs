@@ -68,8 +68,6 @@ public static class RecommendationEndpoints
                 {
                     saved = BehaviourWeights.Saved,
                     likedRecommendation = BehaviourWeights.Liked,
-                    acceptedMapping = BehaviourWeights.Accepted,
-                    viewed = BehaviourWeights.Viewed,
                     dismissedRecommendation = BehaviourWeights.Dismissed,
                 },
                 basis = "Durao & Dolog (2012), A Personalized Tag-Based Recommendation in Social Web Systems, arXiv:1203.0332",
@@ -88,9 +86,7 @@ public static class RecommendationEndpoints
     internal static class BehaviourWeights
     {
         public const double Saved = 1.0;
-        public const double Liked = 0.9;
-        public const double Accepted = 0.8;
-        public const double Viewed = 0.3;
+        public const double Liked = 0.5;
         public const double Dismissed = 0.0;
     }
 

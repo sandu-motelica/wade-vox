@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using VDS.RDF;
 using VDS.RDF.Writing;
+using Vox.CoreApi.Linking;
 using Vox.CoreApi.Models;
 using Vox.CoreApi.Rdf;
 using Vox.CoreApi.Security;
@@ -87,6 +88,30 @@ public static class CollectionEndpoints
         })
         .WithName("CreateConcept")
         .WithSummary("Adds a SKOS concept to a collection, after SHACL validation.");
+
+        app.MapPost("/api/v1/collections/{collectionId}/public-concepts", async (
+            string collectionId,
+            [FromBody] AddPublicConceptRequest request,
+            PublicConceptService publicConcepts,
+            RequestUser requestUser,
+            CancellationToken ct) =>
+        {
+            var identity = await requestUser.IdentityAsync(ct);
+            if (identity is null) return EndpointResults.Unauthenticated();
+
+            if (await requestUser.ReadableCollectionGraphAsync(collectionId, ct) is null)
+                return EndpointResults.CollectionNotVisible(collectionId);
+
+            if (!Uri.TryCreate(request.ConceptUri, UriKind.Absolute, out var concept))
+                return EndpointResults.BadRequest("Invalid request", "conceptUri must be an absolute IRI.");
+
+            var created = await publicConcepts.AddToCollectionAsync(collectionId, concept, identity.Owner, ct);
+            return created is null
+                ? EndpointResults.PublicConceptNotFound(request.ConceptUri)
+                : Results.Created($"/api/v1/terms/{created.Id}", created);
+        })
+        .WithName("AddPublicConcept")
+        .WithSummary("Copies a concept of the public taxonomy into a collection.");
 
         app.MapGet("/api/v1/collections/{collectionId}/terms", async (
             string collectionId, string? lang,

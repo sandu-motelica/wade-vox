@@ -184,7 +184,7 @@ paths:
                         score: 1
                         why: Ranked by how many concepts it connects to, because nothing is known about you yet.
                         signals:
-                          - { name: content,   value: 0, weight: 0, explanation: 'No content signal: nothing has been saved or opened yet, so there is nothing to be similar to.', reasons: [{ code: content_no_history, values: {} }] }
+                          - { name: content,   value: 0, weight: 0, explanation: 'No content signal: nothing has been saved or liked yet, so there is nothing to be similar to.', reasons: [{ code: content_no_history, values: {} }] }
                           - { name: profile,   value: 0, weight: 0, explanation: 'No profile signal: no topics or languages declared yet.', reasons: [{ code: profile_not_declared, values: {} }] }
                           - { name: behaviour, value: 0, weight: 0, explanation: 'No behaviour signal: no interactions recorded yet.', reasons: [{ code: behaviour_no_history, values: {} }] }
                           - { name: coldStart, value: 1, weight: 1, explanation: 'Ranked by how many concepts it connects to, because nothing is known about you yet.', reasons: [{ code: cold_start, values: {} }] }

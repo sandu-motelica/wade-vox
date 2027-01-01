@@ -51,6 +51,9 @@ public sealed class VoxVocabulary
     public string IdNamespace { get; }
     public string GraphNamespace { get; }
 
+    /// <summary>The shared taxonomy every recommendation comes from.</summary>
+    public Uri PublicTaxonomyGraph => new($"{GraphNamespace}public/taxonomy");
+
     /// <summary>
     /// The named graph that holds one collection and everything in it. One graph per
     /// collection is what makes authorization a dataset-level property rather than a
@@ -102,7 +105,7 @@ public sealed class VoxVocabulary
     public Uri OwnedBy => Vocab("ownedBy");
 
     // --- vox: terms for preferences and interactions ----------------------------
-    // Used by the profile and the recommender. Using the terms already modelled -- weighted preferences, six interaction
+    // Used by the profile and the recommender. Using the terms already modelled -- weighted preferences, interaction
     // types -- rather than minting parallel ones keeps one vocabulary for one idea.
     public Uri TopicPreference   => Vocab("TopicPreference");
     public Uri HasPreference     => Vocab("hasPreference");
@@ -113,10 +116,6 @@ public sealed class VoxVocabulary
     public Uri InteractionActor  => Vocab("interactionActor");
     public Uri InteractionTarget => Vocab("interactionTarget");
     public Uri InteractionType   => Vocab("interactionType");
-    public Uri Viewed                 => Vocab("Viewed");
-    public Uri Saved                  => Vocab("Saved");
-    public Uri AcceptedMapping        => Vocab("AcceptedMapping");
-    public Uri RejectedMapping        => Vocab("RejectedMapping");
     public Uri LikedRecommendation    => Vocab("LikedRecommendation");
     public Uri DismissedRecommendation => Vocab("DismissedRecommendation");
 

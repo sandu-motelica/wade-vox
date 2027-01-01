@@ -6,7 +6,7 @@ What is tested, how to run it, and the latest recorded results. The automated te
 
 | Suite | Command | Result |
 |---|---|---|
-| Core API | `dotnet test services/core-api/Vox.CoreApi.slnx` | 237 passed |
+| Core API | `dotnet test services/core-api/Vox.CoreApi.slnx` | 238 passed |
 | Recommendation API | `dotnet test services/recommendation-api/Vox.RecommendationApi.slnx` | 36 passed |
 | NLP service | `cd services/nlp && python -m pytest -q` | 57 passed |
 | Dashboard | `cd apps/web && npm run build` | Type check and build only; there are no unit tests |
@@ -26,10 +26,10 @@ The scripts are in `tests/integration/`. Run them from the repository root.
 | `check_queries.py` | Every SPARQL query parses and returns its documented row count | No | 29 queries passed |
 | `check_extension.py` | Extension manifest, permissions, translations, no inline scripts | No | 27 checks passed |
 | `check_error_codes.py` | API error codes match the dashboard translations and the contract | No | 16 checks passed |
-| `check_routes.py` | The running Core API answers every operation in its OpenAPI contract, and none crashes | Yes | 32 operations passed |
+| `check_routes.py` | The running Core API answers every operation in its OpenAPI contract, and none crashes | Yes | 33 operations passed |
 | `check_production_config.py` | The production configuration does not expose the triple store or the NLP service | Docker Compose only | 21 checks passed |
 | `e2e_journeys.py` | Eight user journeys over HTTP, from registration to public sharing | Yes | 95 checks passed |
-| `recommendation_e2e.py` | Recommendations change with the profile, feedback and saved terms | Yes | 28 checks passed |
+| `recommendation_e2e.py` | Recommendations change with the profile, feedback and saved terms | Yes | 30 checks passed |
 | `validate_linked_data.py` | HTML, RDFa, Schema.org terms, and agreement between RDF formats | Yes | 36 checks passed |
 | `security_probes.py` | Authentication, isolation between users, injection, SSRF, rate limiting | Yes | 90 probes passed |
 | `evaluate_extraction.py` | Extraction quality on annotated pages | Yes | See below |

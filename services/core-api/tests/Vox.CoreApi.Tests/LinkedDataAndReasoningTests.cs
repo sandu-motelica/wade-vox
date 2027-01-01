@@ -265,7 +265,7 @@ public class LinkedDataAndReasoningTests : IClassFixture<VoxApiFactory>
         var recorded = await owner.PostAsJsonAsync("/api/v1/interactions", new
         {
             conceptUri = $"https://example.org/vox/id/{concept}",
-            kind = "Viewed",
+            kind = "LikedRecommendation",
         });
         recorded.EnsureSuccessStatusCode();
         Assert.Contains(concept, await recorded.Content.ReadAsStringAsync());

@@ -149,11 +149,9 @@ The profile signal scores a candidate on:
 
 | Kind | Weight | Reasoning |
 |---|---|---|
-| `Saved` | 1.0 | The strongest positive signal: it cost the user something. |
-| `LikedRecommendation` | 0.9 | Explicit approval, but one click. |
-| `AcceptedMapping` | 0.8 | A considered judgement about the concept. |
-| `Viewed` | 0.3 | Weak: opening a page may mean interest or a mis-click. |
-| `RejectedMapping`, `DismissedRecommendation` | 0.0 | Contribute no interest. |
+| Saved | 1.0 | The user keeps the concept in a collection. Read from the collections, not stored as an interaction. |
+| `LikedRecommendation` | 0.5 | "More like this": interest in the area, without keeping the concept. |
+| `DismissedRecommendation` | 0.0 | "Not interested": hides the concept and contributes no interest. |
 
 These numbers are **our own ordering, not a result from the paper**. The ordering is
 defensible; the exact values are not calibrated against anything, and that is a

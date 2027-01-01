@@ -64,11 +64,60 @@ public sealed class MappingService
             throw new CollectionNotFoundException(conceptUri);
 
         var target = RequireAbsolute(decision.TargetUri, nameof(decision.TargetUri));
-        var mappingUri = _vocabulary.Id(VoxUri.Deterministic(
-            VoxUri.MappingPrefix, $"{conceptUri.AbsoluteUri}|{target.AbsoluteUri}"));
 
         var graph = new Graph();
         _vocabulary.ApplyPrefixes(graph);
+        var mappingUri = Describe(graph, conceptUri, target, decision, ownerUri);
+
+        // SHACL judges a data graph, not a payload. The mapping's subject must be a
+        // skos:Concept, and the ConceptShape in turn checks that the concept's
+        // skos:inScheme resolves to a real skos:ConceptScheme -- so the scheme's own
+        // triples have to be present too, or validation fails on a class constraint
+        // about a resource this payload never claimed to describe. Only the payload is
+        // written; the merged context exists solely to be validated against.
+        var validationGraph = new Graph();
+        validationGraph.Merge(graph);
+        validationGraph.Merge(concept);
+
+        foreach (var scheme in SchemesOf(concept, conceptUri))
+            validationGraph.Merge(await _store.DescribeAsync(scheme, namedGraph, cancellationToken));
+
+        _validator.EnsureValid(validationGraph);
+
+        // A rejection also withdraws the SKOS link an earlier confirmation wrote, or the
+        // concept would go on being published as that entity. Links to other targets
+        // stay, and so do labels and definitions: nothing records whether they came from
+        // the source or from the user.
+        var withdrawn = new Graph();
+        if (decision.Status == MappingStatus.Rejected)
+        {
+            withdrawn.Assert(withdrawn.CreateUriNode(conceptUri),
+                withdrawn.CreateUriNode(new Uri(Ns.Skos + "exactMatch")),
+                withdrawn.CreateUriNode(target));
+        }
+
+        // Replace rather than add: deciding again about the same pair supersedes the
+        // earlier decision instead of sitting beside it.
+        await _store.ReplaceSubjectAsync(mappingUri, graph, namedGraph, withdrawn, cancellationToken);
+
+        _logger.LogInformation(
+            "Recorded a {Status} mapping for {Concept} in {Graph}",
+            decision.Status, conceptUri, namedGraph);
+
+        return new MappingRecord(
+            mappingUri.AbsoluteUri, conceptUri.AbsoluteUri, target.AbsoluteUri,
+            decision.Status.ToString(), decision.Source, decision.Score,
+            DateTimeOffset.UtcNow.ToString("O"));
+    }
+
+    /// <summary>
+    /// Adds one decision to a graph: the mapping with its provenance and, when it is
+    /// positive, the SKOS link. Returns the mapping's IRI. Nothing is stored here.
+    /// </summary>
+    public Uri Describe(IGraph graph, Uri conceptUri, Uri target, MappingDecision decision, Uri ownerUri)
+    {
+        var mappingUri = _vocabulary.Id(VoxUri.Deterministic(
+            VoxUri.MappingPrefix, $"{conceptUri.AbsoluteUri}|{target.AbsoluteUri}"));
         var mapping = graph.CreateUriNode(mappingUri);
 
         graph.Assert(mapping, graph.CreateUriNode(new Uri(Ns.Rdf + "type")),
@@ -136,45 +185,7 @@ public sealed class MappingService
             }
         }
 
-        // SHACL judges a data graph, not a payload. The mapping's subject must be a
-        // skos:Concept, and the ConceptShape in turn checks that the concept's
-        // skos:inScheme resolves to a real skos:ConceptScheme -- so the scheme's own
-        // triples have to be present too, or validation fails on a class constraint
-        // about a resource this payload never claimed to describe. Only the payload is
-        // written; the merged context exists solely to be validated against.
-        var validationGraph = new Graph();
-        validationGraph.Merge(graph);
-        validationGraph.Merge(concept);
-
-        foreach (var scheme in SchemesOf(concept, conceptUri))
-            validationGraph.Merge(await _store.DescribeAsync(scheme, namedGraph, cancellationToken));
-
-        _validator.EnsureValid(validationGraph);
-
-        // A rejection also withdraws the SKOS link an earlier confirmation wrote, or the
-        // concept would go on being published as that entity. Links to other targets
-        // stay, and so do labels and definitions: nothing records whether they came from
-        // the source or from the user.
-        var withdrawn = new Graph();
-        if (decision.Status == MappingStatus.Rejected)
-        {
-            withdrawn.Assert(withdrawn.CreateUriNode(conceptUri),
-                withdrawn.CreateUriNode(new Uri(Ns.Skos + "exactMatch")),
-                withdrawn.CreateUriNode(target));
-        }
-
-        // Replace rather than add: deciding again about the same pair supersedes the
-        // earlier decision instead of sitting beside it.
-        await _store.ReplaceSubjectAsync(mappingUri, graph, namedGraph, withdrawn, cancellationToken);
-
-        _logger.LogInformation(
-            "Recorded a {Status} mapping for {Concept} in {Graph}",
-            decision.Status, conceptUri, namedGraph);
-
-        return new MappingRecord(
-            mappingUri.AbsoluteUri, conceptUri.AbsoluteUri, target.AbsoluteUri,
-            decision.Status.ToString(), decision.Source, decision.Score,
-            DateTimeOffset.UtcNow.ToString("O"));
+        return mappingUri;
     }
 
     /// <summary>The concept schemes a concept declares itself to be in.</summary>

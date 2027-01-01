@@ -232,6 +232,13 @@ def main() -> None:
     check(all(u.startswith(CSO) for u in uris(saved_result)), "and nothing comes from the collection")
     transcript["savedTerm"] = saved_result
 
+    request(f"{args.core}/api/v1/collections/{collection}/public-concepts", token=saver, method="POST",
+            body={"conceptUri": CSO + "linked_data"})
+    added = request(f"{args.core}/api/v1/collections/{collection}/terms?lang=ro", token=saver)
+    check(len(added) == 3, "a recommendation can be added to the collection")
+    check(CSO + "linked_data" not in uris(recommend(args.recommender, saver, lang="ro", limit=50)),
+          "and is not recommended again")
+
     print("\nIsolation")
     stranger = register(args.core, f"e2e-stranger-{run}")
     stranger_result = recommend(args.recommender, stranger)

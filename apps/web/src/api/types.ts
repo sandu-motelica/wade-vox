@@ -124,13 +124,7 @@ export interface Profile {
   languages: string[];
 }
 
-export type InteractionKind =
-  | "Viewed"
-  | "Saved"
-  | "AcceptedMapping"
-  | "RejectedMapping"
-  | "LikedRecommendation"
-  | "DismissedRecommendation";
+export type InteractionKind = "LikedRecommendation" | "DismissedRecommendation";
 
 /** One part of an explanation as data, so it can be said in the reader's language. */
 export interface Reason {

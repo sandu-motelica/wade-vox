@@ -127,11 +127,13 @@ public sealed class VocabularyWriteService
             request.Description, created, 0);
     }
 
+    /// <param name="describe">Adds more triples about the new concept to the same write.</param>
     public async Task<ConceptResponse> CreateConceptAsync(
         string collectionLocalName,
         CreateConceptRequest request,
         Uri? assertedBy = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        Action<IGraph, Uri>? describe = null)
     {
         var collectionUri = _vocabulary.Id(collectionLocalName);
         var localName = VoxUri.Mint(VoxUri.ConceptPrefix);
@@ -146,6 +148,10 @@ public sealed class VocabularyWriteService
             f.CreateUriNode(new Uri(Ns.Skos + "Concept")));
         graph.Assert(concept, f.CreateUriNode(new Uri(Ns.Skos + "inScheme")),
             f.CreateUriNode(collectionUri));
+        // When the term was added, so recommendations can tell a new interest from an old one.
+        graph.Assert(concept, f.CreateUriNode(new Uri(Ns.Dcterms + "created")),
+            f.CreateLiteralNode(DateTimeOffset.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'"),
+                new Uri(Ns.Xsd + "dateTime")));
 
         foreach (var label in request.PrefLabels)
             graph.Assert(concept, f.CreateUriNode(new Uri(Ns.Skos + "prefLabel")),
@@ -176,6 +182,8 @@ public sealed class VocabularyWriteService
             graph.Assert(concept, predicate, target);
             MarkAsserted(graph, concept, predicate, target, assertedBy);
         }
+
+        describe?.Invoke(graph, conceptUri);
 
         // SHACL validates a data graph, not a payload. The ConceptShape requires
         // skos:inScheme to resolve to a skos:ConceptScheme, and the ConceptSchemeShape

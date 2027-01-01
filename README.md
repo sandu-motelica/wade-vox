@@ -49,7 +49,7 @@ production Compose overlay are also included.
 **Not done yet:** deployment, the wiki, the technical report, the final user guide and
 the video. The extension has not yet been validated as an installed extension in Chrome.
 
-**330 automated tests passed** in the last recorded run, along with the integration
+**331 automated tests passed** in the last recorded run, along with the integration
 and security checks described in [`docs/testing.md`](docs/testing.md). Extraction quality is measured against a
 small hand-annotated evaluation set; `tests/fixtures/evaluation/ANNOTATION-GUIDE.md` says
 what that measurement is and is not worth.

@@ -223,7 +223,7 @@ def probe_isolation(core: str) -> None:
          body={"topics": [{"topic": ID + "topic-web-platform", "weight": 1.0}],
                "languages": ["en"]})
     call(f"{core}/api/v1/interactions", token=alice, method="POST",
-         body={"conceptUri": ID + secret, "kind": "viewed"})
+         body={"conceptUri": ID + secret, "kind": "likedRecommendation"})
 
     reads = [
         ("the term list", "GET", f"{core}/api/v1/collections/{cid}/terms?lang=en", None),
@@ -248,6 +248,8 @@ def probe_isolation(core: str) -> None:
     writes = [
         ("add a concept", "POST", f"{core}/api/v1/collections/{cid}/concepts",
          {"prefLabels": [{"value": "Bob was here", "language": "en"}]}),
+        ("add a public concept", "POST", f"{core}/api/v1/collections/{cid}/public-concepts",
+         {"conceptUri": "https://cso.kmi.open.ac.uk/topics/semantic_web"}),
         ("edit a concept", "PATCH", f"{core}/api/v1/collections/{cid}/concepts/{secret}",
          {"prefLabels": [{"value": "Bob's rewrite", "language": "en"}]}),
         ("delete a concept", "DELETE", f"{core}/api/v1/collections/{cid}/concepts/{secret}", None),
@@ -485,7 +487,7 @@ def probe_disclosure(core: str, recommender: str) -> None:
     public_concept = concept(core, token, public_cid,
                              prefLabels=[{"value": "Published term", "language": "en"}])
     call(f"{core}/api/v1/interactions", token=token, method="POST",
-         body={"conceptUri": ID + public_concept, "kind": "saved"})
+         body={"conceptUri": ID + public_concept, "kind": "likedRecommendation"})
     call(f"{core}/api/v1/profile/preferences", token=token, method="PUT",
          body={"topics": [{"topic": ID + "topic-language-technology", "weight": 0.9}],
                "languages": ["ro"]})

@@ -235,7 +235,7 @@ public class ProfileAndOwnershipTests : IClassFixture<VoxApiFactory>
 
         var client = await _api.ClientForAsync($"badkind-{Guid.NewGuid():N}"[..18]);
 
-        foreach (var kind in new[] { "loved", "", "Saved; DROP" })
+        foreach (var kind in new[] { "loved", "", "Viewed" })
         {
             var response = await client.PostAsJsonAsync("/api/v1/interactions", new
             {
@@ -262,7 +262,7 @@ public class ProfileAndOwnershipTests : IClassFixture<VoxApiFactory>
         var second = await client.PostAsJsonAsync("/api/v1/interactions", new
         {
             conceptUri = $"{Id}pub-owl",
-            kind = "Viewed",
+            kind = "LikedRecommendation",
         });
 
         first.EnsureSuccessStatusCode();

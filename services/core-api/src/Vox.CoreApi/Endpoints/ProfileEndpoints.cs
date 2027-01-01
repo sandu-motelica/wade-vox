@@ -86,8 +86,7 @@ public static class ProfileEndpoints
             {
                 return EndpointResults.BadRequest(
                     "Unknown interaction",
-                    "kind must be one of: viewed, saved, acceptedMapping, rejectedMapping, " +
-                    "likedRecommendation, dismissedRecommendation.");
+                    "kind must be likedRecommendation or dismissedRecommendation.");
             }
 
             if (!Uri.TryCreate(request.ConceptUri, UriKind.Absolute, out var concept)
