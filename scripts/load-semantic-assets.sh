@@ -15,9 +15,10 @@ BASE_URL="${1:-http://127.0.0.1:3030/vox}"
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 ONTOLOGY_GRAPH="https://example.org/vox/graph/ontology"
+# Belongs to no account, so no user sees it. The tests need it.
 SEED_GRAPH="https://example.org/vox/graph/collection/web-knowledge"
-# The shared candidate pool the recommender draws from. Its own graph, because it
-# belongs to no user: every reader's scope includes it and no writer's scope does.
+# The taxonomy every recommendation comes from. Its own graph, because it belongs to no
+# user: every reader's scope includes it and no writer's scope does.
 PUBLIC_GRAPH="https://example.org/vox/graph/public/taxonomy"
 
 urlencode() {

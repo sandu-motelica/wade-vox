@@ -86,12 +86,29 @@ public sealed class SparqlQueryLibrary
 public sealed class SparqlParameters
 {
     private readonly Dictionary<string, VDS.RDF.INode> _variables = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, IReadOnlyCollection<Uri>> _lists = new(StringComparer.Ordinal);
 
     public static SparqlParameters Empty => new();
 
     public SparqlParameters WithUri(string name, Uri value)
     {
         _variables[name] = new VDS.RDF.NodeFactory().CreateUriNode(value);
+        return this;
+    }
+
+    public SparqlParameters WithText(string name, string value)
+    {
+        _variables[name] = new VDS.RDF.NodeFactory().CreateLiteralNode(value);
+        return this;
+    }
+
+    /// <summary>
+    /// Fills the query's <c>VALUES ?name { UNDEF }</c> block. An empty list leaves an
+    /// empty block, which matches nothing.
+    /// </summary>
+    public SparqlParameters WithUris(string name, IReadOnlyCollection<Uri> values)
+    {
+        _lists[name] = values;
         return this;
     }
 
@@ -107,6 +124,17 @@ public sealed class SparqlParameters
     /// </summary>
     internal string Apply(string query)
     {
+        var formatter = new VDS.RDF.Writing.Formatting.SparqlFormatter();
+        foreach (var (name, values) in _lists)
+        {
+            var block = $"VALUES ?{name} {{ UNDEF }}";
+            if (!query.Contains(block, StringComparison.Ordinal))
+                throw new ArgumentException($"The query has no list parameter '{name}'.");
+
+            var terms = values.Select(value => $"<{formatter.FormatUri(value)}>");
+            query = query.Replace(block, $"VALUES ?{name} {{ {string.Join(' ', terms)} }}");
+        }
+
         if (_variables.Count == 0) return query;
 
         var parameterized = new VDS.RDF.Query.SparqlParameterizedString(query);

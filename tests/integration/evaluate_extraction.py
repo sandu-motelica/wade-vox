@@ -36,7 +36,7 @@ import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 FIXTURES = ROOT / "tests" / "fixtures" / "evaluation"
-DEFAULT_API = "http://127.0.0.1:8081"
+DEFAULT_API = "http://127.0.0.1:8091"
 CUTOFFS = (10, 20)
 
 # Romanian writes these two letters with a comma below, but a cedilla version is in

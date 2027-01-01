@@ -816,8 +816,8 @@ paths:
               schema: { $ref: '#/components/schemas/Profile' }
               example:
                 topics:
-                  - { topic: 'https://example.org/vox/id/topic-data-systems', weight: 0.9 }
-                  - { topic: 'https://example.org/vox/id/topic-web-platform', weight: 0.3 }
+                  - { topic: 'https://example.org/vox/id/topic-data-mining', weight: 0.9 }
+                  - { topic: 'https://example.org/vox/id/topic-internet', weight: 0.3 }
                 languages: [ro]
         '401': { $ref: '#/components/responses/Unauthenticated' }
 
@@ -849,7 +849,7 @@ paths:
             schema: { $ref: '#/components/schemas/PreferencesRequest' }
             example:
               topics:
-                - { topic: 'https://example.org/vox/id/topic-data-systems', weight: 0.9 }
+                - { topic: 'https://example.org/vox/id/topic-data-mining', weight: 0.9 }
               languages: [en]
       responses:
         '200':
@@ -1057,9 +1057,8 @@ paths:
       summary: The topics a user can declare an interest in
       operationId: getTopics
       description: |
-        Every concept scheme in the caller's read scope: the public taxonomy, plus
-        their own collections, so a user can declare an interest in their own
-        vocabulary.
+        Every concept scheme of the public taxonomy. The caller's own collections are not
+        listed, because their terms already count as evidence of interest.
 
         Clients read the list from here instead of shipping their own copy, so it
         cannot drift from the taxonomy.
@@ -2252,7 +2251,7 @@ components:
         description: { type: string }
         concepts:
           type: integer
-          description: How many concepts the scheme holds, in the caller's scope.
+          description: How many concepts the scheme holds.
 
     InteractionRecord:
       type: object

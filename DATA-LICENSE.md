@@ -8,7 +8,8 @@ License (see `LICENSE`).
 The VoX vocabulary (`semantic/ontology/vox.ttl`), the SHACL shapes
 (`semantic/shapes/`), the SPARQL query library (`semantic/queries/`) and the
 project's own seed/demo data (`semantic/seed/`) are released under
-**Creative Commons Attribution 4.0 International (CC BY 4.0)**.
+**Creative Commons Attribution 4.0 International (CC BY 4.0)**. The public taxonomy
+(`semantic/seed/public-taxonomy.ttl`) is derived from third-party data; see section 2.
 
 - Licence text: https://creativecommons.org/licenses/by/4.0/
 - Attribution: "VoX — Web Vocabulary Extractor, Motelica Sandu & Avram Tudor-Nicolae,
@@ -22,10 +23,15 @@ data remains under its own licence and is **not** relicensed by this project.
 | Source | Data used | Licence |
 |---|---|---|
 | Wikidata | Entity identifiers (QIDs), labels, aliases, descriptions, types | CC0 1.0 Universal (public domain dedication) |
+| Computer Science Ontology (CSO) 3.5, https://cso.kmi.open.ac.uk | Topic names and hierarchy of the public taxonomy, reduced to the concepts that Wikidata names in English and Romanian | CC BY 4.0 |
 | DBpedia | Resource URIs, labels, abstracts, rdf:type statements | CC BY-SA 3.0 (text derived from Wikipedia); DBpedia ontology CC BY-SA 3.0 |
 | Schema.org | Type and property vocabulary terms | CC BY-SA 3.0 |
 | SKOS, RDF/RDFS, PROV-O, DCAT | Vocabulary terms | W3C Document Licence / W3C Software and Document Licence |
 | Dublin Core Terms | Vocabulary terms | CC BY 4.0 (DCMI) |
+
+CSO is described in: Salatino, A. A., Thanapalasingam, T., Mannocci, A., Osborne, F. and
+Motta, E. "The Computer Science Ontology: A Large-Scale Taxonomy of Research Areas",
+International Semantic Web Conference, 2018.
 
 Consequence of CC BY-SA on DBpedia abstracts: VoX stores DBpedia abstracts only as
 short, attributed quotations tied to their source URI, and always renders the source

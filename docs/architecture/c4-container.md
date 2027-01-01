@@ -111,11 +111,6 @@ data — making inference a disclosure channel between accounts, underneath the
 authorization boundary that the rest of this document describes. Reasoning per graph
 cannot do that, because a rule never sees two users' data at once.
 
-The public taxonomy is materialized by the Core API at start-up. It belongs to no user,
-so no owner could trigger it, and it is the graph the recommender draws every candidate
-from. Putting that step in the load script instead would have made something other than
-the Core API a writer.
-
 Every inferred triple is accompanied by a reified `rdf:Statement` carrying
 `vox:inferredBy` and `prov:generatedAtTime`. That is what lets the graph view draw a
 derived edge differently from an asserted one: an inference indistinguishable from an
@@ -132,11 +127,10 @@ user's data, is never used for authorization.
 The NLP service is not affected, because it never sees the graph: it
 receives text blocks and returns terms.
 
-The recommendation service resolves its own scope the same way, from the same
-`q11` query, and adds one graph the Core API does not: a shared public taxonomy that
-every caller may read. An owner with no collections therefore sees exactly that
-taxonomy — never the union of every graph in the store. This is tested by
-`A_users_candidate_pool_is_their_collections_plus_the_public_taxonomy_only`.
+The recommendation service resolves the caller's collections the same way, from the same
+`q11` query, and reads them only as evidence of interest. Every candidate comes from a
+shared public taxonomy that belongs to no user — never from the union of every graph in
+the store. This is tested by `A_saved_term_brings_new_neighbours_to_its_owner_only`.
 
 The two services differ deliberately in where they get the owner IRI. The Core API
 looks it up in the account record; the recommender trusts the signed `vox:owner` claim

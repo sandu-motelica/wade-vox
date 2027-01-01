@@ -31,32 +31,27 @@ public sealed class ScopeResolver
         _store = store;
         var root = options.BaseUri.EndsWith('/') ? options.BaseUri : options.BaseUri + "/";
         _graphNamespace = $"{root}graph/";
+        PublicTaxonomyScope = GraphScope.Of([new Uri($"{_graphNamespace}public/taxonomy")]);
         _logger = logger;
     }
 
     public Uri CatalogGraph => new($"{_graphNamespace}catalog");
 
     /// <summary>
-    /// The shared candidate pool. Readable by everyone and writable by no one: the
-    /// Core API never writes to it either, so it changes only when an operator loads
-    /// the seed. Without it a user's recommendations could only ever come from their
-    /// own collections, which is not a recommendation so much as a reminder.
+    /// The shared taxonomy every recommendation comes from. Readable by everyone and
+    /// changed only when an operator loads the seed.
     /// </summary>
-    public Uri PublicTaxonomyGraph => new($"{_graphNamespace}public/taxonomy");
+    public GraphScope PublicTaxonomyScope { get; }
 
     public Uri ProfileGraphFor(Uri owner) => new($"{_graphNamespace}profile/{LocalNameOf(owner)}");
 
     public GraphScope ProfileScopeFor(Uri owner) => GraphScope.Of([ProfileGraphFor(owner)]);
 
     /// <summary>
-    /// The graphs a caller may draw candidates from: the collections they own, plus
-    /// the public taxonomy.
-    ///
-    /// The caller's own profile graph is deliberately absent. Preferences and history
-    /// are read under a separate scope, so a stray triple in a profile cannot turn
-    /// into a recommendable concept.
+    /// The collections a caller owns, plus the public taxonomy. Used only to find which
+    /// public concepts the caller already has; candidates come from the taxonomy alone.
     /// </summary>
-    public async Task<GraphScope> ReadScopeForAsync(Uri owner, CancellationToken cancellationToken = default)
+    public async Task<GraphScope> OwnedScopeForAsync(Uri owner, CancellationToken cancellationToken = default)
     {
         var results = await _store.SelectAsync(
             "q11-owned-collections",
@@ -64,7 +59,7 @@ public sealed class ScopeResolver
             SparqlParameters.Empty.WithUri("owner", owner),
             cancellationToken);
 
-        var graphs = new List<Uri> { PublicTaxonomyGraph };
+        var graphs = new List<Uri>(PublicTaxonomyScope.Graphs);
 
         foreach (var row in results)
         {

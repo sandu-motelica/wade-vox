@@ -22,8 +22,8 @@ so plainly instead of being written to pass.
 
 Usage:
     python tests/integration/security_probes.py
-    python tests/integration/security_probes.py --core http://127.0.0.1:8081 \
-        --recommender http://127.0.0.1:8082
+    python tests/integration/security_probes.py --core http://127.0.0.1:8091 \
+        --recommender http://127.0.0.1:8092
 
 Exits non-zero if any probe fails.
 """
@@ -49,8 +49,8 @@ import uuid
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="backslashreplace")
 
-DEFAULT_CORE = "http://127.0.0.1:8081"
-DEFAULT_RECOMMENDER = "http://127.0.0.1:8082"
+DEFAULT_CORE = "http://127.0.0.1:8091"
+DEFAULT_RECOMMENDER = "http://127.0.0.1:8092"
 ID = "https://example.org/vox/id/"
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 
@@ -472,7 +472,7 @@ def probe_injection(core: str) -> None:
 # D. Private resource disclosure
 # ---------------------------------------------------------------------------
 
-def probe_disclosure(core: str) -> None:
+def probe_disclosure(core: str, recommender: str) -> None:
     print("\nD. Private resource disclosure")
 
     identifier, token = account(core, "probe-private")
@@ -529,7 +529,7 @@ def probe_disclosure(core: str) -> None:
 
     # The recommender reads the triple store too; it must not become a side channel.
     _, stranger = account(core, "probe-stranger")
-    status, text, _ = call(f"{DEFAULT_RECOMMENDER}/api/v1/recommendations?lang=en&limit=50",
+    status, text, _ = call(f"{recommender}/api/v1/recommendations?lang=en&limit=50",
                            token=stranger)
     if status == 200:
         check(private_concept not in text and public_concept not in text,
@@ -910,7 +910,7 @@ def main() -> None:
     probe_authentication(core, recommender)
     probe_isolation(core)
     probe_injection(core)
-    probe_disclosure(core)
+    probe_disclosure(core, recommender)
     probe_limits(core)
     probe_secrets(core)
     probe_legacy_ownership(core)

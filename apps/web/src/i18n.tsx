@@ -56,10 +56,10 @@ const en = {
   "rec.coldStart": "Popular starting points",
   "rec.personalized": "Personalized for you",
   "rec.considered": "concept(s) considered",
-  "rec.suppressed": "already acted on and left out",
+  "rec.suppressed": "already in your collections or acted on, left out",
   "rec.rankedIn": "ranked in",
   "rec.coldStartHint":
-    "Nothing is known about your interests yet, so these are ranked by how widely attested each concept is. Set your interests under Profile, or save and dismiss a few of these, and the ranking becomes personal.",
+    "Nothing is known about your interests yet, so these are ranked by how many concepts each one connects to. Set your interests under Profile, save terms to a collection, or react to a few of these, and the ranking becomes personal.",
   "rec.ranking": "Ranking…",
   "rec.whyNumbers": "Why these numbers",
   "rec.scoreTitle": "Hybrid score, 0 to 1",
@@ -70,13 +70,13 @@ const en = {
   "rec.empty": "Nothing left to recommend. You have acted on everything in the candidate pool.",
   "rec.fallback": "fallback",
   "rec.fallbackHint": "No label in the content language; showing another one.",
-  "rec.strategyColdStart": "ranked by how widely attested each concept is",
+  "rec.strategyColdStart": "ranked by how many concepts each one connects to",
   "rec.strategyHybrid": "combined from:",
   "rec.weight": "weight",
   "reason.content_no_history":
     "No content signal: nothing has been saved or opened yet, so there is nothing to be similar to.",
   "reason.content_nothing_shared":
-    "Shares no topic, neighbour or external identifier with anything you have engaged with.",
+    "Shares no neighbour with anything you have engaged with.",
   "reason.content_shared_one":
     "Shares {count} semantic feature with concepts you have engaged with.",
   "reason.content_shared_few":
@@ -94,7 +94,7 @@ const en = {
   "reason.behaviour_activity_share":
     "{percent}% of your recorded activity involves one of its features.",
   "reason.cold_start":
-    "Ranked by how widely attested the concept is, because nothing is known about you yet.",
+    "Ranked by how many concepts it connects to, because nothing is known about you yet.",
   "reason.ranked_low": "Ranked low: none of the available signals support this concept strongly.",
   "signal.sourceScore": "label match",
   "signal.contextOverlap": "page context",
@@ -103,7 +103,7 @@ const en = {
   "signal.content": "similar to yours",
   "signal.profile": "your interests",
   "signal.behaviour": "your activity",
-  "signal.coldStart": "how well attested",
+  "signal.coldStart": "connections",
   "signal.contributed": "{name} contributed {value} of a possible {weight}",
   "reason.never": "Reasoning has not been run on this collection.",
   "reason.lastRun": "Last run",
@@ -352,10 +352,10 @@ const ro: Record<Key, string> = {
   "rec.coldStart": "Puncte de plecare populare",
   "rec.personalized": "Personalizate pentru tine",
   "rec.considered": "concept(e) luate în considerare",
-  "rec.suppressed": "deja tratate și excluse",
+  "rec.suppressed": "deja în colecțiile tale sau tratate, excluse",
   "rec.rankedIn": "ordonate în",
   "rec.coldStartHint":
-    "Încă nu se știe nimic despre interesele tale, așa că acestea sunt ordonate după cât de larg atestat este fiecare concept. Stabilește-ți interesele în Profil, sau salvează și respinge câteva dintre acestea, iar ordonarea devine personală.",
+    "Încă nu se știe nimic despre interesele tale, așa că acestea sunt ordonate după numărul de concepte cu care se leagă fiecare. Stabilește-ți interesele în Profil, salvează termeni într-o colecție sau reacționează la câteva dintre acestea, iar ordonarea devine personală.",
   "rec.ranking": "Se ordonează…",
   "rec.whyNumbers": "De unde vin aceste numere",
   "rec.scoreTitle": "Scor hibrid, de la 0 la 1",
@@ -366,13 +366,13 @@ const ro: Record<Key, string> = {
   "rec.empty": "Nu mai e nimic de recomandat. Ai reacționat la toți candidații disponibili.",
   "rec.fallback": "altă limbă",
   "rec.fallbackHint": "Nu există etichetă în limba conținutului; se afișează în altă limbă.",
-  "rec.strategyColdStart": "ordonate după cât de larg atestat este fiecare concept",
+  "rec.strategyColdStart": "ordonate după numărul de concepte cu care se leagă fiecare",
   "rec.strategyHybrid": "combinație din:",
   "rec.weight": "pondere",
   "reason.content_no_history":
     "Fără semnal de conținut: încă nu ai salvat sau deschis nimic, deci nu există cu ce compara.",
   "reason.content_nothing_shared":
-    "Nu are în comun niciun subiect, vecin sau identificator extern cu ceva ce ai folosit.",
+    "Nu are niciun concept vecin în comun cu ceva ce ai folosit.",
   "reason.content_shared_one":
     "Are în comun {count} trăsătură semantică cu concepte pe care le-ai folosit.",
   "reason.content_shared_few":
@@ -392,7 +392,7 @@ const ro: Record<Key, string> = {
   "reason.behaviour_activity_share":
     "{percent}% din activitatea ta înregistrată implică una dintre trăsăturile sale.",
   "reason.cold_start":
-    "Ordonat după cât de larg atestat este conceptul, pentru că încă nu se știe nimic despre tine.",
+    "Ordonat după numărul de concepte cu care se leagă, pentru că încă nu se știe nimic despre tine.",
   "reason.ranked_low":
     "Ordonat jos: niciunul dintre semnalele disponibile nu susține puternic acest concept.",
   "signal.sourceScore": "potrivirea etichetei",
@@ -402,7 +402,7 @@ const ro: Record<Key, string> = {
   "signal.content": "similar cu ale tale",
   "signal.profile": "interesele tale",
   "signal.behaviour": "activitatea ta",
-  "signal.coldStart": "cât de atestat este",
+  "signal.coldStart": "conexiuni",
   "signal.contributed": "{name} a contribuit cu {value} din maximum {weight}",
   "reason.never": "Raționamentul nu a fost rulat pe această colecție.",
   "reason.lastRun": "Ultima rulare",

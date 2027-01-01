@@ -31,11 +31,11 @@ public sealed class VoxApiFactory : WebApplicationFactory<Program>
 
     private readonly string _queryUrl =
         Environment.GetEnvironmentVariable("VOX_TEST_FUSEKI_QUERY")
-        ?? "http://127.0.0.1:3030/vox/query";
+        ?? "http://127.0.0.1:3031/vox/query";
 
     private readonly string _updateUrl =
         Environment.GetEnvironmentVariable("VOX_TEST_FUSEKI_UPDATE")
-        ?? "http://127.0.0.1:3030/vox/update";
+        ?? "http://127.0.0.1:3031/vox/update";
 
     public VoxApiFactory()
     {

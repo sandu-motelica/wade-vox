@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.IdentityModel.Tokens.Jwt;
 using System.Net.Http.Headers;
 using System.Security.Claims;
@@ -30,10 +29,10 @@ public sealed class RecommendationApiFactory : WebApplicationFactory<Program>
     public const string BaseUri = "https://example.org/vox/";
 
     public static string QueryEndpoint =>
-        Environment.GetEnvironmentVariable("VOX_TEST_FUSEKI_QUERY") ?? "http://127.0.0.1:3030/vox/query";
+        Environment.GetEnvironmentVariable("VOX_TEST_FUSEKI_QUERY") ?? "http://127.0.0.1:3031/vox/query";
 
     public static string UpdateEndpoint =>
-        Environment.GetEnvironmentVariable("VOX_TEST_FUSEKI_UPDATE") ?? "http://127.0.0.1:3030/vox/update";
+        Environment.GetEnvironmentVariable("VOX_TEST_FUSEKI_UPDATE") ?? "http://127.0.0.1:3031/vox/update";
 
     /// <summary>
     /// Configuration is applied as environment variables, not through
@@ -130,30 +129,6 @@ public sealed class RecommendationApiFactory : WebApplicationFactory<Program>
         {
             return false;
         }
-    }
-
-    /// <summary>
-    /// Counts the concepts in the public taxonomy graph, so a test can compare the
-    /// candidate pool against the data instead of against a literal that has to be
-    /// edited every time the taxonomy grows.
-    /// </summary>
-    public static async Task<int> PublicConceptCountAsync()
-    {
-        using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
-        const string query = """
-            PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
-            SELECT (COUNT(DISTINCT ?c) AS ?n) WHERE {
-              GRAPH <https://example.org/vox/graph/public/taxonomy> { ?c a skos:Concept }
-            }
-            """;
-
-        var response = await client.GetAsync(
-            $"{QueryEndpoint}?query={Uri.EscapeDataString(query)}&format=csv");
-        response.EnsureSuccessStatusCode();
-
-        var csv = await response.Content.ReadAsStringAsync();
-        var lastLine = csv.Split('\n', StringSplitOptions.RemoveEmptyEntries)[^1].Trim();
-        return int.Parse(lastLine, CultureInfo.InvariantCulture);
     }
 
     public static async Task<bool> FusekiReachableAsync()

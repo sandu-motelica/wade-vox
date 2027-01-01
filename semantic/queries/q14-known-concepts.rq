@@ -1,0 +1,45 @@
+# q14 — Public concepts the user already has in their own collections, and since when.
+#
+# This is what turns a saved term into evidence. A term matches a public concept when
+# both point to the same external entity through a confirmed mapping, or when they
+# share a label. A label match is only read here; no mapping is ever written from it.
+#
+# Scope: the user's own collection graphs plus the public taxonomy graph. A term with
+# no public counterpart, for example from another domain, returns nothing.
+#
+# The label is compared in lower case because the taxonomy keeps its alternative labels
+# in lower case, which makes this an index lookup instead of a scan. Both languages are
+# tried, because Romanian pages often use the English term.
+#
+# Parameters: ?person (the opaque owner IRI).
+
+PREFIX skos:    <http://www.w3.org/2004/02/skos/core#>
+PREFIX dcterms: <http://purl.org/dc/terms/>
+PREFIX vox:     <https://example.org/vox/vocab#>
+PREFIX prov:    <http://www.w3.org/ns/prov#>
+
+SELECT ?concept (MAX(?when) AS ?at)
+WHERE {
+  ?collection dcterms:creator ?person ;
+              dcterms:created ?created .
+  ?own skos:inScheme ?collection .
+
+  {
+    ?own     skos:exactMatch ?entity .
+    ?concept skos:exactMatch ?entity .
+  }
+  UNION
+  {
+    ?own skos:prefLabel|skos:altLabel ?label .
+    VALUES ?language { "en" "ro" }
+    BIND (STRLANG(LCASE(STR(?label)), ?language) AS ?key)
+    ?concept skos:prefLabel|skos:altLabel ?key .
+  }
+
+  ?concept skos:inScheme ?topic .
+  FILTER NOT EXISTS { ?topic dcterms:creator ?person }
+
+  OPTIONAL { ?occurrence vox:denotes ?own ; vox:occursIn/prov:generatedAtTime ?captured }
+  BIND (COALESCE(?captured, ?created) AS ?when)
+}
+GROUP BY ?concept

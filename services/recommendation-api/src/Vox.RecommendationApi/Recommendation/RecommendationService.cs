@@ -37,16 +37,24 @@ public sealed class RecommendationService
         var limit = Math.Clamp(
             requestedLimit ?? _options.Ranking.DefaultLimit, 1, _options.Ranking.MaximumLimit);
 
-        var readScope = await _scopes.ReadScopeForAsync(owner, cancellationToken);
-        var profileScope = _scopes.ProfileScopeFor(owner);
+        // What the user has and likes is evidence. What can be recommended comes from the
+        // public taxonomy alone, starting from that evidence.
+        var evidence = await LoadEvidenceAsync(owner, cancellationToken);
 
-        // Candidates and features come from the caller's readable graphs plus the
-        // public taxonomy; preferences and history come from the caller's profile
-        // graph alone. Two scopes rather than one because they answer different
-        // questions, and widening either would be a different bug.
-        var candidates = await LoadCandidatesAsync(readScope, cancellationToken);
-        var features = await LoadFeaturesAsync(readScope, cancellationToken);
-        var evidence = await LoadEvidenceAsync(owner, profileScope, cancellationToken);
+        var anchors = evidence.Interactions
+            .Where(i => BehaviourScorer.TypeWeight(i.Type) > 0.0)
+            .Select(i => i.Target).Distinct().ToList();
+        var interests = evidence.Preferences.Where(p => p.Weight > 0m).Select(p => p.Topic).ToList();
+
+        var candidates = await LoadCandidatesAsync(anchors, interests, language, cancellationToken);
+        var features = await LoadFeaturesAsync(
+            candidates.Select(c => c.Concept).Union(evidence.EngagedConcepts).ToList(), cancellationToken);
+
+        // An act on a concept outside the taxonomy says nothing about these candidates.
+        evidence = evidence with
+        {
+            Interactions = evidence.Interactions.Where(i => features.FeaturesOf(i.Target).Count > 0).ToList(),
+        };
 
         var ranker = new HybridRanker(_options.Ranking);
         var outcome = ranker.Rank(candidates, features, evidence, language, limit);
@@ -68,14 +76,17 @@ public sealed class RecommendationService
     }
 
     private async Task<IReadOnlyList<Candidate>> LoadCandidatesAsync(
-        GraphScope scope, CancellationToken cancellationToken)
+        IReadOnlyCollection<Uri> anchors, IReadOnlyCollection<Uri> interests, string language,
+        CancellationToken cancellationToken)
     {
-        var results = await _store.SelectAsync("q14-candidate-concepts", scope, null, cancellationToken);
+        var parameters = SparqlParameters.Empty
+            .WithUris("anchor", anchors)
+            .WithUris("interest", interests)
+            .WithText("lang", language);
 
-        // One row per concept is the usual case, but a concept in two schemes produces
-        // two rows. The first is kept and the rest ignored rather than merged: a
-        // concept's primary scheme is the one it sorts first under, and inventing a
-        // combined topic label would name a scheme that does not exist.
+        var results = await _store.SelectAsync(
+            "q07-recommendation-candidates", _scopes.PublicTaxonomyScope, parameters, cancellationToken);
+
         var byConcept = new Dictionary<Uri, Candidate>();
 
         foreach (var row in results)
@@ -97,9 +108,11 @@ public sealed class RecommendationService
     }
 
     private async Task<FeatureIndex> LoadFeaturesAsync(
-        GraphScope scope, CancellationToken cancellationToken)
+        IReadOnlyCollection<Uri> concepts, CancellationToken cancellationToken)
     {
-        var results = await _store.SelectAsync("q15-concept-features", scope, null, cancellationToken);
+        var results = await _store.SelectAsync(
+            "q15-concept-features", _scopes.PublicTaxonomyScope,
+            SparqlParameters.Empty.WithUris("concept", concepts), cancellationToken);
 
         var byConcept = new Dictionary<Uri, List<Uri>>();
         foreach (var row in results)
@@ -118,14 +131,18 @@ public sealed class RecommendationService
     }
 
     private async Task<UserEvidence> LoadEvidenceAsync(
-        Uri owner, GraphScope profileScope, CancellationToken cancellationToken)
+        Uri owner, CancellationToken cancellationToken)
     {
         var parameters = SparqlParameters.Empty.WithUri("person", owner);
+        var profileScope = _scopes.ProfileScopeFor(owner);
 
         var preferenceRows = await _store.SelectAsync(
             "q16-user-preferences", profileScope, parameters, cancellationToken);
         var interactionRows = await _store.SelectAsync(
             "q17-user-interactions", profileScope, parameters, cancellationToken);
+        var knownRows = await _store.SelectAsync(
+            "q14-known-concepts", await _scopes.OwnedScopeForAsync(owner, cancellationToken),
+            parameters, cancellationToken);
 
         var preferences = new List<Preference>();
         var languages = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -147,12 +164,16 @@ public sealed class RecommendationService
         {
             if (Uri(row, "target") is not { } target) continue;
             if (Uri(row, "type") is not { } type) continue;
-            if (!DateTimeOffset.TryParse(Text(row, "at"),
-                    System.Globalization.CultureInfo.InvariantCulture,
-                    System.Globalization.DateTimeStyles.AdjustToUniversal
-                    | System.Globalization.DateTimeStyles.AssumeUniversal, out var at)) continue;
+            if (Time(row) is not { } at) continue;
 
             interactions.Add(new Interaction(target, LocalName(type), at));
+        }
+
+        // Having a concept in a collection is the same evidence as saving it.
+        foreach (var row in knownRows)
+        {
+            if (Uri(row, "concept") is { } concept && Time(row) is { } at)
+                interactions.Add(new Interaction(concept, "Saved", at));
         }
 
         return new UserEvidence(
@@ -169,6 +190,12 @@ public sealed class RecommendationService
         if (!row.TryGetBoundValue(variable, out var node) || node is null) return null;
         return node is ILiteralNode literal ? literal.Value : node.ToString();
     }
+
+    private static DateTimeOffset? Time(VDS.RDF.Query.ISparqlResult row) =>
+        DateTimeOffset.TryParse(Text(row, "at"),
+            System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.AdjustToUniversal
+            | System.Globalization.DateTimeStyles.AssumeUniversal, out var at) ? at : null;
 
     /// <summary>"…/vocab#Saved" becomes "Saved".</summary>
     private static string LocalName(Uri uri) =>

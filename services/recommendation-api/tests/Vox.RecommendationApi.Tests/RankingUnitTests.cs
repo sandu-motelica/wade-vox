@@ -14,16 +14,13 @@ public class RankingUnitTests
 {
     private const string Id = "https://example.org/vox/id/";
     private static Uri U(string local) => new(Id + local);
-    private static Uri Wd(string qid) => new("http://www.wikidata.org/entity/" + qid);
 
     private static RankingOptions Options() => new();
 
     private static FeatureIndex IndexOf(params (string Concept, string[] Features)[] entries) =>
         new(entries.ToDictionary(
             e => U(e.Concept),
-            e => (IReadOnlyCollection<Uri>)e.Features
-                .Select(f => f.StartsWith("wd:") ? Wd(f[3..]) : U(f))
-                .ToList()));
+            e => (IReadOnlyCollection<Uri>)e.Features.Select(U).ToList()));
 
     private static Candidate Concept(string local, string? scheme = null, string labelEn = "Label") =>
         new(U(local), scheme is null ? null : U(scheme), scheme, labelEn, null, null, null);
@@ -202,38 +199,6 @@ public class RankingUnitTests
         // returned to the top of its own recommendation list.
         Assert.DoesNotContain(outcome.Recommendations, r => r.ConceptUri == U("liked").AbsoluteUri);
         Assert.Contains(outcome.Recommendations, r => r.ConceptUri == U("neighbour").AbsoluteUri);
-    }
-
-    [Fact]
-    public void Two_concepts_mapped_to_the_same_external_entity_are_not_both_recommended()
-    {
-        var index = IndexOf(
-            ("mine", ["topic-x", "wd:Q54871"]),
-            ("public", ["topic-y", "wd:Q54871"]),
-            ("other", ["topic-z"]));
-
-        var outcome = new HybridRanker(Options()).Rank(
-            [Concept("mine", "topic-x"), Concept("public", "topic-y"), Concept("other", "topic-z")],
-            index, UserEvidence.Empty, "en", 10);
-
-        var returned = outcome.Recommendations.Select(r => r.ConceptUri).ToList();
-        Assert.Contains(U("other").AbsoluteUri, returned);
-        // A confirmed mapping to the same Wikidata entity is a statement that two
-        // concepts are the same thing; offering both is offering one thing twice.
-        Assert.Single(returned.Where(uri => uri == U("mine").AbsoluteUri || uri == U("public").AbsoluteUri));
-    }
-
-    [Fact]
-    public void Concepts_sharing_only_a_scheme_are_never_merged_as_duplicates()
-    {
-        var index = IndexOf(("a", ["topic-x"]), ("b", ["topic-x"]));
-
-        var outcome = new HybridRanker(Options()).Rank(
-            [Concept("a", "topic-x"), Concept("b", "topic-x")], index, UserEvidence.Empty, "en", 10);
-
-        // Sharing a topic is not identity. Treating it as identity would collapse a
-        // whole scheme into one recommendation.
-        Assert.Equal(2, outcome.Recommendations.Count);
     }
 
     [Fact]

@@ -1,0 +1,51 @@
+# Test overlay: the same stack under other names and ports, with its own empty store.
+# Used by scripts/run-tests.sh, which removes it, data included, when the tests end.
+
+name: vox-test
+
+services:
+  fuseki:
+    image: vox-test-fuseki
+    container_name: vox-test-fuseki
+    ports: !override ["127.0.0.1:3031:3030"]
+
+  core-api:
+    container_name: vox-test-core-api
+    ports: !override ["127.0.0.1:8091:8080"]
+
+  recommendation-api:
+    container_name: vox-test-recommendation-api
+    ports: !override ["127.0.0.1:8092:8080"]
+
+  nlp:
+    container_name: vox-test-nlp
+
+  # Runs the .NET suites, so the host needs no SDK. Works on a copy: the sources are
+  # mounted read-only and no build output reaches the working tree.
+  dotnet-tests:
+    image: mcr.microsoft.com/dotnet/sdk:10.0
+    profiles: [tests]
+    environment:
+      - VOX_TEST_FUSEKI_QUERY=http://fuseki:3030/vox/query
+      - VOX_TEST_FUSEKI_UPDATE=http://fuseki:3030/vox/update
+    volumes:
+      - .:/src:ro
+    networks:
+      - vox-internal
+    command:
+      - bash
+      - -ec
+      - |
+        mkdir /work && cd /src
+        tar -c --exclude=bin --exclude=obj docker-compose.yml CLAUDE.md contracts semantic tests/fixtures services/core-api services/recommendation-api | tar -x -C /work
+        cd /work
+        dotnet test services/core-api/Vox.CoreApi.slnx
+        dotnet test services/recommendation-api/Vox.RecommendationApi.slnx
+
+volumes:
+  fuseki-data:
+    name: vox-test-fuseki-data
+
+networks:
+  vox-internal:
+    name: vox-test-internal

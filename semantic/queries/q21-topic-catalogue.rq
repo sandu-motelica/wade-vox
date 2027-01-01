@@ -4,10 +4,8 @@
 # the client could drift from the taxonomy and could not grow without a rebuild of the
 # front end.
 #
-# Every concept scheme that is visible to the caller is a declarable topic. Scoping
-# does the work: run against the public taxonomy graph it yields the shared topics,
-# and run against a caller's own scope it additionally yields their collections, so a
-# user can declare an interest in their own vocabulary.
+# Every concept scheme of the public taxonomy is a declarable topic. The user's own
+# collections are not listed: their terms already count as evidence (q14).
 #
 # Parameters: ?lang.
 #
@@ -16,7 +14,7 @@
 # and the writer asserts one -- a query asking for prefLabel here returned zero rows
 # and looked like "no topics exist" rather than like a wrong predicate.
 #
-# Expected on the public taxonomy with ?lang = "en": 5 rows, one per scheme.
+# Expected on the public taxonomy with ?lang = "en": 20 rows, one per scheme.
 
 PREFIX skos:    <http://www.w3.org/2004/02/skos/core#>
 PREFIX dcterms: <http://purl.org/dc/terms/>

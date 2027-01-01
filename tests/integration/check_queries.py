@@ -7,6 +7,7 @@ tests); this script exists so the query library can be checked in isolation.
 """
 import sys, pathlib
 from rdflib import Graph, URIRef, Literal
+from rdflib.namespace import RDF, SKOS
 from rdflib.plugins.sparql import prepareQuery
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -23,21 +24,22 @@ g.parse(ROOT / "semantic" / "seed" / "demo-collection.ttl", format="turtle")
 pub = Graph()
 pub.parse(ROOT / "semantic" / "seed" / "public-taxonomy.ttl", format="turtle")
 
-# Queries evaluated against the public taxonomy alone, which in the service is part
-# of every caller's read scope.
-#
-# The pool holds 54 concepts with a real hierarchy.
-# These are the counts over the taxonomy *file*, with no entailments materialized. The
-# running store holds more -- the Core API materializes SKOS entailments into the
-# public graph at startup, giving 118 neighbour features where the file has 59. That
-# difference is the reasoning doing its job, and it is measured against the live store
-# rather than here, where there is no reasoner.
-#
-# Each entry is (bindings, expected rows).
+# Queries evaluated against the public taxonomy alone. Their lists are filled in the way
+# the service does it. The expected counts are read from the data, so regenerating the
+# taxonomy does not break this check.
+SEMANTIC_WEB = URIRef("https://cso.kmi.open.ac.uk/topics/semantic_web")
+parents = set(pub.objects(SEMANTIC_WEB, SKOS.broader))
+neighbours = parents | set(pub.subjects(SKOS.broader, SEMANTIC_WEB))
+siblings = {child for parent in parents for child in pub.subjects(SKOS.broader, parent)}
+
+# Each entry is (bindings, lists, expected rows).
 PUBLIC_POOL = {
-    "q14-candidate-concepts.rq": ({}, 54),
-    "q15-concept-features.rq":   ({}, 167),
-    "q21-topic-catalogue.rq":    ({"lang": Literal("en")}, 5),
+    "q07-recommendation-candidates.rq": ({"lang": Literal("en")},
+                                         {"anchor": [SEMANTIC_WEB], "interest": [URIRef(ID+"none")]},
+                                         len(neighbours | siblings | set(pub.subjects(SKOS.topConceptOf)))),
+    "q15-concept-features.rq":          ({}, {"concept": [SEMANTIC_WEB]}, 1 + len(neighbours)),
+    "q21-topic-catalogue.rq":           ({"lang": Literal("en")}, {},
+                                         len(set(pub.subjects(RDF.type, SKOS.ConceptScheme)))),
 }
 
 # Expected row counts, from each query's documented header.
@@ -48,7 +50,6 @@ EXPECT = {
     "q04-frequent-concepts.rq":         ({"scheme": URIRef(ID+"web-knowledge"), "lang": Literal("en")}, None),
     "q05-semantic-neighbours.rq":       ({"concept": URIRef(ID+"linked-data"), "lang": Literal("en")}, None),
     "q06-co-occurring-concepts.rq":     ({"concept": URIRef(ID+"semantic-web"), "lang": Literal("en")}, 2),
-    "q07-recommendation-candidates.rq": ({"user": URIRef(ID+"user-alice"), "lang": Literal("en")}, None),
     "q08-translation-gaps.rq":          ({"scheme": URIRef(ID+"web-knowledge")}, 8),
     "q09-external-provenance.rq":       ({"scheme": URIRef(ID+"web-knowledge")}, 5),
     "q10-export-collection.rq":         ({"scheme": URIRef(ID+"web-knowledge")}, None),
@@ -56,6 +57,7 @@ EXPECT = {
                                           "q": Literal(""), "status": Literal("any")}, 8),
     # The seed deliberately holds no accounts: a shipped credential is a backdoor.
     "q12-account-by-identifier.rq":     ({"identifier": Literal("nobody")}, 0),
+    "q14-known-concepts.rq":           ({"person": URIRef(ID+"user-alice")}, 6),
     "q16-user-preferences.rq":          ({"person": URIRef(ID+"user-alice")}, 2),
     "q17-user-interactions.rq":         ({"person": URIRef(ID+"user-alice")}, 2),
     # q18 runs against the catalog, which the seed does not ship -- publishing a
@@ -93,10 +95,14 @@ failures = []
 for f in files:
     text = f.read_text(encoding="utf-8")
     if f.name in PUBLIC_POOL:
-        (binds, expected), dataset = PUBLIC_POOL[f.name], pub
+        (binds, lists, expected), dataset = PUBLIC_POOL[f.name], pub
+        for name, values in lists.items():
+            text = text.replace(f"VALUES ?{name} {{ UNDEF }}",
+                                f"VALUES ?{name} {{ {' '.join(v.n3() for v in values)} }}")
     else:
         binds, expected = EXPECT.get(f.name, ({}, None))
-        dataset = g
+        # The one query that compares a user's terms with the taxonomy reads both.
+        dataset = g + pub if f.name == "q14-known-concepts.rq" else g
     try:
         prepareQuery(text)           # syntax check
         res = dataset.query(text, initBindings=binds)

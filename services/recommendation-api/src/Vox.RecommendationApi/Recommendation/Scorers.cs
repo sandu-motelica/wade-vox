@@ -53,7 +53,7 @@ internal sealed class ContentScorer
         var shared = _features.FeaturesOf(candidate.Concept).Count(_interest.ContainsKey);
 
         var explanation = shared == 0
-            ? "Shares no topic, neighbour or external identifier with anything you have engaged with."
+            ? "Shares no neighbour with anything you have engaged with."
             : $"Shares {shared} semantic feature(s) with concepts you have engaged with.";
 
         var reason = shared == 0

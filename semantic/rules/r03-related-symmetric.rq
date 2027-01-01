@@ -2,9 +2,8 @@
 #
 # Authority: SKOS Reference §8.1 — skos:related is an owl:SymmetricProperty.
 #
-# Why it is worth materializing: "related concepts" in the dashboard and the
-# neighbour features the recommender reads both start from one concept and look
-# outward. Without the symmetric closure, whether B appears among A's related
+# Why it is worth materializing: "related concepts" in the dashboard start from one
+# concept and look outward. Without the symmetric closure, whether B appears among A's related
 # concepts depends on which of the two the curator happened to be editing.
 PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
 

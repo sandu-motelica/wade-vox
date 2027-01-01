@@ -9,7 +9,7 @@ using Xunit;
 namespace Vox.CoreApi.Tests;
 
 /// <summary>
-/// Shared connection to the Fuseki instance started by docker compose.
+/// Shared connection to the test store started by scripts/run-tests.sh.
 ///
 /// Integration tests that need the store are skipped, not failed, when it is not
 /// running: a developer without Docker still gets a green unit-test run, while CI
@@ -21,7 +21,7 @@ public sealed class FusekiFixture : IAsyncLifetime
     public const string BaseUri = "https://example.org/vox/";
 
     /// <summary>The endpoint under test, so a test can demonstrate the unscoped hazard.</summary>
-    public string QueryUrl { get; private set; } = "http://127.0.0.1:3030/vox/query";
+    public string QueryUrl { get; private set; } = "http://127.0.0.1:3031/vox/query";
 
     public bool Available { get; private set; }
     public string? SkipReason { get; private set; }
@@ -35,9 +35,9 @@ public sealed class FusekiFixture : IAsyncLifetime
     public async Task InitializeAsync()
     {
         var queryUrl = Environment.GetEnvironmentVariable("VOX_TEST_FUSEKI_QUERY")
-                       ?? "http://127.0.0.1:3030/vox/query";
+                       ?? "http://127.0.0.1:3031/vox/query";
         var updateUrl = Environment.GetEnvironmentVariable("VOX_TEST_FUSEKI_UPDATE")
-                        ?? "http://127.0.0.1:3030/vox/update";
+                        ?? "http://127.0.0.1:3031/vox/update";
 
         QueryUrl = queryUrl;
 
@@ -66,7 +66,7 @@ public sealed class FusekiFixture : IAsyncLifetime
         SkipReason = health.Reachable
             ? null
             : $"Fuseki is not reachable at {queryUrl}: {health.Error}. " +
-              "Start it with 'docker compose up -d fuseki'.";
+              "Run scripts/run-tests.sh, which starts one.";
     }
 
     public Task DisposeAsync() => Task.CompletedTask;

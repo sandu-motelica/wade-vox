@@ -25,8 +25,8 @@ two are kept apart so a security regression cannot hide behind a functional fail
 
 Usage:
     python tests/integration/e2e_journeys.py
-    python tests/integration/e2e_journeys.py --core http://127.0.0.1:8081 \
-        --recommender http://127.0.0.1:8082 --json results.json
+    python tests/integration/e2e_journeys.py --core http://127.0.0.1:8091 \
+        --recommender http://127.0.0.1:8092 --json results.json
 
 Exits non-zero if any check fails, so it is usable as a gate.
 """
@@ -41,8 +41,8 @@ import urllib.parse
 import urllib.request
 import uuid
 
-DEFAULT_CORE = "http://127.0.0.1:8081"
-DEFAULT_RECOMMENDER = "http://127.0.0.1:8082"
+DEFAULT_CORE = "http://127.0.0.1:8091"
+DEFAULT_RECOMMENDER = "http://127.0.0.1:8092"
 ID = "https://example.org/vox/id/"
 
 # A throwaway password for throwaway accounts on a local development stack. It

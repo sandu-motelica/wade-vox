@@ -15,8 +15,8 @@ import { Reveal } from "./Reveal";
  * somebody has to spell the same way twice.
  *
  * The topics come from /api/v1/topics, which reads them from the triple store. A list
- * in the client could drift from the taxonomy, would leave out the user's own
- * collections, and could not grow without a front-end rebuild.
+ * in the client could drift from the taxonomy, and could not grow without a front-end
+ * rebuild.
  */
 export function ProfileEditor({ onBack }: { onBack: () => void }) {
   const { t, language: uiLanguage } = useI18n();
@@ -62,13 +62,14 @@ export function ProfileEditor({ onBack }: { onBack: () => void }) {
     setSaved(false);
     setError(null);
     try {
-      const topics = Object.entries(weights)
+      const chosen = Object.entries(weights)
         // A weight of zero is not an interest. Dropping it here is what makes the
-        // slider a way to remove a topic as well as to set one.
-        .filter(([, weight]) => weight > 0)
+        // slider a way to remove a topic as well as to set one. A stored topic that is
+        // no longer offered has no slider, so it is dropped as well.
+        .filter(([uri, weight]) => weight > 0 && topics.some((topic) => topic.uri === uri))
         .map(([topic, weight]) => ({ topic, weight }));
 
-      apply(await api.savePreferences(topics, language));
+      apply(await api.savePreferences(chosen, language));
       setSaved(true);
     } catch (failure) {
       setError(failure instanceof ApiError ? failure : new ApiError(0, "Could not save", String(failure)));

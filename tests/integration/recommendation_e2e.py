@@ -13,11 +13,12 @@ What it asserts:
   4. Recommendations come from real semantic data (every concept is in the store,
      and every score decomposes into the signals that produced it).
   5. A user with no history still gets results, labelled as a cold start.
+  6. A term saved in a collection brings its neighbours, and never comes back itself.
 
 Usage:
     python tests/integration/recommendation_e2e.py
-    python tests/integration/recommendation_e2e.py --core http://127.0.0.1:8081 \
-        --recommender http://127.0.0.1:8082 --json results.json
+    python tests/integration/recommendation_e2e.py --core http://127.0.0.1:8091 \
+        --recommender http://127.0.0.1:8092 --json results.json
 
 Exits non-zero on the first failed assertion, so it is usable as a gate.
 """
@@ -31,9 +32,10 @@ import urllib.error
 import urllib.request
 import uuid
 
-DEFAULT_CORE = "http://127.0.0.1:8081"
-DEFAULT_RECOMMENDER = "http://127.0.0.1:8082"
+DEFAULT_CORE = "http://127.0.0.1:8091"
+DEFAULT_RECOMMENDER = "http://127.0.0.1:8092"
 TOPIC = "https://example.org/vox/id/topic-"
+CSO = "https://cso.kmi.open.ac.uk/topics/"
 
 # A throwaway password for throwaway accounts on a local development stack. It
 # protects nothing: these accounts are created by this script, hold no collections,
@@ -117,7 +119,7 @@ def main() -> None:
         core_health = request(f"{args.core}/health")
         rec_health = request(f"{args.recommender}/health")
     except (urllib.error.URLError, urllib.error.HTTPError) as error:
-        sys.exit(f"A service is not reachable: {error}. Start the stack with 'docker compose up -d'.")
+        sys.exit(f"A service is not reachable: {error}. Use scripts/run-tests.sh, which starts a test stack.")
 
     print("Preconditions")
     check(core_health["status"] == "healthy", "the Core API is healthy", str(core_health))
@@ -142,31 +144,31 @@ def main() -> None:
     print("\n1. Different profiles receive different recommendations")
     data_token = register(args.core, f"e2e-data-{run}")
     lang_token = register(args.core, f"e2e-lang-{run}")
-    declare(args.core, data_token, "data-systems", 0.9, "en")
-    declare(args.core, lang_token, "language-technology", 0.9, "en")
+    declare(args.core, data_token, "data-mining", 0.9, "en")
+    declare(args.core, lang_token, "human-computer-interaction", 0.9, "en")
 
     data_result = recommend(args.recommender, data_token, limit=3)
     lang_result = recommend(args.recommender, lang_token, limit=3)
 
-    print(f"    data-systems profile  -> {labels(data_result)}")
-    print(f"    language-tech profile -> {labels(lang_result)}")
+    print(f"    data-mining profile -> {labels(data_result)}")
+    print(f"    interaction profile -> {labels(lang_result)}")
     check(bool(labels(data_result)) and bool(labels(lang_result)), "both profiles get recommendations")
     check(not set(uris(data_result)) & set(uris(lang_result)),
           "and their top results do not overlap at all")
-    check(all(r["topic"] == "Data systems" for r in data_result["recommendations"]),
-          "the data-systems profile is served data-systems concepts",
+    check(all(r["topic"] == "Data mining" for r in data_result["recommendations"]),
+          "the data-mining profile is served data-mining concepts",
           str([r["topic"] for r in data_result["recommendations"]]))
     transcript["differentProfiles"] = {"data": data_result, "language": lang_result}
 
     print("\n2. Changing preferences changes the ranking")
     before = labels(recommend(args.recommender, data_token, limit=3))
-    declare(args.core, data_token, "trust-and-access", 0.9, "en")
+    declare(args.core, data_token, "computer-security", 0.9, "en")
     after_result = recommend(args.recommender, data_token, limit=3)
     after = labels(after_result)
-    print(f"    before (data systems)    -> {before}")
-    print(f"    after  (trust and access)-> {after}")
+    print(f"    before (data mining)       -> {before}")
+    print(f"    after  (computer security) -> {after}")
     check(before != after, "the ranking changed when the declared interest changed")
-    check(all(r["topic"] == "Trust and access" for r in after_result["recommendations"]),
+    check(all(r["topic"] == "Computer security" for r in after_result["recommendations"]),
           "and now follows the new interest",
           str([r["topic"] for r in after_result["recommendations"]]))
     transcript["preferenceChange"] = {"before": before, "after": after_result}
@@ -213,13 +215,29 @@ def main() -> None:
           "every recommendation carries a human-readable reason")
     transcript["derivation"] = sample
 
+    print("\n6. A saved term brings its neighbours")
+    saver = register(args.core, f"e2e-saver-{run}")
+    collection = request(f"{args.core}/api/v1/collections", token=saver, method="POST",
+                         body={"titleEn": "Saved", "titleRo": "Salvate"})["id"]
+    # The second one is an English name used on a Romanian page.
+    for term in ("Web semantic", "HTML"):
+        request(f"{args.core}/api/v1/collections/{collection}/concepts", token=saver, method="POST",
+                body={"prefLabels": [{"value": term, "language": "ro"}]})
+    saved_result = recommend(args.recommender, saver, lang="ro", limit=50)
+    print(f"    saved 'Web semantic' and 'HTML' -> {labels(saved_result)[:5]}")
+    check(CSO + "linked_data" in uris(saved_result), "a neighbour of the saved term is recommended")
+    check(saved_result["candidatesSuppressed"] == 2
+          and not {CSO + "semantic_web", CSO + "html"} & set(uris(saved_result)),
+          "the saved terms themselves are not")
+    check(all(u.startswith(CSO) for u in uris(saved_result)), "and nothing comes from the collection")
+    transcript["savedTerm"] = saved_result
+
     print("\nIsolation")
     stranger = register(args.core, f"e2e-stranger-{run}")
     stranger_result = recommend(args.recommender, stranger)
     check(stranger_result["coldStart"] is True,
           "another account does not inherit this one's profile")
-    check(stranger_result["candidatesConsidered"] == pool,
-          f"and sees only the public pool ({stranger_result['candidatesConsidered']} of {pool})")
+    check(uris(stranger_result) == uris(cold), "and sees what every new account sees")
 
     try:
         request(f"{args.recommender}/api/v1/recommendations")

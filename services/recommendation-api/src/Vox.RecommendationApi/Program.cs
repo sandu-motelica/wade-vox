@@ -78,14 +78,16 @@ app.MapGet("/health", async (ReadOnlyRdfStore store, ScopeResolver scopes, Cance
     // would pass a ping and fail every request.
     try
     {
-        var pool = await store.SelectAsync(
-            "q14-candidate-concepts", GraphScope.Of([scopes.PublicTaxonomyGraph]), null, ct);
+        var topics = await store.SelectAsync(
+            "q21-topic-catalogue", scopes.PublicTaxonomyScope,
+            SparqlParameters.Empty.WithText("lang", "en"), ct);
+        var concepts = topics.Sum(row => int.Parse(((VDS.RDF.ILiteralNode)row["conceptCount"]).Value));
 
         return Results.Ok(new
         {
-            status = pool.Count > 0 ? "healthy" : "degraded",
-            tripleStore = new { reachable = true, publicConcepts = pool.Count },
-            detail = pool.Count > 0
+            status = concepts > 0 ? "healthy" : "degraded",
+            tripleStore = new { reachable = true, publicConcepts = concepts },
+            detail = concepts > 0
                 ? null
                 : "The public taxonomy graph is empty. Run scripts/load-semantic-assets.sh.",
         });

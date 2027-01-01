@@ -103,30 +103,34 @@ public class RecommendationHttpTests : IClassFixture<RecommendationApiFactory>
     // --- scope ----------------------------------------------------------------
 
     [SkippableFact]
-    public async Task One_users_collection_never_appears_in_another_users_candidates()
+    public async Task A_saved_term_brings_new_neighbours_to_its_owner_only()
     {
         Skip.IfNot(await RecommendationApiFactory.FusekiReachableAsync(), "Fuseki is not reachable.");
 
+        const string skos = "http://www.w3.org/2004/02/skos/core#";
+        const string cso = "https://cso.kmi.open.ac.uk/topics/";
         var run = Guid.NewGuid().ToString("N")[..8];
         var alice = Owner($"alice-{run}");
         var bob = Owner($"bob-{run}");
 
-        var aliceCollection = $"{Id}collection-private-{run}";
-        var aliceGraph = $"{Graph}collection/private-{run}";
-        var secretConcept = $"{Id}concept-secret-{run}";
+        var collection = $"{Id}collection-private-{run}";
+        var graph = $"{Graph}collection/private-{run}";
+        var ownConcept = $"{Id}concept-private-{run}";
 
-        // Alice owns a collection holding one distinctively named concept.
+        // Alice has one term, matched to the taxonomy by its label alone.
         Skip.IfNot(await RecommendationApiFactory.TryWriteAsync(
             $"{Graph}catalog",
-            $"<{aliceCollection}> <{Id.Replace("id/", "vocab#")}inGraph> <{aliceGraph}> ; " +
+            $"<{collection}> <{Id.Replace("id/", "vocab#")}inGraph> <{graph}> ; " +
             $"<http://purl.org/dc/terms/creator> <{alice.AbsoluteUri}> ."),
             "Could not write the catalogue fixture.");
 
         Skip.IfNot(await RecommendationApiFactory.TryWriteAsync(
-            aliceGraph,
-            $"<{secretConcept}> a <http://www.w3.org/2004/02/skos/core#Concept> ; " +
-            $"<http://www.w3.org/2004/02/skos/core#prefLabel> \"Secret {run}\"@en ; " +
-            $"<http://www.w3.org/2004/02/skos/core#inScheme> <{aliceCollection}> ."),
+            graph,
+            $"<{collection}> <http://purl.org/dc/terms/creator> <{alice.AbsoluteUri}> ; " +
+            $"<http://purl.org/dc/terms/created> " +
+            $"\"{DateTime.UtcNow:yyyy-MM-dd'T'HH:mm:ss'Z'}\"^^<http://www.w3.org/2001/XMLSchema#dateTime> . " +
+            $"<{ownConcept}> a <{skos}Concept> ; <{skos}prefLabel> \"Semantic web\"@en ; " +
+            $"<{skos}inScheme> <{collection}> ."),
             "Could not write the collection fixture.");
 
         using var aliceBody = await ReadAsync(await _api.ClientFor(alice)
@@ -134,47 +138,16 @@ public class RecommendationHttpTests : IClassFixture<RecommendationApiFactory>
         using var bobBody = await ReadAsync(await _api.ClientFor(bob)
             .GetAsync("/api/v1/recommendations?lang=en&limit=50"));
 
-        var aliceConsidered = aliceBody.RootElement.GetProperty("candidatesConsidered").GetInt32();
-        var bobConsidered = bobBody.RootElement.GetProperty("candidatesConsidered").GetInt32();
+        var recommended = aliceBody.RootElement.GetProperty("recommendations").EnumerateArray()
+            .Select(r => r.GetProperty("conceptUri").GetString()).ToList();
 
-        // Alice's pool is Bob's plus exactly the one concept she owns. Asserted on the
-        // considered count rather than on the returned list: the public taxonomy has
-        // outgrown the maximum page size, so whether one particular concept appears in
-        // a top-50 now depends on ranking, and a test that silently started measuring
-        // rank instead of visibility would still pass while checking nothing.
-        Assert.Equal(bobConsidered + 1, aliceConsidered);
+        Assert.Contains($"{cso}linked_data", recommended);
+        // Neither her own term nor the public concept it matches is new to her.
+        Assert.DoesNotContain(ownConcept, recommended);
+        Assert.DoesNotContain($"{cso}semantic_web", recommended);
 
-        // The isolation assertion proper. The count check above is what makes it
-        // meaningful: without it, two empty answers would also pass.
-        Assert.DoesNotContain(secretConcept, bobBody.RootElement.GetRawText());
-    }
-
-    [SkippableFact]
-    public async Task A_users_candidate_pool_is_their_collections_plus_the_public_taxonomy_only()
-    {
-        Skip.IfNot(await RecommendationApiFactory.FusekiReachableAsync(), "Fuseki is not reachable.");
-
-        var response = await _api.ClientFor(Owner($"pool-{Guid.NewGuid():N}"))
-            .GetAsync("/api/v1/recommendations?lang=en&limit=50");
-        response.EnsureSuccessStatusCode();
-
-        using var body = await ReadAsync(response);
-        var considered = body.RootElement.GetProperty("candidatesConsidered").GetInt32();
-
-        // Compared against what the service itself reports as the public pool, not
-        // against a literal. The literal was 20 until the taxonomy expanded to 54,
-        // and a test pinned to the size of the data has to be edited every time the
-        // data grows -- which trains whoever edits it to update the number without
-        // asking why it changed.
-        var publicConcepts = await RecommendationApiFactory.PublicConceptCountAsync();
-
-        Assert.True(publicConcepts > 0, "The public taxonomy is not loaded; this test would pass vacuously.");
-
-        // An owner with no collections sees exactly the public taxonomy and nothing
-        // else. This number was 289 while the owner parameter was being bound with
-        // SetUri instead of SetVariable, which left ?owner free and matched every row
-        // in the catalogue.
-        Assert.Equal(publicConcepts, considered);
+        // Alice's collection is no evidence about Bob.
+        Assert.True(bobBody.RootElement.GetProperty("coldStart").GetBoolean());
     }
 
     [SkippableFact]
@@ -193,7 +166,7 @@ public class RecommendationHttpTests : IClassFixture<RecommendationApiFactory>
             $"<{victim.AbsoluteUri}> <{vocab}hasPreference> <{Id}pref-{run}> ; " +
             $"<{vocab}preferredLanguage> \"ro\" . " +
             $"<{Id}pref-{run}> a <{vocab}TopicPreference> ; " +
-            $"<{vocab}preferredTopic> <{Id}topic-trust-and-access> ; " +
+            $"<{vocab}preferredTopic> <{Id}topic-computer-security> ; " +
             $"<{vocab}preferenceWeight> \"0.95\"^^<http://www.w3.org/2001/XMLSchema#decimal> ."),
             "Could not write the profile fixture.");
 
@@ -223,7 +196,7 @@ public class RecommendationHttpTests : IClassFixture<RecommendationApiFactory>
         Assert.True(body.RootElement.GetProperty("coldStart").GetBoolean());
         Assert.Contains("cold-start", body.RootElement.GetProperty("strategy").GetString());
         // An empty list would also be "honest", and useless. A new user gets the
-        // widely-attested concepts, labelled as such.
+        // best connected concepts, labelled as such.
         Assert.True(body.RootElement.GetProperty("recommendations").GetArrayLength() > 0);
     }
 
@@ -247,8 +220,8 @@ public class RecommendationHttpTests : IClassFixture<RecommendationApiFactory>
         var dataPerson = Owner($"data-{run}");
         var languagePerson = Owner($"lang-{run}");
 
-        Skip.IfNot(await Declare(dataPerson, "topic-data-systems", $"d-{run}"), "fixture write failed");
-        Skip.IfNot(await Declare(languagePerson, "topic-language-technology", $"l-{run}"), "fixture write failed");
+        Skip.IfNot(await Declare(dataPerson, "topic-data-mining", $"d-{run}"), "fixture write failed");
+        Skip.IfNot(await Declare(languagePerson, "topic-artificial-intelligence", $"l-{run}"), "fixture write failed");
 
         static async Task<List<string>> TopLabels(HttpResponseMessage response)
         {
@@ -291,7 +264,7 @@ public class RecommendationHttpTests : IClassFixture<RecommendationApiFactory>
         Skip.IfNot(await RecommendationApiFactory.TryWriteAsync(profileGraph,
             $"<{owner.AbsoluteUri}> <{vocab}hasPreference> <{Id}pref-a-{run}> . " +
             $"<{Id}pref-a-{run}> a <{vocab}TopicPreference> ; " +
-            $"<{vocab}preferredTopic> <{Id}topic-data-systems> ; " +
+            $"<{vocab}preferredTopic> <{Id}topic-data-mining> ; " +
             $"<{vocab}preferenceWeight> \"0.9\"^^<http://www.w3.org/2001/XMLSchema#decimal> ."),
             "fixture write failed");
 
@@ -301,7 +274,7 @@ public class RecommendationHttpTests : IClassFixture<RecommendationApiFactory>
         Skip.IfNot(await RecommendationApiFactory.TryWriteAsync(profileGraph,
             $"<{owner.AbsoluteUri}> <{vocab}hasPreference> <{Id}pref-b-{run}> . " +
             $"<{Id}pref-b-{run}> a <{vocab}TopicPreference> ; " +
-            $"<{vocab}preferredTopic> <{Id}topic-trust-and-access> ; " +
+            $"<{vocab}preferredTopic> <{Id}topic-computer-security> ; " +
             $"<{vocab}preferenceWeight> \"1.0\"^^<http://www.w3.org/2001/XMLSchema#decimal> ."),
             "fixture write failed");
 

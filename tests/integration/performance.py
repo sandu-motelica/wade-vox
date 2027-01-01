@@ -35,8 +35,8 @@ import urllib.error
 import urllib.request
 import uuid
 
-DEFAULT_CORE = "http://127.0.0.1:8081"
-DEFAULT_RECOMMENDER = "http://127.0.0.1:8082"
+DEFAULT_CORE = "http://127.0.0.1:8091"
+DEFAULT_RECOMMENDER = "http://127.0.0.1:8092"
 ID = "https://example.org/vox/id/"
 PASSWORD = "performance-local-only"
 

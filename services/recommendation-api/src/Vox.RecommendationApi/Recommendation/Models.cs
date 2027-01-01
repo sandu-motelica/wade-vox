@@ -51,27 +51,11 @@ public sealed record UserEvidence(
 {
     public static UserEvidence Empty => new([], [], []);
 
-    public IReadOnlyList<Uri> SavedConcepts => Interactions
-        .Where(i => i.Type is "Saved" or "AcceptedMapping")
-        .Select(i => i.Target)
-        .Distinct()
-        .ToList();
-
-    public IReadOnlyList<Uri> DismissedConcepts => Interactions
-        .Where(i => i.Type is "DismissedRecommendation" or "RejectedMapping")
-        .Select(i => i.Target)
-        .Distinct()
-        .ToList();
-
     /// <summary>
     /// Everything the user has already acted on, in any way.
     ///
-    /// All of it stays as evidence and none of it is recommended. The plan's wording
-    /// is that the recommender suggests concepts that are *new* to the user, and a
-    /// concept they have already saved, liked, dismissed or even opened is not new.
-    /// Liking is the case that makes this necessary: a liked concept is maximally
-    /// similar to itself, so without this it returns to the top of its own
-    /// recommendation list and crowds out the material the like was asking for.
+    /// All of it stays as evidence and none of it is recommended: a concept the user has
+    /// saved, liked, dismissed or opened is not new to them.
     /// </summary>
     public IReadOnlyList<Uri> EngagedConcepts => Interactions
         .Select(i => i.Target)
@@ -79,7 +63,6 @@ public sealed record UserEvidence(
         .ToList();
 
     public bool HasProfile => Preferences.Count > 0 || Languages.Count > 0;
-    public bool HasBehaviour => Interactions.Count > 0;
 }
 
 /// <summary>

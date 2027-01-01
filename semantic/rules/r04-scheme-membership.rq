@@ -15,17 +15,14 @@
 #
 # Why it is worth having: a concept saved through the extension before its parent
 # was filed can end up without an explicit inScheme. It then vanishes from every
-# scheme-scoped query — including the recommender's candidate pool, where a concept
-# with no scheme simply never appears.
+# scheme-scoped query.
 #
 # The FILTER fills a gap; it does not add a second scheme. This was wrong at first:
 # the filter excluded only the scheme being added, so in a graph holding more than
-# one scheme the rule happily gave a concept a second membership. The public taxonomy
-# is exactly such a graph -- five schemes in one -- and the rule put SPARQL into "Data
-# systems" because it is narrower than "Query language", which lives there. SKOS
-# allows a concept in two schemes, so nothing complained; it simply made a topic mean
-# something its curator had not said. Asking for no scheme at all keeps the rule doing
-# the job described above and makes it safe wherever it is run.
+# one scheme the rule happily gave a concept a second membership. SKOS allows a concept
+# in two schemes, so nothing complained; it simply made a scheme mean something its
+# curator had not said. Asking for no scheme at all keeps the rule doing the job
+# described above and makes it safe wherever it is run.
 PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
 
 CONSTRUCT {

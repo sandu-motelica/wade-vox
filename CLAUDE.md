@@ -90,7 +90,8 @@ bash scripts/load-semantic-assets.sh            # ontology, demo seed, public ta
 (cd apps/web && npm install && npm run dev)     # dashboard on http://127.0.0.1:5173
 bash scripts/build-extension.sh                 # then load dist/extension unpacked
 
-dotnet test services/core-api/Vox.CoreApi.slnx  # store-backed tests skip without Fuseki
+bash scripts/run-tests.sh                       # .NET and stack tests on a throwaway stack
+dotnet test services/core-api/Vox.CoreApi.slnx  # store-backed tests skip without the test store
 dotnet test services/recommendation-api/Vox.RecommendationApi.slnx
 (cd services/nlp && python -m pytest -q)
 (cd apps/web && npm run build)                  # type check and build; no unit tests
@@ -101,4 +102,4 @@ Host ports from `.env.example`: Core API 8081, Recommendation API 8082, Fuseki 3
 Checks in `tests/integration/`:
 
 - **No running stack needed:** `check_queries.py`, `check_extension.py`, `check_error_codes.py`
-- **Running stack needed:** `check_routes.py`, `e2e_journeys.py`, `security_probes.py`, `validate_linked_data.py`, `recommendation_e2e.py`, `performance.py`
+- **Test stack needed** (`scripts/run-tests.sh [command]`, never the development stack): `check_routes.py`, `e2e_journeys.py`, `security_probes.py`, `validate_linked_data.py`, `recommendation_e2e.py`, `performance.py`

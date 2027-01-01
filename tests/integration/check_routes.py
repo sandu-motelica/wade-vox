@@ -20,7 +20,7 @@ import urllib.request
 
 import yaml
 
-BASE = (sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:8081").rstrip("/")
+BASE = (sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:8091").rstrip("/")
 CONTRACT = pathlib.Path(__file__).resolve().parents[2] / "contracts" / "openapi.yaml"
 
 # Reads first, then writes, and deletion last, so the resources outlive every probe.

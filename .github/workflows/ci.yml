@@ -227,6 +227,7 @@ jobs:
       - name: Test
         env:
           VOX_TEST_FUSEKI_QUERY: http://127.0.0.1:3030/vox/query
+          VOX_TEST_FUSEKI_UPDATE: http://127.0.0.1:3030/vox/update
         run: |
           dotnet test services/recommendation-api/Vox.RecommendationApi.slnx --no-build -c Release \
             --logger "trx;LogFileName=recommendation-api.trx" \

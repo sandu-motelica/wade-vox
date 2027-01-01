@@ -6,10 +6,9 @@ namespace Vox.RecommendationApi.Recommendation;
 ///
 /// Their system works over folksonomy tags: free text attached to pages by users.
 /// VoX has no such tags, and inventing them would mean throwing away the curated
-/// structure it does have. The adaptation treats three kinds of curated link as the
-/// tag set of a concept -- the scheme it is filed under, the concepts it is related
-/// to, and the external entity a confirmed mapping points at. Two concepts sharing
-/// those are about the same things, which is the property their cosine measure needs.
+/// structure it does have. The adaptation treats the concept itself and its direct
+/// neighbours in the taxonomy as the tag set of a concept. Two concepts sharing those
+/// are about related things, which is the property their cosine measure needs.
 ///
 /// Where this departs from the paper is recorded in
 /// docs/architecture/recommendation-method.md; the short version is that a
@@ -52,9 +51,9 @@ internal sealed class FeatureIndex
     /// The paper treats popularity as a boost, reasoning that popular tags anchor to
     /// the resources users are most confident about. That holds for a folksonomy, where
     /// a tag is popular because many people chose it. It holds less well for curated
-    /// features, where a scheme is carried by all twenty of its concepts by
-    /// construction rather than by anyone's judgement -- so the boost here is capped at
-    /// a factor of two rather than used as a free multiplier.
+    /// features, where a parent is carried by all of its children by construction
+    /// rather than by anyone's judgement -- so the boost here is capped at a factor of
+    /// two rather than used as a free multiplier.
     /// </summary>
     public double Popularity(Uri feature) =>
         _documentFrequency.GetValueOrDefault(feature) / (double)_conceptCount;

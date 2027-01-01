@@ -28,6 +28,35 @@ their similarity between two documents is
 Similarity(Di, Dii) = [ Ds(Di) + Ds(Dii) · cosine(T_Di, T_Dii) ] · Affinity(u, t)
 ```
 
+## Where candidates come from
+
+Recommendations are new concepts, so they come only from the **public taxonomy**. A
+user's own collections are evidence of interest and are never recommended back.
+
+The taxonomy has 717 computer science concepts in 20 topics, all labelled in English and
+Romanian. Its hierarchy is taken from the
+[Computer Science Ontology](https://cso.kmi.open.ac.uk/about) 3.5 and its labels from
+Wikidata. CSO has no Romanian labels and some of its links to Wikidata are wrong, so a
+topic is kept only if its Wikidata entity has both labels and is called the same as the
+topic. Topics that are not about computing are left out by an explicit list.
+`scripts/build-public-taxonomy.py` generates the file, which is stored in the
+repository and loaded into Fuseki. Nothing is fetched from the Web while ranking.
+
+Each request runs these steps:
+
+1. **Evidence.** `q14` finds the public concepts the user already has in a collection. A
+   term matches through a confirmed mapping to the same entity, or through the same label
+   in either language. It counts as `Saved`, dated by the page it was captured from.
+   `q16` and `q17` read the declared interests and the recorded actions.
+2. **Candidates.** `q07` starts from that evidence and returns the parents, children and
+   siblings of those concepts, every concept in a declared topic, and the top concept of
+   each topic.
+3. **Features.** `q15` reads the features of these concepts only, and the ranking below
+   orders them.
+
+A term from another domain has no public counterpart. It stays in the collection but does
+not influence recommendations. A user who has only such terms is treated as new.
+
 ## What VoX has instead of tags
 
 VoX has no folksonomy. It has curated SKOS, which is both an advantage and the
@@ -36,19 +65,16 @@ are no tagging events to count.
 
 A concept's **feature set** stands in for its tag set. A feature is an IRI, never a
 string, so two concepts match because they refer to the same thing rather than
-because somebody spelled a word the same way twice. Three kinds, all read from the
-store by `q15-concept-features.rq`:
+because somebody spelled a word the same way twice. There are two kinds, both read from
+the store by `q15-concept-features.rq`:
 
-| Feature kind | Where it comes from | Why it is evidence |
+| Feature | Where it comes from | Why it is evidence |
 |---|---|---|
-| `scheme` | `skos:inScheme` | Curated subject membership. |
-| `neighbour` | `skos:broader` / `skos:narrower` / `skos:related` | Hand-made semantic adjacency. |
-| `external` | `skos:exactMatch` | A *confirmed* identity statement about a Wikidata or DBpedia entity. |
+| Neighbour | `skos:broader`, in both directions | Semantic adjacency |
+| The concept itself | its IRI | Lets a direct neighbour share a feature with it |
 
-The external features carry an important property for free: a `skos:exactMatch`
-triple only exists in VoX because a person confirmed it in the review screen or
-entered it manually. There is no separate "is this mapping trustworthy" filter in the
-ranking because the presence of the triple **is** that filter.
+The topic is not a feature. A topic holds up to about 100 concepts, so sharing one would
+count for more than a real connection. It is used by the profile signal instead.
 
 ## What is kept from the paper
 
@@ -153,12 +179,6 @@ concrete defect: a liked concept is maximally similar to itself, so before this 
 fixed it came back at the top of its own recommendation list. Suppression is not
 forgetting: the interaction still counts as evidence for everything else.
 
-### 7. Duplicates are filtered by identity, not by similarity
-
-Two concepts that share a confirmed `skos:exactMatch` target denote the same entity,
-so only the higher-scoring one is returned. Sharing a scheme or a neighbour is *not*
-identity and never merges anything.
-
 ## The hybrid
 
 ```
@@ -180,11 +200,13 @@ likely to trap a user in what they already know.
 
 ### Cold start
 
-When no signal has evidence, the fallback ranks by the average popularity of a
-concept's features — how widely attested it is in the pool. It is labelled as a cold
-start in `strategy` and in `coldStart`, and the UI says so in words, because
-presenting a popularity ranking as a personalised one is a lie that users cannot
-detect.
+When no signal has evidence, the candidates are the top concepts of each topic, ranked by
+how many concepts they connect to. It is labelled as a cold start in `strategy` and in
+`coldStart`, and the UI says so in words, because presenting a popularity ranking as a
+personalised one is a lie that users cannot detect.
+
+Equal scores are ordered the same way. They are common for a user who has only declared a
+topic, because every concept in it matches equally well.
 
 The paper offers a related idea that supports this: it treats a tag as representing a
 user's preference only when its frequency reaches 70% of that user's most frequent

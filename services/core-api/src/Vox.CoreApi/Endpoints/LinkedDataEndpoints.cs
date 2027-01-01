@@ -307,11 +307,10 @@ public static class LinkedDataEndpoints
         // -- topic catalogue -------------------------------------------------------
 
         app.MapGet("/api/v1/topics", async (
-            string? lang, RequestUser user, CollectionCatalog catalog, IRdfStore store,
+            string? lang, RequestUser user, IRdfStore store,
             VoxVocabulary vocabulary, CancellationToken ct) =>
         {
-            var identity = await user.IdentityAsync(ct);
-            if (identity is null) return Results.Unauthorized();
+            if (await user.IdentityAsync(ct) is null) return Results.Unauthorized();
 
             var language = (lang ?? "en").ToLowerInvariant();
             if (!SupportedLanguages.Contains(language))
@@ -322,11 +321,9 @@ public static class LinkedDataEndpoints
                     errors = Array.Empty<object>(),
                 }, statusCode: StatusCodes.Status400BadRequest);
 
-            // The caller's own collections plus the public taxonomy, so a user can
-            // declare an interest in their own vocabulary as well as the shared one.
-            var owned = await catalog.ScopeForAsync(identity.Owner, ct);
-            var scope = GraphScope.Of(owned.Graphs
-                .Append(new Uri($"{vocabulary.GraphNamespace}public/taxonomy")));
+            // The public taxonomy only: recommendations come from it, so an interest in
+            // anything else could never match.
+            var scope = GraphScope.Of(new Uri($"{vocabulary.GraphNamespace}public/taxonomy"));
 
             var results = await store.SelectAsync(
                 "q21-topic-catalogue", SparqlParameters.Empty.WithLanguage("lang", language),

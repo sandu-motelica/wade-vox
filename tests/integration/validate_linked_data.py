@@ -12,7 +12,7 @@ Fetches a live resource page from a running Core API and checks, in order:
 
 Usage:
     python tests/integration/validate_linked_data.py --concept pub-relational-database
-    python tests/integration/validate_linked_data.py --api http://127.0.0.1:8081 --concept X
+    python tests/integration/validate_linked_data.py --api http://127.0.0.1:8091 --concept X
 """
 from __future__ import annotations
 
@@ -80,7 +80,7 @@ def fetch(url: str, accept: str) -> tuple[int, str, str]:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--api", default="http://127.0.0.1:8081")
+    parser.add_argument("--api", default="http://127.0.0.1:8091")
     parser.add_argument("--concept", required=True, help="local name, e.g. pub-relational-database")
     parser.add_argument("--save-html", help="write the fetched page here")
     args = parser.parse_args()

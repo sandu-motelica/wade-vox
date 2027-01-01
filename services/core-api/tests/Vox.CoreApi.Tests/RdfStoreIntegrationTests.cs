@@ -98,7 +98,6 @@ public class RdfStoreIntegrationTests
         // The seed collection loaded by scripts/load-semantic-assets.sh.
         var scheme = _fuseki.Vocabulary.Id("web-knowledge");
         var concept = _fuseki.Vocabulary.Id("semantic-web");
-        var user = _fuseki.Vocabulary.Id("user-alice");
 
         var selectQueries = new (string Name, SparqlParameters Parameters)[]
         {
@@ -108,7 +107,7 @@ public class RdfStoreIntegrationTests
             ("q04-frequent-concepts", SparqlParameters.Empty.WithUri("scheme", scheme).WithLanguage("lang", "en")),
             ("q05-semantic-neighbours", SparqlParameters.Empty.WithUri("concept", concept).WithLanguage("lang", "en")),
             ("q06-co-occurring-concepts", SparqlParameters.Empty.WithUri("concept", concept).WithLanguage("lang", "en")),
-            ("q07-recommendation-candidates", SparqlParameters.Empty.WithUri("user", user).WithLanguage("lang", "en")),
+            ("q07-recommendation-candidates", SparqlParameters.Empty.WithLanguage("lang", "en")),
             ("q08-translation-gaps", SparqlParameters.Empty.WithUri("scheme", scheme)),
             ("q09-external-provenance", SparqlParameters.Empty.WithUri("scheme", scheme)),
         };

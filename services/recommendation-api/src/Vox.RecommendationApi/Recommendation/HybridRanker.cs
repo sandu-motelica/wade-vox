@@ -6,7 +6,7 @@ namespace Vox.RecommendationApi.Recommendation;
 /// Combines the three signals into one ranking, and is the only place that decides
 /// what a user finally sees.
 ///
-/// Three things happen here that no individual scorer can do:
+/// Two things happen here that no individual scorer can do:
 ///
 ///   * **Renormalisation.** A signal with no evidence behind it scores zero. Leaving
 ///     its weight in the denominator would quietly penalise new users for being new --
@@ -17,11 +17,6 @@ namespace Vox.RecommendationApi.Recommendation;
 ///   * **Suppression.** A dismissal removes a concept rather than lowering it. A
 ///     negative weight would leave it in the list, further down, to be offered again
 ///     next week -- which reads as not listening.
-///
-///   * **Deduplication.** The same real-world concept can appear twice: once in the
-///     public taxonomy and once in the user's own collection, linked by a confirmed
-///     mapping to the same Wikidata entity. Recommending both is recommending the
-///     same thing twice.
 /// </summary>
 internal sealed class HybridRanker
 {
@@ -47,6 +42,7 @@ internal sealed class HybridRanker
         var suppressed = new HashSet<Uri>(evidence.EngagedConcepts);
 
         var coldStart = !content.Available && !profile.Available && !behaviour.Available;
+        var mostFeatures = candidates.Select(c => features.FeaturesOf(c.Concept).Count).DefaultIfEmpty().Max();
 
         // Which signals count, and the divisor that scales them back to summing to 1.
         var active = new List<(string Name, decimal Weight)>();
@@ -80,14 +76,14 @@ internal sealed class HybridRanker
             double score;
             if (coldStart)
             {
-                // Nothing is known about this user. Rather than return an empty list or
-                // a random one, fall back to how well attested a concept is: the sum of
-                // its features' popularity, normalised. It is a weak ranking and is
-                // reported as such in the response's `strategy`, so the client can say
-                // "popular starting points" instead of implying personalisation.
-                score = ColdStartScore(candidate, features);
+                // Nothing is known about this user, so the best connected concepts come
+                // first. `strategy` says so, and the client does not present the list as
+                // personalised.
+                score = mostFeatures == 0
+                    ? 0.0
+                    : features.FeaturesOf(candidate.Concept).Count / (double)mostFeatures;
                 signals.Add(new ScoreSignal("coldStart", score, 1.0m,
-                    "Ranked by how widely attested the concept is, because nothing is known about you yet.",
+                    "Ranked by how many concepts it connects to, because nothing is known about you yet.",
                     [Reason.Of("cold_start")]));
             }
             else
@@ -98,10 +94,10 @@ internal sealed class HybridRanker
             scored.Add((candidate, Math.Clamp(score, 0.0, 1.0), signals));
         }
 
-        var deduplicated = Deduplicate(scored, features);
-
-        var recommendations = deduplicated
+        var recommendations = scored
             .OrderByDescending(entry => entry.Score)
+            // Concepts of one declared topic can tie; the better connected come first.
+            .ThenByDescending(entry => features.FeaturesOf(entry.Candidate.Concept).Count)
             .ThenBy(entry => entry.Candidate.Label(language), StringComparer.OrdinalIgnoreCase)
             .Take(limit)
             .Select(entry => new Recommendation(
@@ -125,62 +121,10 @@ internal sealed class HybridRanker
             CandidatesSuppressed: candidates.Count(c => suppressed.Contains(c.Concept)),
             ColdStart: coldStart,
             Strategy: coldStart
-                ? "cold-start: ranked by how widely attested each concept is"
+                ? "cold-start: ranked by how many concepts each one connects to"
                 : $"hybrid over {string.Join(" + ", active.Select(a => a.Name))}",
             Weights: effective);
     }
-
-    /// <summary>
-    /// How widely attested a concept is, in [0,1]. Used only when nothing is known
-    /// about the user. Averaging rather than summing keeps a concept with many weak
-    /// features from beating one with a few strong ones purely on count.
-    /// </summary>
-    private static double ColdStartScore(Candidate candidate, FeatureIndex features)
-    {
-        var featureList = features.FeaturesOf(candidate.Concept);
-        if (featureList.Count == 0) return 0.0;
-        return Math.Clamp(featureList.Average(features.Popularity), 0.0, 1.0);
-    }
-
-    /// <summary>
-    /// Drops concepts that denote the same external entity as a higher-scoring one.
-    ///
-    /// Two concepts are treated as the same thing when they share an external
-    /// identifier -- a confirmed mapping to the same Wikidata or DBpedia entity is a
-    /// statement that they are the same thing, so honouring it here is just reading
-    /// what the data says. Concepts with no external identifier are never merged,
-    /// because sharing a scheme or a neighbour is not identity.
-    /// </summary>
-    private static List<(Candidate Candidate, double Score, List<ScoreSignal> Signals)> Deduplicate(
-        List<(Candidate Candidate, double Score, List<ScoreSignal> Signals)> scored,
-        FeatureIndex features)
-    {
-        var kept = new List<(Candidate Candidate, double Score, List<ScoreSignal> Signals)>();
-        var claimed = new HashSet<Uri>();
-
-        foreach (var entry in scored.OrderByDescending(e => e.Score))
-        {
-            var externals = features.FeaturesOf(entry.Candidate.Concept)
-                .Where(IsExternal)
-                .ToList();
-
-            if (externals.Count > 0 && externals.Any(claimed.Contains)) continue;
-
-            foreach (var external in externals) claimed.Add(external);
-            kept.Add(entry);
-        }
-
-        return kept;
-    }
-
-    /// <summary>
-    /// Whether a feature IRI is an external entity rather than a VoX resource.
-    ///
-    /// Decided by host, not by a substring of the path: "wikidata" appearing anywhere
-    /// in an IRI would also match a VoX concept somebody labelled that way.
-    /// </summary>
-    private static bool IsExternal(Uri feature) =>
-        feature.Host is "www.wikidata.org" or "wikidata.org" or "dbpedia.org" or "schema.org";
 
     private static (string Text, IReadOnlyList<Reason> Reasons) Summarise(
         IReadOnlyList<ScoreSignal> signals, bool coldStart)

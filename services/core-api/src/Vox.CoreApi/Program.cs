@@ -294,41 +294,6 @@ if (app.Environment.IsDevelopment())
 // Endpoints — grouped by concern. The full contract lives in contracts/openapi.yaml.
 // ---------------------------------------------------------------------------
 
-// ---------------------------------------------------------------------------
-// Startup task: materialize SKOS entailments in the public taxonomy.
-//
-// The public taxonomy belongs to no user, so no owner can trigger reasoning on it
-// through the API -- and it is the graph the recommender draws every candidate from,
-// so its hierarchy is the one that most needs to be complete. Doing it here keeps the
-// Core API the only writer, which a step in the load script would not.
-//
-// Safe to repeat: the rules exclude what is already present, so a restart adds
-// nothing. Failure is logged and does not stop the API: a reachable store with
-// un-materialized entailments is a degraded system, while refusing to start is an
-// unavailable one.
-// ---------------------------------------------------------------------------
-_ = Task.Run(async () =>
-{
-    using var scope = app.Services.CreateScope();
-    var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
-    try
-    {
-        var inference = scope.ServiceProvider.GetRequiredService<InferenceService>();
-        var vocabulary = scope.ServiceProvider.GetRequiredService<VoxVocabulary>();
-        var publicGraph = new Uri($"{vocabulary.GraphNamespace}public/taxonomy");
-
-        var report = await inference.MaterializeAsync(publicGraph);
-        logger.LogInformation(
-            "Public taxonomy reasoning: {Count} triple(s) added over {Rounds} round(s)",
-            report.TriplesAdded, report.Rounds);
-    }
-    catch (Exception error)
-    {
-        logger.LogWarning(error,
-            "Could not materialize entailments in the public taxonomy; it will be retried at next start.");
-    }
-});
-
 app.MapAuthEndpoints();
 app.MapOperationsEndpoints();
 app.MapCollectionEndpoints();

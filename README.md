@@ -90,9 +90,26 @@ Then:
 curl http://127.0.0.1:8081/health
 curl http://127.0.0.1:8082/health
 curl http://127.0.0.1:8082/api/v1/recommendations/method
-curl "http://127.0.0.1:8081/api/v1/collections/web-knowledge/terms?lang=ro"
-curl "http://127.0.0.1:8081/api/v1/candidates?term=knowledge%20graph&lang=en"
-curl "http://127.0.0.1:8081/api/v1/collections/web-knowledge/export?format=turtle"
+```
+
+Everything else needs an account. Register one, then create a collection with one
+concept and read it back:
+
+```bash
+API=http://127.0.0.1:8081/api/v1
+TOKEN=$(curl -s -X POST "$API/auth/register" -H 'Content-Type: application/json' \
+  -d "{\"identifier\":\"demo-$RANDOM\",\"password\":\"$(openssl rand -base64 18)\"}" \
+  | sed 's/.*"accessToken":"\([^"]*\)".*/\1/')
+AUTH="Authorization: Bearer $TOKEN"
+
+ID=$(curl -s -X POST "$API/collections" -H "$AUTH" -H 'Content-Type: application/json' \
+  -d '{"titleEn":"Web knowledge"}' | sed 's/.*"id":"\([^"]*\)".*/\1/')
+curl -X POST "$API/collections/$ID/concepts" -H "$AUTH" -H 'Content-Type: application/json' \
+  -d '{"prefLabels":[{"value":"Semantic Web","language":"en"},{"value":"Web semantic","language":"ro"}]}'
+
+curl -H "$AUTH" "$API/collections/$ID/terms?lang=ro"
+curl -H "$AUTH" "$API/candidates?term=knowledge%20graph&lang=en"
+curl -H "$AUTH" "$API/collections/$ID/export?format=turtle"
 ```
 
 The last of those returns the collection as Turtle; `format=jsonld`, `ntriples` and
@@ -101,8 +118,9 @@ The last of those returns the collection as Turtle; `format=jsonld`, `ntriples` 
 ### Tests
 
 ```bash
-# .NET: unit and integration. Integration tests skip, visibly, without a triple store.
-dotnet test services/core-api/Vox.CoreApi.slnx
+# Everything that needs running services, on a separate stack that is removed afterwards.
+# Needs Docker and Python 3, and leaves the development data untouched.
+bash scripts/run-tests.sh
 
 # Semantic assets, without needing Docker:
 python -m venv .venv-tools && ./.venv-tools/Scripts/pip install pyshacl==0.40.2

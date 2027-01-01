@@ -1,59 +1,42 @@
-# q07 — Recommendation candidates for one pseudonymous user.
+# q07 — Public concepts worth ranking for one user.
 #
-# Purpose: the read-only query the Recommendation microservice runs. It returns the
-# raw signals; the microservice does the weighting. It deliberately returns signals
-# rather than a final score, so that scoring stays testable and explainable.
+# Runs against the public taxonomy graph alone, so a user's own terms can never come
+# back as recommendations. Three sources, all bounded:
+#   1. parents, children and siblings of the concepts the user has or liked (?anchor)
+#   2. every concept in a topic the user declared (?interest)
+#   3. the top concept of each topic, which is all a new user gets
 #
-# Signals returned per candidate concept:
-#   ?profileWeight  — strength of the user's declared interest in a related topic
-#   ?neighbourOf    — the user's own saved concept that led here
-#   ?documentCount  — how broadly the candidate is attested
-#   ?rejected       — true when the user already dismissed it
+# Parameters: ?lang; the lists ?anchor and ?interest. The service replaces UNDEF with
+# the values; an empty list switches that source off.
 #
-# Parameters: ?user (IRI), ?lang (BCP 47 tag).
-#
-# Expected on seed data with ?user = id:user-alice:
-#   Candidates reachable from her preferred topics (Semantic Web, NLP) that she has
-#   not already saved: id:linked-data, id:knowledge-graph, id:ontology, id:rdf.
-#   With ?user = id:user-bogdan the set differs, because his preference is
-#   id:knowledge-graph with weight 0.8. That difference is the personalization test.
+# Expected with both lists empty: the top concepts alone.
 
-PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
-PREFIX vox:  <https://example.org/vox/vocab#>
+PREFIX skos:    <http://www.w3.org/2004/02/skos/core#>
+PREFIX dcterms: <http://purl.org/dc/terms/>
 
-SELECT ?candidate ?candidateLabel ?profileWeight ?neighbourOf
-       (COUNT(DISTINCT ?page) AS ?documentCount)
-       ?rejected
+SELECT ?concept ?scheme ?schemeTitle ?labelEn ?labelRo ?definitionEn ?definitionRo
 WHERE {
-  ?user vox:hasPreference ?pref .
-  ?pref vox:preferredTopic   ?topic ;
-        vox:preferenceWeight ?profileWeight .
-
-  # Reach outwards from the user's topics along SKOS relations.
-  ?topic skos:broader|skos:narrower|skos:related|^skos:broader|^skos:narrower|^skos:related ?candidate .
-
-  ?candidate a skos:Concept ;
-             skos:prefLabel ?candidateLabel .
-  FILTER(LANGMATCHES(LANG(?candidateLabel), ?lang))
-
-  BIND(?topic AS ?neighbourOf)
-
-  # Exclude concepts the user already saved.
-  FILTER NOT EXISTS {
-    ?saved vox:interactionActor  ?user ;
-           vox:interactionTarget ?candidate ;
-           vox:interactionType   vox:Saved .
+  {
+    SELECT DISTINCT ?concept WHERE {
+      {
+        VALUES ?anchor { UNDEF }
+        ?anchor skos:broader|^skos:broader|(skos:broader/^skos:broader) ?concept .
+      }
+      UNION
+      {
+        VALUES ?interest { UNDEF }
+        ?concept skos:inScheme ?interest .
+      }
+      UNION
+      { ?concept skos:topConceptOf ?topic . }
+    }
   }
 
-  # Flag, rather than hide, what the user dismissed: the service down-weights it and
-  # can explain why it is ranked low.
-  BIND(EXISTS {
-    ?dismissal vox:interactionActor  ?user ;
-               vox:interactionTarget ?candidate ;
-               vox:interactionType   vox:DismissedRecommendation .
-  } AS ?rejected)
-
-  OPTIONAL { ?occ vox:denotes ?candidate ; vox:occursIn ?page }
+  ?concept skos:inScheme ?scheme .
+  ?scheme  dcterms:title ?schemeTitle . FILTER (lang(?schemeTitle) = ?lang)
+  OPTIONAL { ?concept skos:prefLabel  ?labelEn      FILTER (lang(?labelEn)      = "en") }
+  OPTIONAL { ?concept skos:prefLabel  ?labelRo      FILTER (lang(?labelRo)      = "ro") }
+  OPTIONAL { ?concept skos:definition ?definitionEn FILTER (lang(?definitionEn) = "en") }
+  OPTIONAL { ?concept skos:definition ?definitionRo FILTER (lang(?definitionRo) = "ro") }
 }
-GROUP BY ?candidate ?candidateLabel ?profileWeight ?neighbourOf ?rejected
-ORDER BY DESC(?profileWeight) DESC(?documentCount)
+ORDER BY ?concept
