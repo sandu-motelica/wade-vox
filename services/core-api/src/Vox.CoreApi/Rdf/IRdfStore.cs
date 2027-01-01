@@ -64,11 +64,19 @@ public interface IRdfStore
     /// <summary>
     /// Replaces everything stated about one subject, in a single update.
     /// </summary>
-    /// <param name="withdrawn">
-    /// Triples about other subjects that must disappear in the same update, if any.
-    /// </param>
     Task ReplaceSubjectAsync(Uri subject, IGraph replacement, Uri namedGraph,
-        IGraph? withdrawn = null, CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Replaces the decision about one concept and one external entity, or removes it when
+    /// there is no new one, in a single update.
+    ///
+    /// What the earlier decision gave the concept goes with it: the SKOS link, and the names
+    /// and definitions the mapping repeats, unless another mapping of the concept repeats
+    /// them too.
+    /// </summary>
+    Task ReplaceMappingAsync(Uri concept, Uri target, IGraph? decision, Uri namedGraph,
+        CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Removes every triple with this subject inside one named graph.

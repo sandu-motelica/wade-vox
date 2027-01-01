@@ -10,6 +10,7 @@ import {
   type CreatedCollection,
   type InteractionKind,
   type LabelInput,
+  type MappingRecord,
   type ProblemDetail,
   type Profile,
   type RecommendationResult,
@@ -193,13 +194,16 @@ export function rankCandidates(
   );
 }
 
+export function listMappings(collectionId: string, conceptId: string, lang: string): Promise<MappingRecord[]> {
+  return request(`/api/v1/collections/${collectionId}/concepts/${conceptId}/mappings?lang=${lang}`);
+}
+
 export function decideMapping(
   collectionId: string,
   conceptId: string,
   decision: {
     targetUri: string;
     status: "confirmed" | "rejected" | "manual";
-    source?: string;
     score?: number;
     labels?: LabelInput[];
     definitions?: LabelInput[];
@@ -208,6 +212,14 @@ export function decideMapping(
   return request(`/api/v1/collections/${collectionId}/concepts/${conceptId}/mappings`, {
     method: "POST",
     body: JSON.stringify(decision),
+  });
+}
+
+/** Undoes a decision: removes the link with what it added to the term, or forgets the refusal. */
+export function removeMapping(collectionId: string, conceptId: string, targetUri: string): Promise<unknown> {
+  const query = new URLSearchParams({ target: targetUri });
+  return request(`/api/v1/collections/${collectionId}/concepts/${conceptId}/mappings?${query}`, {
+    method: "DELETE",
   });
 }
 

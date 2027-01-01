@@ -117,6 +117,11 @@ public sealed class ExternalSourceOptions
 {
     public string WikidataApiUrl { get; set; } = "https://www.wikidata.org/w/api.php";
     public string WikidataSparqlUrl { get; set; } = "https://query-next.wikidata.org/sparql";
+
+    /// <summary>The DBpedia dataset on the QLever service, asked first because it is faster.</summary>
+    public string DBpediaQLeverUrl { get; set; } = "https://qlever.dev/api/dbpedia";
+
+    /// <summary>The official DBpedia endpoint, asked when QLever does not answer.</summary>
     public string DBpediaSparqlUrl { get; set; } = "https://dbpedia.org/sparql";
 
     /// <summary>

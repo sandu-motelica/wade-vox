@@ -35,12 +35,15 @@ The shapes were checked with three independent implementations: pySHACL, Apache 
 | Source | Observed behavior | Use |
 |---|---|---|
 | Wikidata search API | Answered every request, in about 0.4 s | Main source of candidates |
-| DBpedia SPARQL endpoint | About half of the requests timed out | Second source, with retries and a cache |
+| DBpedia on [QLever](https://qlever.dev/dbpedia) | Answered in about 0.2 s, with descriptions | Second source |
+| DBpedia's own SPARQL endpoint | Answered in 0.2 to 20 s, sometimes with an error, and without descriptions | Fallback for QLever |
 | DBpedia Lookup | Never answered | Not used |
 
-`DBpediaAdapter` limits each request to 10 seconds, tries up to three times and caches answers for 24 hours. The ranking shown to a user waits at most 8 seconds for both sources. A source that does not answer is reported as unavailable, never as "no candidates found".
+QLever is a public SPARQL service of the University of Freiburg that loads the DBpedia data. The resources have the same `http://dbpedia.org/resource/` identifiers, so the stored links do not depend on which endpoint answered. The service promises no availability and limits the query time of each client, and its copy can be older than DBpedia's own. This is why DBpedia's endpoint stays as the fallback.
 
-The adapter asks DBpedia for JSON results. Its XML results put both `xml:lang` and a datatype on a literal, which dotNetRDF rejects.
+`DBpediaAdapter` waits at most 3 seconds for QLever, then asks DBpedia's endpoint up to twice, and caches answers for 24 hours. The ranking shown to a user waits at most 8 seconds for both sources. A source that does not answer is reported as unavailable, never as "no candidates found".
+
+The adapter asks QLever for XML results and DBpedia's endpoint for JSON, because dotNetRDF rejects the other format of each: QLever adds a `meta` member to its JSON, and DBpedia's XML puts both `xml:lang` and a datatype on a literal.
 
 ### DBpedia query shape
 
@@ -58,7 +61,9 @@ VALUES ?label { "Linked Data"@en "Linked data"@en "linked data"@en }
 ?resource rdfs:label ?label .
 ```
 
-`QueryShapeTests` keeps the old form from returning.
+The language of a description is compared with `LANG(?abstract) = "en"`. With `LANGMATCHES`, QLever timed out; with `=`, it answers in about 0.2 seconds. The query also leaves out redirects such as `Linked_Data`, which QLever returns next to the entity they point to.
+
+`QueryShapeTests` keeps the slow forms from returning.
 
 ## A person confirms every mapping
 
@@ -72,6 +77,10 @@ Searching Wikidata for "knowledge graph" returns the Google product before the g
 | 0.63 | [Q648625](https://www.wikidata.org/entity/Q648625), Google Knowledge Graph | Alias |
 
 The scores are still close, so VoX never accepts a candidate automatically. `skos:exactMatch` is written only after a user confirms a candidate or enters an IRI.
+
+A term has at most one link in each of Wikidata, DBpedia and Schema.org. `skos:exactMatch` is transitive, so two Wikidata entities on one term would be declared the same as each other. The API refuses the second one with `409`. Other vocabularies have no limit.
+
+A link can be undone without leaving traces. A confirmed entity gives the term its name and description, if they are new to it, and the `vox:ConceptMapping` repeats them under the same property (`skos:altLabel`, `skos:definition`). Removing the mapping removes them from the term too, unless another mapping repeats them. Texts the term already had are noted on the mapping as `rdfs:label` and `dcterms:description`, and stay.
 
 ## Use of external data
 

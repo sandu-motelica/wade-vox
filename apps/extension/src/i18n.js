@@ -157,6 +157,9 @@ const dictionaries = {
     "error.concept_not_found": "That term is not available.",
     "error.relation_not_found": "These terms do not have this relation.",
     "error.relation_conflict": "This relation contradicts the existing ones, so it was not added.",
+    "error.mapping_not_found": "This decision no longer exists.",
+    "error.source_already_linked":
+      "This term already has a link in this source. Unlink it to choose another one.",
     "error.invalid_request": "The request was not valid.",
     "error.malformed_request": "The request could not be read.",
     "error.unsupported_language": "That language is not supported.",
@@ -324,6 +327,9 @@ const dictionaries = {
     "error.concept_not_found": "Termenul nu este disponibil.",
     "error.relation_not_found": "Acești termeni nu au această relație.",
     "error.relation_conflict": "Relația le contrazice pe cele existente, așa că nu a fost adăugată.",
+    "error.mapping_not_found": "Această decizie nu mai există.",
+    "error.source_already_linked":
+      "Termenul are deja o legătură în această sursă. Dezleag-o ca să alegi alta.",
     "error.invalid_request": "Cererea nu a fost validă.",
     "error.malformed_request": "Cererea nu a putut fi citită.",
     "error.unsupported_language": "Limba nu este acceptată.",

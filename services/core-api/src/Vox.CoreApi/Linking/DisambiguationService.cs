@@ -59,12 +59,17 @@ public sealed class DisambiguationService
     private const int SourceLimit = 50;
 
     /// <param name="excludedUris">Entities already rejected for this term, never proposed again.</param>
+    /// <param name="linkedSources">
+    /// Sources the term already has a link in. They propose nothing more, but still count as
+    /// evidence for what the other source proposes.
+    /// </param>
     public async Task<DisambiguationResult> RankAsync(
         string term,
         string language,
         IReadOnlyList<string> context,
         int limit,
         IReadOnlySet<string> excludedUris,
+        IReadOnlySet<string> linkedSources,
         CancellationToken cancellationToken = default)
     {
         // Both sources concurrently, under one deadline. One being down must reduce
@@ -81,9 +86,11 @@ public sealed class DisambiguationService
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(_budget);
 
-        var lookups = await Task.WhenAll(
-            WithBudgetAsync(_wikidata, term, language, SourceLimit, deadline.Token, cancellationToken),
-            WithBudgetAsync(_dbpedia, term, language, SourceLimit, deadline.Token, cancellationToken));
+        IKnowledgeSourceAdapter[] adapters = [_wikidata, _dbpedia];
+        if (adapters.All(a => linkedSources.Contains(a.SourceName))) adapters = [];
+
+        var lookups = await Task.WhenAll(adapters.Select(adapter =>
+            WithBudgetAsync(adapter, term, language, SourceLimit, deadline.Token, cancellationToken)));
         var contextWords = ContextWords(context);
 
         // An entity proposed by both sources is recognised by its label, since the two
@@ -97,7 +104,7 @@ public sealed class DisambiguationService
 
         var ranked = lookups
             .SelectMany(l => l.Candidates)
-            .Where(candidate => !excludedUris.Contains(candidate.Uri))
+            .Where(candidate => !excludedUris.Contains(candidate.Uri) && !linkedSources.Contains(candidate.Source))
             .Select(candidate => Rank(candidate, contextWords, labelCounts))
             .OrderByDescending(r => r.Score)
             .ThenBy(r => r.Label, StringComparer.OrdinalIgnoreCase)
@@ -111,9 +118,7 @@ public sealed class DisambiguationService
             Sources: lookups.Select(l => new SourceStatus(
                 l.SourceName, l.SourceAvailable, l.Error, l.FromCache,
                 l.ElapsedMilliseconds, l.Candidates.Count)).ToList(),
-            Candidates: ranked,
-            RejectedCount: lookups.SelectMany(l => l.Candidates)
-                .Select(c => c.Uri).Distinct().Count(excludedUris.Contains));
+            Candidates: ranked);
     }
 
     /// <summary>
@@ -274,5 +279,4 @@ public sealed record DisambiguationResult(
     string Language,
     int ContextTermCount,
     IReadOnlyList<SourceStatus> Sources,
-    IReadOnlyList<RankedCandidate> Candidates,
-    int RejectedCount);
+    IReadOnlyList<RankedCandidate> Candidates);

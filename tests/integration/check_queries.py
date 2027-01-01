@@ -84,7 +84,7 @@ EXPECT = {
     # and the caller keys them by collection. Against the demo collection that is the
     # one scheme it defines, one row per language.
     "q26-owned-collection-titles.rq":   ({}, 2),
-    "q29-rejected-targets.rq":          ({"concept": URIRef(ID+"knowledge-graph")}, 1),
+    "q29-mapping-decisions.rq":         ({"concept": URIRef(ID+"knowledge-graph"), "lang": Literal("en")}, 1),
     "q30-relation-suggestions.rq":      ({"scheme": URIRef(ID+"web-knowledge"), "lang": Literal("en")}, 1),
     "q31-collection-relations.rq":      ({"scheme": URIRef(ID+"web-knowledge")}, 8),
     "q32-wikidata-linked-terms.rq":     ({"scheme": URIRef(ID+"web-knowledge"), "lang": Literal("en")}, 2),

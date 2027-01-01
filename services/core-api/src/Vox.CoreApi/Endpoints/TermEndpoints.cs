@@ -79,7 +79,7 @@ public static class TermEndpoints
             });
         })
         .WithName("SearchCollectionTerms")
-        .WithSummary("Searches and filters a collection's terms, with each term's mapping state.");
+        .WithSummary("Searches and filters a collection's terms, with the sources each term is linked in.");
 
         // -- edit -------------------------------------------------------------
 
@@ -128,6 +128,12 @@ public static class TermEndpoints
                 updated.Assert(subject, prefLabel, updated.CreateLiteralNode(label.Value, label.Language));
             foreach (var label in request.AltLabels ?? [])
                 updated.Assert(subject, altLabel, updated.CreateLiteralNode(label.Value, label.Language));
+
+            // SKOS does not allow one label to be both, and a link may have added the new
+            // preferred label as an alternative one.
+            foreach (var preferred in updated.GetTriplesWithPredicate(prefLabel).ToList())
+                updated.Retract(new Triple(subject, altLabel, preferred.Object));
+
             foreach (var text in request.Definitions ?? [])
                 updated.Assert(subject, definition, updated.CreateLiteralNode(text.Value, text.Language));
 
@@ -207,7 +213,7 @@ public static class TermEndpoints
         app.MapGet("/api/v1/collections/{collectionId}/concepts/{conceptId}/candidates", async (
             string collectionId, string conceptId, string? lang, int? limit,
             IRdfStore store, VoxVocabulary vocabulary, DisambiguationService disambiguation,
-            RequestUser requestUser, CancellationToken ct) =>
+            MappingService mappings, RequestUser requestUser, CancellationToken ct) =>
         {
             var language = lang ?? "en";
             if (!LanguageTags.IsSupported(language)) return EndpointResults.UnsupportedLanguage();
@@ -228,16 +234,13 @@ public static class TermEndpoints
             // and "bytecode" is not the island.
             var context = await CollectionContextAsync(store, vocabulary, collectionId, language, graph, ct);
 
-            var rejected = await store.SelectAsync(
-                "q29-rejected-targets", SparqlParameters.Empty.WithUri("concept", conceptUri),
-                GraphScope.Of(graph), ct);
-            var rejectedUris = rejected.Results
-                .Select(r => r["target"]).OfType<IUriNode>()
-                .Select(n => n.Uri.AbsoluteUri).ToHashSet();
+            var decisions = await mappings.ListAsync(graph, conceptId, language, ct);
 
             var ranked = await disambiguation.RankAsync(
                 term, language, context.Where(t => !t.Equals(term, StringComparison.OrdinalIgnoreCase)).ToList(),
-                Math.Clamp(limit ?? 10, 1, 25), rejectedUris, ct);
+                Math.Clamp(limit ?? 10, 1, 25),
+                excludedUris: decisions.Where(d => !d.IsLink).Select(d => d.TargetUri).ToHashSet(),
+                linkedSources: decisions.Where(d => d.IsLink).Select(d => d.Source).ToHashSet(), ct);
 
             return Results.Ok(new
             {
@@ -248,11 +251,25 @@ public static class TermEndpoints
                 weights = DisambiguationService.Weights,
                 sources = ranked.Sources,
                 candidates = ranked.Candidates,
-                rejectedCount = ranked.RejectedCount,
             });
         })
         .WithName("GetConceptCandidates")
         .WithSummary("Ranked external candidates for one concept, scored against the collection's context.");
+
+        app.MapGet("/api/v1/collections/{collectionId}/concepts/{conceptId}/mappings", async (
+            string collectionId, string conceptId, string? lang,
+            MappingService mappings, RequestUser requestUser, CancellationToken ct) =>
+        {
+            var language = lang ?? "en";
+            if (!LanguageTags.IsSupported(language)) return EndpointResults.UnsupportedLanguage();
+
+            var graph = await requestUser.ReadableCollectionGraphAsync(collectionId, ct);
+            if (graph is null) return EndpointResults.CollectionNotVisible(collectionId);
+
+            return Results.Ok(await mappings.ListAsync(graph, conceptId, language, ct));
+        })
+        .WithName("ListMappings")
+        .WithSummary("The external entities a concept is linked to, and those refused for it.");
 
         app.MapPost("/api/v1/collections/{collectionId}/concepts/{conceptId}/mappings", async (
             string collectionId, string conceptId,
@@ -275,15 +292,32 @@ public static class TermEndpoints
             var record = await mappings.DecideAsync(
                 graph, conceptId,
                 new MappingDecision(
-                    request.TargetUri, status, request.Source ?? "LocalTaxonomy",
+                    ExternalEntity.Parse(request.TargetUri), status,
                     status == MappingStatus.Manual ? null : request.Score,
                     request.Labels, request.Definitions),
                 identity.Owner, ct);
 
-            return Results.Ok(record);
+            return record is null
+                ? EndpointResults.Conflict("Source already linked",
+                    "The concept is linked to another entity of this source. Remove that link first.",
+                    ErrorCodes.SourceAlreadyLinked)
+                : Results.Ok(record);
         })
         .WithName("DecideMapping")
         .WithSummary("Confirms, rejects or manually corrects a concept's mapping to an external entity.");
+
+        app.MapDelete("/api/v1/collections/{collectionId}/concepts/{conceptId}/mappings", async (
+            string collectionId, string conceptId, string target,
+            MappingService mappings, RequestUser requestUser, CancellationToken ct) =>
+        {
+            var graph = await requestUser.ReadableCollectionGraphAsync(collectionId, ct);
+            if (graph is null) return EndpointResults.CollectionNotVisible(collectionId);
+
+            var removed = await mappings.RemoveAsync(graph, conceptId, target, ct);
+            return removed ? Results.Ok(new { removed }) : EndpointResults.MappingNotFound();
+        })
+        .WithName("DeleteMapping")
+        .WithSummary("Undoes a decision: removes the link with what it added, or forgets the refusal.");
     }
 
     // -- helpers -------------------------------------------------------------
@@ -294,12 +328,8 @@ public static class TermEndpoints
         LabelLanguage: row["label"] is ILiteralNode literal ? literal.Language : "",
         UsedFallback: Literal(row, "fallback") is "true",
         Mentions: int.TryParse(Literal(row, "mentions"), out var mentions) ? mentions : 0,
-        MappingTarget: row.HasValue("mappingTarget") ? row["mappingTarget"]?.ToString() : null,
-        MappingStatus: ShortStatus(row.HasValue("mappingStatus") ? row["mappingStatus"]?.ToString() : null));
-
-    /// <summary>The local name of the status IRI: "Confirmed" rather than the full IRI.</summary>
-    private static string? ShortStatus(string? statusUri) =>
-        statusUri is null ? null : statusUri[(statusUri.LastIndexOf('#') + 1)..];
+        LinkedSources: ExternalEntity.Sources
+            .Where(Literal(row, "linkedSources").Split(' ').Contains).ToList());
 
     private static string Literal(ISparqlResult row, string name) =>
         row.HasValue(name) && row[name] is ILiteralNode literal ? literal.Value : string.Empty;
@@ -344,7 +374,7 @@ public static class TermEndpoints
 
 public sealed record SearchTermRow(
     string ConceptUri, string Label, string LabelLanguage, bool UsedFallback,
-    int Mentions, string? MappingTarget, string? MappingStatus);
+    int Mentions, IReadOnlyList<string> LinkedSources);
 
 public sealed record EditConceptRequest(
     [property: Required, MinLength(1)] IReadOnlyList<LabelInput> PrefLabels,
@@ -354,7 +384,6 @@ public sealed record EditConceptRequest(
 public sealed record MappingDecisionRequest(
     [property: Required, MaxLength(2000)] string TargetUri,
     [property: Required] string Status,
-    string? Source = null,
     decimal? Score = null,
     IReadOnlyList<LabelInput>? Labels = null,
     IReadOnlyList<LabelInput>? Definitions = null);

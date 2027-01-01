@@ -127,22 +127,25 @@ public sealed class FusekiRdfStore : IRdfStore
             return;
         }
 
-        // INSERT DATA is built from serialized triples rather than string formatting of
-        // user values: the N-Triples writer escapes literals, so a label containing a
-        // quote or a newline cannot break out of the payload.
-        var writer = new VDS.RDF.Writing.NTriplesWriter();
-        var body = VDS.RDF.Writing.StringWriter.Write(graph, writer);
-
-        var command = namedGraph is null
-            ? $"INSERT DATA {{\n{body}\n}}"
-            : $"INSERT DATA {{ GRAPH <{namedGraph.AbsoluteUri}> {{\n{body}\n}} }}";
-
         var stopwatch = Stopwatch.StartNew();
-        await UpdateClient().UpdateAsync(command, cancellationToken);
+        await UpdateClient().UpdateAsync(InsertData(graph, namedGraph), cancellationToken);
 
         _logger.LogInformation(
             "Inserted {TripleCount} triples into {Graph} in {ElapsedMs} ms",
             graph.Triples.Count, namedGraph?.AbsoluteUri ?? "the default graph", stopwatch.ElapsedMilliseconds);
+    }
+
+    /// <summary>
+    /// Built from serialized triples rather than string formatting of user values: the
+    /// N-Triples writer escapes literals, so a label containing a quote or a newline cannot
+    /// break out of the payload.
+    /// </summary>
+    private static string InsertData(IGraph graph, Uri? namedGraph)
+    {
+        var body = VDS.RDF.Writing.StringWriter.Write(graph, new VDS.RDF.Writing.NTriplesWriter());
+        return namedGraph is null
+            ? $"INSERT DATA {{\n{body}\n}}"
+            : $"INSERT DATA {{ GRAPH <{namedGraph.AbsoluteUri}> {{\n{body}\n}} }}";
     }
 
     public async Task<bool> AskAsync(
@@ -328,31 +331,51 @@ public sealed class FusekiRdfStore : IRdfStore
     }
 
     public async Task ReplaceSubjectAsync(
-        Uri subject, IGraph replacement, Uri namedGraph, IGraph? withdrawn = null,
-        CancellationToken cancellationToken = default)
+        Uri subject, IGraph replacement, Uri namedGraph, CancellationToken cancellationToken = default)
     {
-        var writer = new VDS.RDF.Writing.NTriplesWriter();
-        var body = VDS.RDF.Writing.StringWriter.Write(replacement, writer);
-
         // DELETE then INSERT in one update, so the subject is never briefly absent.
         var delete = new SparqlParameterizedString(
             "WITH @graph DELETE { @subject ?p ?o } WHERE { @subject ?p ?o }");
         delete.SetUri("graph", namedGraph);
         delete.SetUri("subject", subject);
 
-        // Written by the same writer as the insert, so an IRI is spelled the same in both.
-        var withdraw = withdrawn is null or { IsEmpty: true }
-            ? string.Empty
-            : $"DELETE DATA {{ GRAPH <{namedGraph.AbsoluteUri}> {{\n"
-              + $"{VDS.RDF.Writing.StringWriter.Write(withdrawn, writer)}\n}} }};\n";
-
-        var command = $"{withdraw}{delete};\nINSERT DATA {{ GRAPH <{namedGraph.AbsoluteUri}> {{\n{body}\n}} }}";
-
-        await UpdateClient().UpdateAsync(command, cancellationToken);
+        await UpdateClient().UpdateAsync($"{delete};\n{InsertData(replacement, namedGraph)}", cancellationToken);
 
         _logger.LogInformation(
             "Replaced {TripleCount} triples for {Subject} in {Graph}",
             replacement.Triples.Count, subject, namedGraph);
+    }
+
+    public async Task ReplaceMappingAsync(
+        Uri concept, Uri target, IGraph? decision, Uri namedGraph, CancellationToken cancellationToken = default)
+    {
+        // Found by what it is about, not by its IRI: the demo data names its mappings by hand.
+        var delete = new SparqlParameterizedString(_vocabulary.SparqlPrefixes + """
+            WITH @graph
+            DELETE { ?mapping ?property ?value . @concept ?given ?object }
+            WHERE {
+              ?mapping vox:mappingSubject @concept ; vox:mappingTarget @target .
+              { ?mapping ?property ?value }
+              UNION
+              { VALUES ?given { skos:exactMatch skos:closeMatch } BIND(@target AS ?object) }
+              UNION
+              {
+                VALUES ?given { skos:altLabel skos:definition }
+                ?mapping vox:mappingSubject @concept ; ?given ?object .
+                FILTER NOT EXISTS {
+                  ?other vox:mappingSubject @concept ; ?given ?object .
+                  FILTER(?other != ?mapping)
+                }
+              }
+            }
+            """);
+        delete.SetUri("graph", namedGraph);
+        delete.SetUri("concept", concept);
+        delete.SetUri("target", target);
+
+        await UpdateClient().UpdateAsync(
+            decision is null ? delete.ToString() : $"{delete};\n{InsertData(decision, namedGraph)}",
+            cancellationToken);
     }
 
     public async Task<int> DeleteInferredAsync(

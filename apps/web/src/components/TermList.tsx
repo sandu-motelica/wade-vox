@@ -4,6 +4,7 @@ import { useI18n, type MessageKey, errorMessage } from "../i18n";
 import { CollectionPanel } from "./CollectionPanel";
 import {
   ApiError,
+  type KnowledgeSource,
   type RelationSuggestions as SuggestionList,
   type SearchResult,
   type SearchTermRow,
@@ -86,10 +87,8 @@ export function TermList({
         .suggestRelations(collectionId, language, source)
         .catch(() => ({ available: false, suggestions: [] }));
       if (request === suggestionRequest.current) show(list);
-      return list.suggestions;
     };
-    const found = await Promise.all([load("taxonomy", setFromTaxonomy), load("wikidata", setFromWikidata)]);
-    return found.flat();
+    await Promise.all([load("taxonomy", setFromTaxonomy), load("wikidata", setFromWikidata)]);
   }, [collectionId, language]);
 
   useEffect(() => {
@@ -101,15 +100,19 @@ export function TermList({
     void loadSuggestions();
   }
 
-  /** A new link can reveal relations to other terms, so those are offered right away. */
-  async function linkDecided(term: SearchTermRow) {
-    setLinking(null);
-    void reload();
-    const found = await loadSuggestions();
-    const uri = term.conceptUri;
-    // Unless another term was opened while the sources were answering.
-    if (found.some((s) => s.subjectUri === uri || s.objectUri === uri))
-      setRelating((current) => current ?? uri);
+  /** The row is changed in place, so that an open term stays on screen under any filter. */
+  function linksChanged(term: SearchTermRow, linkedSources: KnowledgeSource[]) {
+    setResult(
+      (current) =>
+        current && {
+          ...current,
+          terms: current.terms.map((row) =>
+            row.conceptUri === term.conceptUri ? { ...row, linkedSources } : row,
+          ),
+        },
+    );
+    // A link can reveal relations to other terms.
+    void loadSuggestions();
   }
 
   const suggestions = [...(fromTaxonomy?.suggestions ?? []), ...(fromWikidata?.suggestions ?? [])];
@@ -254,16 +257,12 @@ export function TermList({
                         <td className="small">{term.mentions}</td>
 
                         <td className="small">
-                          {term.mappingStatus ? (
-                            <>
-                              <span className={`badge ${term.mappingStatus.toLowerCase()}`}>
-                                {t(`status.${term.mappingStatus}`)}
-                              </span>
-                              <div className="muted" style={{ wordBreak: "break-all" }}>
-                                {term.mappingTarget}
-                              </div>
-                            </>
-                          ) : (
+                          {term.linkedSources.map((source) => (
+                            <span key={source} className="badge manual">
+                              {t(`source.${source}`)}
+                            </span>
+                          ))}
+                          {term.linkedSources.length === 0 && (
                             <span className="badge none">{t("terms.notLinked")}</span>
                           )}
                         </td>
@@ -325,10 +324,20 @@ export function TermList({
                       </tr>
                       <ExpandableRow open={isLinking} columns={4}>
                         <MappingReview
+                          key={language}
                           collectionId={collectionId}
                           term={term}
                           language={language}
-                          onDecided={() => void linkDecided(term)}
+                          relationSuggestions={
+                            suggestions.filter(
+                              (s) => s.subjectUri === term.conceptUri || s.objectUri === term.conceptUri,
+                            ).length
+                          }
+                          onChanged={(linkedSources) => linksChanged(term, linkedSources)}
+                          onShowRelations={() => {
+                            setLinking(null);
+                            setRelating(term.conceptUri);
+                          }}
                           onClose={() => setLinking(null)}
                         />
                       </ExpandableRow>

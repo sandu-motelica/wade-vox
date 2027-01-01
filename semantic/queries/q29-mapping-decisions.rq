@@ -1,0 +1,48 @@
+# q29 — Every decision made about the external entities of one concept.
+#
+# Purpose: the linking panel, which shows a term's links and refused suggestions, and the
+# ranking, which proposes neither a refused entity nor another one from a linked source. A
+# vox:Candidate is not a decision, so it is left out.
+#
+# A mapping names its entity with skos:altLabel and skos:definition when the link gave that
+# text to the concept, and with rdfs:label and dcterms:description when it did not. Links
+# made before these were recorded have neither.
+#
+# Scoped by the caller to the collection's own graph, so a decision made in one collection
+# has no effect in another.
+#
+# Parameters: ?concept (IRI), ?lang (BCP 47 tag, the preferred language of the texts).
+#
+# Expected on seed data with ?concept = id:knowledge-graph: 1 row, wd:Q648625, rejected. The
+# same concept's other mapping is only a candidate.
+
+PREFIX skos:    <http://www.w3.org/2004/02/skos/core#>
+PREFIX vox:     <https://example.org/vox/vocab#>
+PREFIX prov:    <http://www.w3.org/ns/prov#>
+PREFIX dcterms: <http://purl.org/dc/terms/>
+PREFIX rdfs:    <http://www.w3.org/2000/01/rdf-schema#>
+
+SELECT ?mapping ?target ?source ?status ?score ?decidedAt
+       (MIN(?anyLabel) AS ?label) (MIN(?anyDescription) AS ?description)
+WHERE {
+  ?mapping a vox:ConceptMapping ;
+           vox:mappingSubject ?concept ;
+           vox:mappingTarget  ?target ;
+           vox:mappingSource  ?source ;
+           vox:mappingStatus  ?status ;
+           prov:generatedAtTime ?decidedAt .
+  FILTER(?status != vox:Candidate)
+  OPTIONAL { ?mapping vox:mappingScore ?score }
+
+  OPTIONAL { ?mapping rdfs:label|skos:altLabel ?wantedLabel
+             FILTER(LANGMATCHES(LANG(?wantedLabel), ?lang)) }
+  OPTIONAL { ?mapping rdfs:label|skos:altLabel ?otherLabel }
+  BIND(STR(COALESCE(?wantedLabel, ?otherLabel)) AS ?anyLabel)
+
+  OPTIONAL { ?mapping dcterms:description|skos:definition ?wantedDescription
+             FILTER(LANGMATCHES(LANG(?wantedDescription), ?lang)) }
+  OPTIONAL { ?mapping dcterms:description|skos:definition ?otherDescription }
+  BIND(STR(COALESCE(?wantedDescription, ?otherDescription)) AS ?anyDescription)
+}
+GROUP BY ?mapping ?target ?source ?status ?score ?decidedAt
+ORDER BY ?decidedAt ?target

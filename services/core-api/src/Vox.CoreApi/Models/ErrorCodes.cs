@@ -33,6 +33,8 @@ public static class ErrorCodes
     public const string ConceptNotFound = "concept_not_found";
     public const string RelationNotFound = "relation_not_found";
     public const string RelationConflict = "relation_conflict";
+    public const string MappingNotFound = "mapping_not_found";
+    public const string SourceAlreadyLinked = "source_already_linked";
 
     public const string InvalidRequest = "invalid_request";
     public const string MalformedRequest = "malformed_request";

@@ -234,6 +234,8 @@ def probe_isolation(core: str) -> None:
         ("the visibility state", "GET", f"{core}/api/v1/collections/{cid}/visibility", None),
         ("the mapping candidates", "GET",
          f"{core}/api/v1/collections/{cid}/concepts/{secret}/candidates?lang=en", None),
+        ("the links of a concept", "GET",
+         f"{core}/api/v1/collections/{cid}/concepts/{secret}/mappings?lang=en", None),
         ("the provenance report", "GET",
          f"{core}/api/v1/collections/{cid}/provenance?lang=en", None),
         ("relation suggestions", "GET",
@@ -267,6 +269,9 @@ def probe_isolation(core: str) -> None:
         ("decide a mapping", "POST",
          f"{core}/api/v1/collections/{cid}/concepts/{secret}/mappings",
          {"targetUri": "http://www.wikidata.org/entity/Q1", "status": "confirmed"}),
+        ("undo a mapping", "DELETE",
+         f"{core}/api/v1/collections/{cid}/concepts/{secret}/mappings"
+         "?target=http%3A%2F%2Fwww.wikidata.org%2Fentity%2FQ1", None),
     ]
     written = []
     for what, method, url, body in writes:

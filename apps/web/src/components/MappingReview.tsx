@@ -1,139 +1,201 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import * as api from "../api/client";
-import { ApiError, type CandidateRanking, type SearchTermRow } from "../api/types";
-import { pluralKey, useI18n, errorMessage } from "../i18n";
+import {
+  ApiError,
+  type CandidateRanking,
+  type KnowledgeSource,
+  type MappingRecord,
+  type RankedCandidate,
+  type SearchTermRow,
+  type SourceStatus,
+} from "../api/types";
+import { useI18n, errorMessage } from "../i18n";
 import { ScoreBreakdown } from "./ScoreBreakdown";
 import { Loading } from "./Loading";
 
+/** The sources that suggest entities. A term has at most one link in each. */
+const SUGGESTING: KnowledgeSource[] = ["Wikidata", "DBpedia"];
+
 /**
- * Reviewing one term's candidate entities.
+ * One term's links to external entities: what it is linked to, what is suggested, what was
+ * refused.
  *
- * The three decisions a reviewer can make are all first-class here. Rejecting is a
- * button, not the absence of confirming, because a rejection is recorded: it is how
- * the system remembers not to propose the same wrong candidate again.
+ * Rejecting is a button, not the absence of confirming, because a rejection is recorded:
+ * it is how the system remembers not to propose the same wrong candidate again. The panel
+ * stays open after a decision, so that a term can be linked in several sources in one go.
  */
 export function MappingReview({
   collectionId,
   term,
   language,
-  onDecided,
+  relationSuggestions,
+  onChanged,
+  onShowRelations,
   onClose,
 }: {
   collectionId: string;
   term: SearchTermRow;
   language: string;
-  onDecided: () => void;
+  /** How many relations are suggested for this term. A new link can bring some. */
+  relationSuggestions: number;
+  onChanged: (linkedSources: KnowledgeSource[]) => void;
+  onShowRelations: () => void;
   onClose: () => void;
 }) {
   const { t } = useI18n();
+  const [decisions, setDecisions] = useState<MappingRecord[] | null>(null);
   const [ranking, setRanking] = useState<CandidateRanking | null>(null);
+  const [round, setRound] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [manualUri, setManualUri] = useState("");
 
   const conceptId = api.localName(term.conceptUri);
 
+  const report = useCallback(
+    (failure: unknown, fallback: string) =>
+      setError(failure instanceof ApiError ? errorMessage(t, failure) : fallback),
+    [t],
+  );
+
   useEffect(() => {
     let cancelled = false;
-    setRanking(null);
-    setError(null);
-
     api
-      .rankCandidates(collectionId, conceptId, language)
-      .then((result) => {
-        if (!cancelled) setRanking(result);
-      })
-      .catch((failure) => {
-        if (!cancelled) {
-          setError(
-            failure instanceof ApiError
-              ? errorMessage(t, failure)
-              : t("map.sourcesFailed"),
-          );
-        }
-      });
-
+      .listMappings(collectionId, conceptId, language)
+      .then((list) => !cancelled && setDecisions(list))
+      .catch((failure) => !cancelled && report(failure, t("map.loadFailed")));
     return () => {
       cancelled = true;
     };
   }, [collectionId, conceptId, language]);
 
-  async function decide(
-    status: "confirmed" | "rejected" | "manual",
-    targetUri: string,
-    source: string,
-    score?: number,
-    label?: string,
-    description?: string | null,
-  ) {
-    setBusy(targetUri);
+  // Asked again after every decision, because others take the place of a decided entity.
+  // The previous answer stays on screen meanwhile, without what was decided since.
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .rankCandidates(collectionId, conceptId, language)
+      .then((result) => !cancelled && setRanking(result))
+      .catch((failure) => !cancelled && report(failure, t("map.sourcesFailed")));
+    return () => {
+      cancelled = true;
+    };
+  }, [collectionId, conceptId, language, round]);
+
+  async function change(target: string, action: () => Promise<unknown>) {
+    setBusy(target);
     setError(null);
     try {
-      await api.decideMapping(collectionId, conceptId, {
-        targetUri,
-        status,
-        source,
-        ...(status === "manual" ? {} : { score }),
-        // The source's own label and description travel with a confirmation, so the
-        // term keeps what the knowledge base knows instead of only a bare IRI.
-        labels: label ? [{ value: label, language }] : undefined,
-        definitions: description ? [{ value: description, language }] : undefined,
-      });
-      onDecided();
+      await action().catch((failure) => report(failure, t("map.saveFailed")));
+      // Read again even after a failure, which can mean that the links were changed elsewhere.
+      const list = await api.listMappings(collectionId, conceptId, language);
+      setDecisions(list);
+      setRound((current) => current + 1);
+      onChanged([...new Set(list.filter(isLink).map((link) => link.source))]);
     } catch (failure) {
-      setError(failure instanceof ApiError ? errorMessage(t, failure) : t("map.saveFailed"));
+      report(failure, t("map.loadFailed"));
     } finally {
       setBusy(null);
     }
   }
 
+  const decide = (status: "confirmed" | "rejected", candidate: RankedCandidate) =>
+    change(candidate.uri, () =>
+      api.decideMapping(collectionId, conceptId, {
+        targetUri: candidate.uri,
+        status,
+        score: candidate.score,
+        // The source's own label and description travel with the decision, so the term
+        // keeps what the knowledge base knows instead of only a bare IRI.
+        labels: [{ value: candidate.label, language }],
+        definitions: candidate.description ? [{ value: candidate.description, language }] : undefined,
+      }),
+    );
+
+  const undo = (decision: MappingRecord) =>
+    change(decision.targetUri, () => api.removeMapping(collectionId, conceptId, decision.targetUri));
+
+  const links = decisions?.filter(isLink) ?? [];
+  const rejected = decisions?.filter((decision) => !isLink(decision)) ?? [];
+  const linked = SUGGESTING.filter((source) => links.some((link) => link.source === source));
+  const allLinked = linked.length === SUGGESTING.length;
+  // A linked source is still asked, as evidence for the other one, but suggests nothing.
+  const suggesting = ranking?.sources.filter((source) => !linked.includes(source.name)) ?? [];
+  const candidates = ranking?.candidates.filter(
+    (candidate) =>
+      !linked.includes(candidate.source) && !rejected.some((r) => r.targetUri === candidate.uri),
+  );
+
   return (
-    <div className="card">
+    <div className="card links-panel">
       <div className="row">
-        <h2 style={{ margin: 0 }}>{t("map.heading")} “{term.label}”</h2>
-        <span className="spacer" style={{ flex: 1 }} />
+        <h2>
+          {t("map.heading")} “{term.label}”
+        </h2>
+        <span className="spacer" />
         <button className="small" onClick={onClose}>
           {t("common.close")}
         </button>
       </div>
 
-      {term.mappingStatus && (
-        <p className="small muted">
-          {t("map.currently")}{" "}
-          <span className={`badge ${term.mappingStatus.toLowerCase()}`}>{t(`status.${term.mappingStatus}`)}</span>{" "}
-          → <code>{term.mappingTarget}</code>. {t("map.replaces")}
+      {error && <div className="notice error" role="alert">{error}</div>}
+
+      <h3>{t("terms.colLinkedTo")}</h3>
+      {decisions === null && !error && <Loading />}
+      {decisions && links.length === 0 && <p className="muted small">{t("map.none")}</p>}
+      <div className="stack">
+        {links.map((link) => (
+          <div key={link.uri} className="candidate">
+            <EntityName decision={link}>
+              {link.label && <code className="small">{identifier(link)}</code>}
+            </EntityName>
+            {link.description && <p className="small">{link.description}</p>}
+            <div className="row">
+              <DecisionNote link={link} />
+              <span className="spacer" />
+              <a className="small" href={link.targetUri} target="_blank" rel="noreferrer noopener">
+                {t("map.open")}
+              </a>
+              <button className="danger small" disabled={busy !== null} onClick={() => void undo(link)}>
+                {busy === link.targetUri ? t("map.saving") : t("map.unlink")}
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {relationSuggestions > 0 && (
+        <p className="row small">
+          {t("map.relationSuggestions").replace("{count}", String(relationSuggestions))}
+          <button className="small" onClick={onShowRelations}>
+            {t("terms.relations")}
+          </button>
         </p>
       )}
 
-      {error && <div className="notice error" role="alert">{error}</div>}
+      <h3>{t("rel.suggestions")}</h3>
+      {linked.map((source) => (
+        <p key={source} className="muted small">
+          {t("map.sourceLinked").replace("{source}", t(`source.${source}`))}
+        </p>
+      ))}
+      {decisions && !ranking && !allLinked && !error && <Loading label={t("map.asking")} />}
 
-      {ranking === null && !error && <Loading label={t("map.asking")} />}
-
-      {ranking && (
+      {ranking && candidates && !allLinked && (
         <>
-          <SourceReport ranking={ranking} />
+          <SourceReport sources={suggesting} contextTermCount={ranking.contextTermCount} />
 
-          {ranking.rejectedCount > 0 && (
-            <p className="small muted">
-              {t(pluralKey(ranking.rejectedCount, "map.rejectedOne", "map.rejectedFew", "map.rejectedMany"))
-                .replace("{count}", String(ranking.rejectedCount))}{" "}
-              {t("map.manualPossible")}
-            </p>
-          )}
-
-          {ranking.candidates.length === 0 && (
-            <div className="empty">
-              {t(ranking.rejectedCount > 0 ? "map.allRejected" : "map.noCandidates")}
-            </div>
+          {candidates.length === 0 && suggesting.some((source) => source.available) && (
+            <div className="empty">{t("map.noCandidates")}</div>
           )}
 
           <div className="stack">
-            {ranking.candidates.map((candidate, index) => (
+            {candidates.map((candidate, index) => (
               <div key={candidate.uri} className="candidate">
                 <div className="row">
                   <span className="score">{candidate.score.toFixed(3)}</span>
                   <strong>{candidate.label}</strong>
-                  <span className="badge none">{candidate.source}</span>
+                  <span className="badge none">{t(`source.${candidate.source}`)}</span>
                   {index === 0 && <span className="badge manual">{t("map.bestMatch")}</span>}
                 </div>
 
@@ -145,23 +207,20 @@ export function MappingReview({
 
                 <div className="row" style={{ marginTop: ".6rem" }}>
                   <a className="small" href={candidate.uri} target="_blank" rel="noreferrer noopener">
-                    {t("map.openIn")} {candidate.source}
+                    {t("map.open")}
                   </a>
-                  <span style={{ flex: 1 }} />
+                  <span className="spacer" />
                   <button
                     className="confirm small"
                     disabled={busy !== null}
-                    onClick={() =>
-                      decide("confirmed", candidate.uri, candidate.source, candidate.score,
-                        candidate.label, candidate.description)
-                    }
+                    onClick={() => void decide("confirmed", candidate)}
                   >
                     {busy === candidate.uri ? t("map.saving") : t("map.confirm")}
                   </button>
                   <button
                     className="reject small"
                     disabled={busy !== null}
-                    onClick={() => decide("rejected", candidate.uri, candidate.source, candidate.score)}
+                    onClick={() => void decide("rejected", candidate)}
                   >
                     {t("map.reject")}
                   </button>
@@ -169,36 +228,91 @@ export function MappingReview({
               </div>
             ))}
           </div>
-
-          <form
-            className="stack"
-            style={{ marginTop: "1rem" }}
-            onSubmit={(event) => {
-              event.preventDefault();
-              void decide("manual", manualUri.trim(), guessSource(manualUri));
-            }}
-          >
-            <h3>{t("map.manualHeading")}</h3>
-            <p className="small muted" style={{ margin: 0 }}>
-              {t("map.manualHint")}
-            </p>
-            <div className="row">
-              <input
-                style={{ flex: 1, minWidth: 260 }}
-                value={manualUri}
-                onChange={(e) => setManualUri(e.target.value)}
-                placeholder="https://www.wikidata.org/entity/Q…"
-                required
-                maxLength={2000}
-              />
-              <button className="small" type="submit" disabled={busy !== null || manualUri.trim() === ""}>
-                {t("map.useIri")}
-              </button>
-            </div>
-          </form>
         </>
       )}
+
+      {rejected.length > 0 && (
+        <details>
+          <summary>
+            {t("map.rejected")} ({rejected.length})
+          </summary>
+          <ul className="relations">
+            {rejected.map((decision) => (
+              <li key={decision.uri}>
+                <EntityName decision={decision}>
+                  <span className="spacer" />
+                  <a className="small" href={decision.targetUri} target="_blank" rel="noreferrer noopener">
+                    {t("map.open")}
+                  </a>
+                  <button className="small" disabled={busy !== null} onClick={() => void undo(decision)}>
+                    {t("map.restore")}
+                  </button>
+                </EntityName>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+
+      <details>
+        <summary>{t("map.manualHeading")}</summary>
+        <p className="small muted">{t("map.manualHint")}</p>
+        <form
+          className="row"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const targetUri = manualUri.trim();
+            void change(targetUri, async () => {
+              await api.decideMapping(collectionId, conceptId, { targetUri, status: "manual" });
+              setManualUri("");
+            });
+          }}
+        >
+          <input
+            style={{ flex: 1, minWidth: 260 }}
+            aria-label={t("map.manualHeading")}
+            value={manualUri}
+            onChange={(e) => setManualUri(e.target.value)}
+            placeholder="https://www.wikidata.org/wiki/Q…"
+            required
+            maxLength={2000}
+          />
+          <button className="small" type="submit" disabled={busy !== null || manualUri.trim() === ""}>
+            {t("map.useIri")}
+          </button>
+        </form>
+      </details>
     </div>
+  );
+}
+
+const isLink = (decision: MappingRecord) => decision.status !== "Rejected";
+
+/** The short identifier, such as a Q number. Another vocabulary's IRI is shown whole. */
+const identifier = ({ source, targetUri }: MappingRecord) =>
+  source === "LocalTaxonomy" ? targetUri : api.localName(targetUri);
+
+/** An entity by its name, or by its identifier when the decision did not record one. */
+function EntityName({ decision, children }: { decision: MappingRecord; children?: ReactNode }) {
+  const { t } = useI18n();
+  return (
+    <div className="row">
+      <strong>{decision.label ?? identifier(decision)}</strong>
+      <span className="badge none">{t(`source.${decision.source}`)}</span>
+      {children}
+    </div>
+  );
+}
+
+/** How and when a link was made. */
+function DecisionNote({ link }: { link: MappingRecord }) {
+  const { t, language } = useI18n();
+  const date = new Date(link.decidedAt).toLocaleDateString(language, { dateStyle: "medium" });
+  return (
+    <span className="small muted">
+      {t(link.status === "Manual" ? "map.addedManually" : "map.confirmedOn")} {date}
+      {link.score !== null && ` · ${t("map.score")} ${link.score.toFixed(3)}`}
+    </span>
   );
 }
 
@@ -209,9 +323,16 @@ export function MappingReview({
  * a source that answered and had nothing, or "no candidates" silently becomes a
  * statement about the world rather than about the network.
  */
-function SourceReport({ ranking }: { ranking: CandidateRanking }) {
+function SourceReport({
+  sources,
+  contextTermCount,
+}: {
+  sources: SourceStatus[];
+  contextTermCount: number;
+}) {
   const { t } = useI18n();
-  const down = ranking.sources.filter((s) => !s.available);
+  const down = sources.filter((s) => !s.available);
+  const up = sources.filter((s) => s.available);
 
   return (
     <>
@@ -222,26 +343,20 @@ function SourceReport({ ranking }: { ranking: CandidateRanking }) {
               <strong>
                 {s.name} {t("map.sourceUnavailable")}
               </strong>{" "}
-              {s.error} {t("map.remainingSource")}
+              {s.error} {up.length > 0 && t("map.remainingSource")}
             </div>
           ))}
         </div>
       )}
-      <p className="small muted">
-        {ranking.sources
-          .filter((s) => s.available)
-          .map((s) => `${s.name}: ${s.candidateCount} ${t("map.candidatesIn")} ${s.elapsedMs} ms`)
-          .join(" · ")}
-        {ranking.contextTermCount > 0 &&
-          ` · ${t("map.rankedAgainst")} ${ranking.contextTermCount} ${t("map.otherTerms")}`}
-      </p>
+      {up.length > 0 && (
+        <p className="small muted">
+          {up
+            .map((s) => `${s.name}: ${s.candidateCount} ${t("map.candidatesIn")} ${s.elapsedMs} ms`)
+            .join(" · ")}
+          {contextTermCount > 0 &&
+            ` · ${t("map.rankedAgainst")} ${contextTermCount} ${t("map.otherTerms")}`}
+        </p>
+      )}
     </>
   );
-}
-
-function guessSource(uri: string): string {
-  if (uri.includes("wikidata.org")) return "Wikidata";
-  if (uri.includes("dbpedia.org")) return "DBpedia";
-  if (uri.includes("schema.org")) return "SchemaOrg";
-  return "LocalTaxonomy";
 }

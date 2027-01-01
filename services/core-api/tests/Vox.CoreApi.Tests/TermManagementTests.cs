@@ -29,6 +29,8 @@ public sealed class TermManagementTests
 
     private const string Owner = "terms-owner";
     private const string Stranger = "terms-stranger";
+    private const string Wikidata = "http://www.wikidata.org/entity/";
+    private const string DBpedia = "http://dbpedia.org/resource/";
 
     /// <summary>A collection holding two concepts, created through the API.</summary>
     private async Task<(HttpClient Client, string CollectionId, string FirstConcept, string SecondConcept)>
@@ -162,27 +164,19 @@ public sealed class TermManagementTests
     }
 
     [SkippableFact]
-    public async Task A_term_with_several_mappings_shows_the_accepted_one_with_its_own_status()
+    public async Task The_list_names_every_source_a_term_is_linked_in()
     {
         Skip.IfNot(_api.Available, _api.SkipReason);
-        var (client, collection, concept, _) = await SeedAsync();
-        const string confirmed = "http://www.wikidata.org/entity/Q33002955";
+        var (client, collection, concept, refused) = await SeedAsync();
 
-        // One rejection sorts before the confirmed target and one after it, so neither
-        // alphabetical order nor storage order can give the right answer by accident.
-        await Decide(client, collection, concept, "rejected",
-            "http://www.wikidata.org/entity/Q11348", score: 0.3m);
-        await Decide(client, collection, concept, "confirmed", confirmed, score: 0.9m);
-        await Decide(client, collection, concept, "rejected",
-            "http://www.wikidata.org/entity/Q648625", score: 0.3m);
+        await Decide(client, collection, concept, "rejected", Wikidata + "Q11348", score: 0.3m);
+        await Decide(client, collection, concept, "confirmed", DBpedia + "Knowledge_graph", score: 0.8m);
+        await Decide(client, collection, concept, "manual", Wikidata + "Q33002955");
+        await Decide(client, collection, refused, "rejected", Wikidata + "Q11348", score: 0.3m);
 
-        var row = await FindRow(client, collection, concept);
-        Assert.Equal(confirmed, row.GetProperty("mappingTarget").GetString());
-        Assert.Equal("Confirmed", row.GetProperty("mappingStatus").GetString());
-
-        // The filter still looks at every mapping, not only at the one displayed.
-        var rejected = await Search(client, collection, status: "rejected");
-        Assert.Equal(1, rejected.GetProperty("total").GetInt32());
+        Assert.Equal(["Wikidata", "DBpedia"], await LinkedSourcesAsync(client, collection, concept));
+        // A term with nothing but refusals is not linked.
+        Assert.Empty(await LinkedSourcesAsync(client, collection, refused));
     }
 
     // -- editing -------------------------------------------------------------
@@ -194,7 +188,7 @@ public sealed class TermManagementTests
         var (client, collection, concept, _) = await SeedAsync();
 
         await Decide(client, collection, concept, "confirmed",
-            "http://www.wikidata.org/entity/Q33002955", score: 0.9m);
+            Wikidata + "Q33002955", score: 0.9m, label: "Knowledge graphs");
 
         var edited = await client.PatchAsJsonAsync(
             $"/api/v1/collections/{collection}/concepts/{concept}", new
@@ -208,8 +202,11 @@ public sealed class TermManagementTests
         // rewrote the whole resource would take it with it, and the user would lose a
         // decision they had made by renaming a term.
         var row = await FindRow(client, collection, concept);
-        Assert.Equal("Confirmed", row.GetProperty("mappingStatus").GetString());
         Assert.Equal("Knowledge graphs", row.GetProperty("label").GetString());
+        Assert.Equal(["Wikidata"], await LinkedSourcesAsync(client, collection, concept));
+
+        // The new name was an alternative one until now. SKOS does not allow it to be both.
+        Assert.DoesNotContain("altLabel", await ExportAsync(client, collection));
     }
 
     [SkippableFact]
@@ -336,12 +333,12 @@ public sealed class TermManagementTests
         var (client, collection, concept, _) = await SeedAsync();
 
         await Decide(client, collection, concept, "manual",
-            "https://dbpedia.org/resource/Knowledge_graph", source: "DBpedia");
+            "https://dbpedia.org/resource/Knowledge_graph");
 
         var export = await client.GetAsync($"/api/v1/collections/{collection}/export?format=turtle");
         var turtle = await export.Content.ReadAsStringAsync();
 
-        Assert.Contains("dbpedia.org/resource/Knowledge_graph", turtle);
+        Assert.Contains("Knowledge_graph", turtle);
         // A hand-entered mapping is the most deliberate one in the collection. It was
         // previously dropped from every export because only Confirmed was published.
         Assert.Contains("manual", turtle);
@@ -361,13 +358,13 @@ public sealed class TermManagementTests
 
         // Otherwise the store would hold a confirmation and a rejection of the same
         // pair, and no query could say which one the user meant.
-        var row = await FindRow(client, collection, concept);
-        Assert.Equal("Rejected", row.GetProperty("mappingStatus").GetString());
+        var only = Assert.Single(await DecisionsAsync(client, collection, concept));
+        Assert.Equal("Rejected", only.GetProperty("status").GetString());
 
         // The public page reads skos:exactMatch, so the rejection has to withdraw that
         // link too, and only that one.
         await Decide(client, collection, concept, "confirmed", target, score: 0.9m);
-        await Decide(client, collection, concept, "confirmed", other, score: 0.8m, source: "DBpedia");
+        await Decide(client, collection, concept, "confirmed", other, score: 0.8m);
         await Decide(client, collection, concept, "rejected", target, score: 0.9m);
 
         var shared = await client.PutAsJsonAsync(
@@ -380,7 +377,86 @@ public sealed class TermManagementTests
     }
 
     [SkippableFact]
-    public async Task A_rejected_candidate_is_not_proposed_again_for_that_concept_only()
+    public async Task A_term_has_at_most_one_link_in_each_known_source()
+    {
+        Skip.IfNot(_api.Available, _api.SkipReason);
+        var (client, collection, concept, _) = await SeedAsync();
+
+        await Decide(client, collection, concept, "confirmed", Wikidata + "Q1", score: 0.9m);
+
+        // skos:exactMatch is transitive, so a second Wikidata entity would be declared the
+        // same as the first. The page address of the linked entity is not a second one.
+        var second = await PostDecisionAsync(client, collection, concept, "manual", Wikidata + "Q2");
+        Assert.Equal(HttpStatusCode.Conflict, second.StatusCode);
+        Assert.Equal("source_already_linked",
+            (await second.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+        await Decide(client, collection, concept, "manual", "https://www.wikidata.org/wiki/Q1");
+
+        // Refusing another entity is not a link, and other vocabularies have no limit.
+        await Decide(client, collection, concept, "rejected", Wikidata + "Q3", score: 0.2m);
+        await Decide(client, collection, concept, "manual", "http://eurovoc.europa.eu/1");
+        await Decide(client, collection, concept, "manual", "http://eurovoc.europa.eu/2");
+        Assert.Equal(["Wikidata", "LocalTaxonomy"], await LinkedSourcesAsync(client, collection, concept));
+
+        Assert.Equal(HttpStatusCode.OK, (await UndoAsync(client, collection, concept, Wikidata + "Q1")).StatusCode);
+        await Decide(client, collection, concept, "manual", Wikidata + "Q2");
+    }
+
+    [SkippableFact]
+    public async Task Undoing_a_link_removes_what_it_added_and_nothing_else()
+    {
+        Skip.IfNot(_api.Available, _api.SkipReason);
+        var (client, collection, _, _) = await SeedAsync();
+        var created = await client.PostAsJsonAsync($"/api/v1/collections/{collection}/concepts", new
+        {
+            prefLabels = new[] { new { value = "RDF", language = "en" } },
+            altLabels = new[] { new { value = "Own name", language = "en" } },
+        });
+        var concept = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString()!;
+        var before = await ExportAsync(client, collection, "nt");
+
+        // The two sources share a description; one also repeats a name the term had before.
+        await Decide(client, collection, concept, "confirmed", Wikidata + "Q1", score: 0.9m,
+            label: "Resource Description Framework", description: "Shared description");
+        await Decide(client, collection, concept, "confirmed", DBpedia + "RDF_(é)", score: 0.8m,
+            label: "Own name", description: "Shared description");
+
+        var decisions = await DecisionsAsync(client, collection, concept);
+        var linked = decisions[0];
+        var other = decisions[1].GetProperty("targetUri").GetString()!;
+        Assert.Equal(Wikidata + "Q1", linked.GetProperty("targetUri").GetString());
+        Assert.Equal("Resource Description Framework", linked.GetProperty("label").GetString());
+        Assert.Equal("Shared description", linked.GetProperty("description").GetString());
+
+        await UndoAsync(client, collection, concept, Wikidata + "Q1");
+        var half = await ExportAsync(client, collection);
+        Assert.DoesNotContain("Resource Description Framework", half);
+        Assert.Contains("Shared description", half);
+
+        await UndoAsync(client, collection, concept, other);
+        Assert.Equal(before, await ExportAsync(client, collection, "nt"));
+        Assert.Empty(await DecisionsAsync(client, collection, concept));
+
+        var again = await UndoAsync(client, collection, concept, other);
+        Assert.Equal(HttpStatusCode.NotFound, again.StatusCode);
+    }
+
+    [SkippableFact]
+    public async Task The_name_of_an_entity_is_not_repeated_as_an_alternative_label()
+    {
+        Skip.IfNot(_api.Available, _api.SkipReason);
+        var (client, collection, concept, _) = await SeedAsync();
+
+        await Decide(client, collection, concept, "confirmed", Wikidata + "Q33002955", score: 0.9m,
+            label: "knowledge graph");
+
+        Assert.DoesNotContain("altLabel", await ExportAsync(client, collection));
+        var link = Assert.Single(await DecisionsAsync(client, collection, concept));
+        Assert.Equal("knowledge graph", link.GetProperty("label").GetString());
+    }
+
+    [SkippableFact]
+    public async Task Decided_entities_are_not_proposed_again_until_the_decision_is_undone()
     {
         Skip.IfNot(_api.Available, _api.SkipReason);
         var (_, collection, concept, other) = await SeedAsync();
@@ -395,21 +471,27 @@ public sealed class TermManagementTests
         var client = stubbed.CreateClient();
         client.DefaultRequestHeaders.Authorization = new("Bearer", await _api.TokenForAsync(Owner));
 
-        const string target = StubKnowledgeSources.WikidataGraph;
-        await Decide(client, collection, concept, "rejected", target, score: 0.7m);
+        const string graph = StubKnowledgeSources.WikidataGraph;
+        const string theory = StubKnowledgeSources.WikidataGraphTheory;
+        const string dbpedia = StubKnowledgeSources.DBpediaGraph;
+        await Decide(client, collection, concept, "rejected", graph, score: 0.7m);
 
-        var (offered, hidden) = await CandidatesAsync(client, collection, concept);
-        Assert.DoesNotContain(target, offered);
-        Assert.Contains(StubKnowledgeSources.DBpediaGraph, offered);
-        Assert.Equal(1, hidden);
+        var offered = await CandidatesAsync(client, collection, concept);
+        Assert.DoesNotContain(graph, offered);
+        Assert.Contains(theory, offered);
+        Assert.Contains(graph, await CandidatesAsync(client, collection, other));
 
-        var (offeredToOther, hiddenFromOther) = await CandidatesAsync(client, collection, other);
-        Assert.Contains(target, offeredToOther);
-        Assert.Equal(0, hiddenFromOther);
+        // A linked source proposes nothing more; the other one still does.
+        await Decide(client, collection, concept, "confirmed", theory, score: 0.6m);
+        Assert.Equal([dbpedia], await CandidatesAsync(client, collection, concept));
+        await Decide(client, collection, concept, "confirmed", dbpedia, score: 0.6m);
+        Assert.Empty(await CandidatesAsync(client, collection, concept));
 
-        // Changing one's mind is allowed: a later decision replaces the rejection.
-        await Decide(client, collection, concept, "manual", target);
-        Assert.Contains(target, (await CandidatesAsync(client, collection, concept)).Offered);
+        await UndoAsync(client, collection, concept, theory);
+        await UndoAsync(client, collection, concept, graph);
+        offered = await CandidatesAsync(client, collection, concept);
+        Assert.Contains(graph, offered);
+        Assert.Contains(theory, offered);
     }
 
     [SkippableTheory]
@@ -423,7 +505,7 @@ public sealed class TermManagementTests
 
         var response = await client.PostAsJsonAsync(
             $"/api/v1/collections/{collection}/concepts/{concept}/mappings",
-            new { targetUri = target, status = "manual", source = "LocalTaxonomy" });
+            new { targetUri = target, status = "manual" });
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
@@ -441,7 +523,7 @@ public sealed class TermManagementTests
         {
             var response = await client.PostAsJsonAsync(
                 $"/api/v1/collections/{collection}/concepts/{concept}/mappings",
-                new { targetUri = "http://www.wikidata.org/entity/Q1", status, source = "Wikidata" });
+                new { targetUri = "http://www.wikidata.org/entity/Q1", status });
 
             Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         }
@@ -454,6 +536,7 @@ public sealed class TermManagementTests
     {
         Skip.IfNot(_api.Available, _api.SkipReason);
         var (owner, collection, concept, _) = await SeedAsync();
+        await Decide(owner, collection, concept, "manual", Wikidata + "Q33002955");
         var stranger = await _api.ClientForAsync(Stranger);
 
         var responses = new Dictionary<string, HttpResponseMessage>
@@ -469,6 +552,9 @@ public sealed class TermManagementTests
             ["mapping"] = await stranger.PostAsJsonAsync(
                 $"/api/v1/collections/{collection}/concepts/{concept}/mappings",
                 new { targetUri = "http://www.wikidata.org/entity/Q1", status = "manual" }),
+            ["decisions"] = await stranger.GetAsync(
+                $"/api/v1/collections/{collection}/concepts/{concept}/mappings"),
+            ["undo"] = await UndoAsync(stranger, collection, concept, Wikidata + "Q33002955"),
         };
 
         foreach (var (name, response) in responses)
@@ -482,6 +568,7 @@ public sealed class TermManagementTests
         // And the refusals changed nothing.
         var row = await FindRow(owner, collection, concept);
         Assert.Equal("Knowledge graph", row.GetProperty("label").GetString());
+        Assert.Equal(["Wikidata"], await LinkedSourcesAsync(owner, collection, concept));
     }
 
     // -- helpers -------------------------------------------------------------
@@ -496,15 +583,30 @@ public sealed class TermManagementTests
         return await response.Content.ReadFromJsonAsync<JsonElement>();
     }
 
-    private static async Task<(List<string?> Offered, int RejectedCount)> CandidatesAsync(
-        HttpClient client, string collection, string concept)
+    private static async Task<List<string?>> CandidatesAsync(HttpClient client, string collection, string concept)
     {
         var ranking = await client.GetFromJsonAsync<JsonElement>(
             $"/api/v1/collections/{collection}/concepts/{concept}/candidates");
 
-        return (ranking.GetProperty("candidates").EnumerateArray()
-                .Select(c => c.GetProperty("uri").GetString()).ToList(),
-            ranking.GetProperty("rejectedCount").GetInt32());
+        return ranking.GetProperty("candidates").EnumerateArray()
+            .Select(c => c.GetProperty("uri").GetString()).ToList();
+    }
+
+    private static async Task<List<JsonElement>> DecisionsAsync(
+        HttpClient client, string collection, string concept) =>
+        (await client.GetFromJsonAsync<List<JsonElement>>(
+            $"/api/v1/collections/{collection}/concepts/{concept}/mappings"))!;
+
+    private static async Task<List<string?>> LinkedSourcesAsync(
+        HttpClient client, string collection, string concept) =>
+        (await FindRow(client, collection, concept)).GetProperty("linkedSources").EnumerateArray()
+            .Select(s => s.GetString()).ToList();
+
+    /// <summary>The export, with sorted lines when the format has one statement on each.</summary>
+    private static async Task<string> ExportAsync(HttpClient client, string collection, string format = "turtle")
+    {
+        var rdf = await client.GetStringAsync($"/api/v1/collections/{collection}/export?format={format}");
+        return format == "nt" ? string.Join('\n', rdf.Split('\n').Order(StringComparer.Ordinal)) : rdf;
     }
 
     private static async Task<JsonElement> FindRow(HttpClient client, string collection, string concept)
@@ -515,13 +617,23 @@ public sealed class TermManagementTests
     }
 
     private static async Task Decide(
-        HttpClient client, string collection, string concept, string status,
-        string target, decimal? score = null, string source = "Wikidata")
-    {
-        var response = await client.PostAsJsonAsync(
-            $"/api/v1/collections/{collection}/concepts/{concept}/mappings",
-            new { targetUri = target, status, source, score });
+        HttpClient client, string collection, string concept, string status, string target,
+        decimal? score = null, string? label = null, string? description = null) =>
+        (await PostDecisionAsync(client, collection, concept, status, target, score, label, description))
+            .EnsureSuccessStatusCode();
 
-        response.EnsureSuccessStatusCode();
+    private static Task<HttpResponseMessage> PostDecisionAsync(
+        HttpClient client, string collection, string concept, string status, string target,
+        decimal? score = null, string? label = null, string? description = null)
+    {
+        static object[] Texts(string? text) => text is null ? [] : [new { value = text, language = "en" }];
+        return client.PostAsJsonAsync(
+            $"/api/v1/collections/{collection}/concepts/{concept}/mappings",
+            new { targetUri = target, status, score, labels = Texts(label), definitions = Texts(description) });
     }
+
+    private static Task<HttpResponseMessage> UndoAsync(
+        HttpClient client, string collection, string concept, string target) =>
+        client.DeleteAsync(
+            $"/api/v1/collections/{collection}/concepts/{concept}/mappings?target={Uri.EscapeDataString(target)}");
 }

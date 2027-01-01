@@ -726,7 +726,7 @@ paths:
     get:
       operationId: searchCollectionTerms
       tags: [Terms]
-      summary: Searches and filters a collection's terms, with each term's mapping state.
+      summary: Searches and filters a collection's terms, with the sources each term is linked in.
       description: |
         The search text and the status filter are both applied inside SPARQL
         (`q13-search-terms.rq`), not in the API. The store is the only thing that
@@ -882,7 +882,8 @@ paths:
         and "no answer" are different statements.
 
         Entities already rejected for this concept are left out and the next ones take
-        their place; `rejectedCount` says how many were hidden.
+        their place. A source the concept is linked in proposes nothing more, and when both
+        are linked neither is asked, so `sources` is empty.
       parameters:
         - $ref: '#/components/parameters/CollectionId'
         - $ref: '#/components/parameters/ConceptId'
@@ -902,6 +903,28 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
 
   /api/v1/collections/{collectionId}/concepts/{conceptId}/mappings:
+    get:
+      operationId: listMappings
+      tags: [Linking]
+      summary: The external entities a concept is linked to, and those refused for it.
+      description: |
+        Every decision recorded about the concept, grouped by source. Empty when there is
+        none, and also when the collection has no such concept.
+      parameters:
+        - $ref: '#/components/parameters/CollectionId'
+        - $ref: '#/components/parameters/ConceptId'
+        - $ref: '#/components/parameters/Lang'
+      responses:
+        '200':
+          description: The decisions.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/MappingRecord' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
     post:
       operationId: decideMapping
       tags: [Linking]
@@ -925,6 +948,10 @@ paths:
 
         Deciding again about the same concept and target supersedes the earlier
         decision rather than sitting beside it.
+
+        A concept has **at most one link in each of Wikidata, DBpedia and Schema.org**.
+        `skos:exactMatch` is transitive, so two entities of one source would be declared
+        the same as each other. Other vocabularies have no limit.
       parameters:
         - $ref: '#/components/parameters/CollectionId'
         - $ref: '#/components/parameters/ConceptId'
@@ -936,7 +963,6 @@ paths:
             example:
               targetUri: http://www.wikidata.org/entity/Q54837
               status: confirmed
-              source: Wikidata
               score: 0.573
               labels:
                 - { value: Semantic Web, language: en }
@@ -950,7 +976,49 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: |
+            `source_already_linked`: the concept is linked to another entity of this source.
+            Remove that link first.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
         '422': { $ref: '#/components/responses/ShaclRejected' }
+    delete:
+      operationId: deleteMapping
+      tags: [Linking]
+      summary: Undoes a decision about a concept and an external entity.
+      description: |
+        Removes a link together with the labels and definitions it gave the concept, except
+        those that another link gave it too. For a rejection, the entity can be proposed
+        again.
+      parameters:
+        - $ref: '#/components/parameters/CollectionId'
+        - $ref: '#/components/parameters/ConceptId'
+        - name: target
+          in: query
+          required: true
+          description: The `targetUri` of the decision, as `listMappings` returns it.
+          schema: { type: string, format: uri }
+      responses:
+        '200':
+          description: The decision was removed.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [removed]
+                properties:
+                  removed: { type: boolean }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404':
+          description: |
+            `collection_not_found`, or `mapping_not_found` if nothing was decided about
+            this entity.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
 
   /api/v1/candidates:
     get:
@@ -961,7 +1029,7 @@ paths:
         Both sources are queried concurrently and **availability is reported per
         source**. A source that times out is reported as `available: false` with the
         reason; it is never presented as "no candidates found". This distinction is a
-        requirement, not a nicety: the public DBpedia endpoint is intermittent (see
+        requirement, not a nicety: the public endpoints are not always available (see
         `docs/architecture/design-decisions.md`).
 
         No candidate is ever accepted automatically. The returned scores and
@@ -984,7 +1052,7 @@ paths:
                 language: en
                 sources:
                   - { name: Wikidata, available: true,  error: null, fromCache: false, elapsedMs: 429,   candidateCount: 5 }
-                  - { name: DBpedia,  available: false, error: 'DBpedia SPARQL endpoint unavailable after 3 attempts.', fromCache: false, elapsedMs: 31557, candidateCount: 0 }
+                  - { name: DBpedia,  available: false, error: 'DBpedia unavailable after 3 attempts: Connection refused', fromCache: false, elapsedMs: 522, candidateCount: 0 }
                 candidates:
                   - uri: http://www.wikidata.org/entity/Q33002955
                     label: knowledge graph
@@ -1659,7 +1727,7 @@ components:
 
     SearchTermRow:
       type: object
-      required: [conceptUri, label, labelLanguage, usedFallback, mentions]
+      required: [conceptUri, label, labelLanguage, usedFallback, mentions, linkedSources]
       properties:
         conceptUri: { type: string, format: uri }
         label: { type: string }
@@ -1671,13 +1739,15 @@ components:
             shown. Reported rather than hidden, so a reader is never shown a label in
             a language they did not ask for without being told.
         mentions: { type: integer, description: Distinct occurrences across captured pages. }
-        mappingTarget:
-          type: [string, 'null']
-          format: uri
-          description: The external entity this term is linked to, if any.
-        mappingStatus:
-          type: [string, 'null']
-          enum: [Candidate, Confirmed, Rejected, Manual, null]
+        linkedSources:
+          type: array
+          items: { $ref: '#/components/schemas/KnowledgeSource' }
+          description: The sources in which the term is linked to an entity.
+
+    KnowledgeSource:
+      type: string
+      enum: [Wikidata, DBpedia, SchemaOrg, LocalTaxonomy]
+      description: '`LocalTaxonomy` stands for any other vocabulary.'
 
     SearchResult:
       type: object
@@ -1758,7 +1828,7 @@ components:
 
     CandidateRanking:
       type: object
-      required: [conceptUri, term, language, contextTermCount, weights, sources, candidates, rejectedCount]
+      required: [conceptUri, term, language, contextTermCount, weights, sources, candidates]
       properties:
         conceptUri: { type: string, format: uri }
         term: { type: string }
@@ -1781,10 +1851,6 @@ components:
         candidates:
           type: array
           items: { $ref: '#/components/schemas/RankedCandidate' }
-        rejectedCount:
-          type: integer
-          minimum: 0
-          description: How many entities the sources returned that were hidden because they were rejected.
 
     MappingDecisionRequest:
       type: object
@@ -1795,7 +1861,9 @@ components:
           format: uri
           maxLength: 2000
           description: |
-            An absolute `http` or `https` IRI. Any other scheme is refused.
+            An absolute `http` or `https` IRI. Any other scheme is refused. The source is
+            read from it, and the address of a Wikidata, DBpedia or Schema.org page is
+            stored as the identifier of the entity it describes.
         status:
           type: string
           enum: [confirmed, rejected, manual]
@@ -1803,10 +1871,6 @@ components:
             `candidate` is deliberately not accepted: a user decision is never "I have
             not decided", and allowing it would let a client overwrite a real decision
             with a non-decision.
-        source:
-          type: string
-          enum: [Wikidata, DBpedia, SchemaOrg, LocalTaxonomy]
-          default: LocalTaxonomy
         score:
           type: number
           minimum: 0
@@ -1818,11 +1882,12 @@ components:
           type: array
           items: { $ref: '#/components/schemas/LabelInput' }
           description: |
-            Labels from the knowledge source, stored as `skos:altLabel` on confirm or
-            manual, so the term keeps what the source knows rather than only an IRI.
+            The entity's names, kept with the decision. A confirmed or manual link also gives
+            the concept those it does not have yet, as `skos:altLabel`.
         definitions:
           type: array
           items: { $ref: '#/components/schemas/LabelInput' }
+          description: The same for descriptions, as `skos:definition`.
 
     MappingRecord:
       type: object
@@ -1832,9 +1897,15 @@ components:
         conceptUri: { type: string, format: uri }
         targetUri: { type: string, format: uri }
         status: { type: string, enum: [Confirmed, Rejected, Manual] }
-        source: { type: string }
+        source: { $ref: '#/components/schemas/KnowledgeSource' }
         score: { type: [number, 'null'] }
         decidedAt: { type: string, format: date-time }
+        label:
+          type: [string, 'null']
+          description: |
+            The entity's name, in the requested language if it is known. Null when the
+            decision was made without one, for example about an IRI typed by hand.
+        description: { type: [string, 'null'] }
 
     Health:
       type: object
@@ -2222,6 +2293,8 @@ components:
             - concept_not_found
             - relation_not_found
             - relation_conflict
+            - mapping_not_found
+            - source_already_linked
             - invalid_request
             - malformed_request
             - unsupported_language

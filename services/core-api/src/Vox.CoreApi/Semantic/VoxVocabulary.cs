@@ -88,9 +88,6 @@ public sealed class VoxVocabulary
     public Uri StatusManual    => Vocab("Manual");
 
     public Uri SourceWikidata  => Vocab("Wikidata");
-    public Uri SourceDBpedia   => Vocab("DBpedia");
-    public Uri SourceSchemaOrg => Vocab("SchemaOrg");
-    public Uri SourceLocal     => Vocab("LocalTaxonomy");
 
     // --- vox: the authorization index ---------------------------------------------------
     /// <summary>Links a catalogued collection to the named graph that holds it.</summary>

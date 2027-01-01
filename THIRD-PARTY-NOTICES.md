@@ -38,6 +38,7 @@ Recorded in `apps/*/package.json`; notices regenerated before release.
 | Service | Terms |
 |---|---|
 | Wikidata Query Service / API | https://foundation.wikimedia.org/wiki/Policy:Terms_of_Use — data CC0 |
+| QLever SPARQL endpoint for DBpedia (University of Freiburg) | https://github.com/ad-freiburg/qlever/wiki/Usage-and-privacy-information-for-the-QLever-SPARQL-endpoints — query-time limit per client, data CC BY-SA |
 | DBpedia SPARQL endpoint | https://www.dbpedia.org/resources/sparql/ — fair-use endpoint, data CC BY-SA |
 
 VoX sends a descriptive User-Agent, applies client-side rate limiting, caches

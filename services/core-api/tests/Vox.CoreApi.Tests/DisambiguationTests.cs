@@ -98,13 +98,12 @@ public sealed class DisambiguationTests
     [Fact]
     public async Task An_excluded_candidate_gives_its_place_to_the_next_one_and_changes_no_score()
     {
-        var before = await RankAsync(limit: 10);
-        var after = await RankAsync(limit: 3,
-            StubKnowledgeSources.WikidataGraph, StubKnowledgeSources.WikidataGraphTheory);
+        var before = await RankAsync(10, []);
+        var after = await RankAsync(3,
+            [StubKnowledgeSources.WikidataGraph, StubKnowledgeSources.WikidataGraphTheory]);
 
         // Three places, filled from the four remaining entities.
         Assert.Equal(3, after.Candidates.Count);
-        Assert.Equal(2, after.RejectedCount);
         Assert.DoesNotContain(after.Candidates, c =>
             c.Uri is StubKnowledgeSources.WikidataGraph or StubKnowledgeSources.WikidataGraphTheory);
 
@@ -116,7 +115,21 @@ public sealed class DisambiguationTests
             .ScoreParts["sourceAgreement"]);
     }
 
-    private static Task<DisambiguationResult> RankAsync(int limit, params string[] excluded)
+    [Fact]
+    public async Task A_linked_source_proposes_nothing_but_still_counts_as_evidence()
+    {
+        var ranking = await RankAsync(10, [], WikidataAdapter.Name);
+
+        var only = Assert.Single(ranking.Candidates);
+        Assert.Equal(StubKnowledgeSources.DBpediaGraph, only.Uri);
+        Assert.Equal(1m, only.ScoreParts["sourceAgreement"]);
+
+        // With a link in both there is nothing to ask for.
+        Assert.Empty((await RankAsync(10, [], WikidataAdapter.Name, DBpediaAdapter.Name)).Sources);
+    }
+
+    private static Task<DisambiguationResult> RankAsync(
+        int limit, string[] excluded, params string[] linkedSources)
     {
         var options = new ExternalSourceOptions();
         var cache = new MemoryCache(new MemoryCacheOptions());
@@ -126,6 +139,6 @@ public sealed class DisambiguationTests
                 new WikidataAdapter(http, cache, options, NullLogger<WikidataAdapter>.Instance),
                 new DBpediaAdapter(http, cache, options, NullLogger<DBpediaAdapter>.Instance),
                 options)
-            .RankAsync("Graph", "en", [], limit, excluded.ToHashSet());
+            .RankAsync("Graph", "en", [], limit, excluded.ToHashSet(), linkedSources.ToHashSet());
     }
 }

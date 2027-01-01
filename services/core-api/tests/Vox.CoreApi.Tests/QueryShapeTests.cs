@@ -47,7 +47,12 @@ public class QueryShapeTests
         Assert.Contains("VALUES ?label", queryText);
         Assert.Contains("\"Linked data\"@en", queryText);
 
-        // The form that made the endpoint time out must never come back.
+        // The forms that made an endpoint time out must never come back: the first on
+        // dbpedia.org, the second on QLever.
         Assert.DoesNotContain("LCASE(STR(?label))", queryText);
+        Assert.DoesNotContain("LANGMATCHES", queryText);
+
+        // QLever also labels redirects, which would offer the same entity twice.
+        Assert.Contains("NOT EXISTS { ?resource dbo:wikiPageRedirects", queryText);
     }
 }

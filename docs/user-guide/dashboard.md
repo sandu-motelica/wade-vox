@@ -57,19 +57,23 @@ The dashboard is where you review, edit, link and publish the vocabulary capture
 | Confirmed | Terms for which you accepted a suggestion |
 | Rejected candidate | Terms for which you rejected a suggestion |
 
+**Linked to** names the sources in which the term has a link. **Link** shows the links themselves.
+
 **Labels in** sets the language of the displayed labels. If a term has no label in that language, another label is shown with a small language badge.
 
 Each term has these actions:
 
 - **Graph** opens the knowledge graph around the term.
-- **Link** connects the term to an entity in Wikidata, DBpedia or another source.
+- **Link** shows the entities the term is linked to, in Wikidata, DBpedia or another source, and changes them.
 - **Relations** shows how the term relates to the other terms of the collection, and changes it.
 - **Edit** changes the labels and the definition. Mentions and confirmed links are kept.
 - **Delete** removes the term with its mentions and links. It asks for confirmation and cannot be undone.
 
 ## Link a term to a known entity
 
-Click **Link**. VoX searches Wikidata and DBpedia and ranks the results. The score of each candidate combines four signals:
+Click **Link**. **Linked to** shows the current links: the name and the description of each entity, its source, and when you added it. Links made before VoX kept the names show only the identifier.
+
+Under **Suggestions**, VoX searches Wikidata and DBpedia and ranks the results. The score of each candidate combines four signals:
 
 | Signal | Weight | Meaning |
 |---|---:|---|
@@ -82,13 +86,13 @@ The context helps with ambiguous terms. In a collection that also contains "comp
 
 Then choose one of these:
 
-- **Confirm** links the term to the entity.
-- **Reject** records that the candidate is wrong. Rejected links are not exported, and the suggestion is not offered again for that term.
-- **Use this IRI** links the term to an address that you enter yourself, when none of the candidates is right.
+- **Confirm** links the term to the entity. The term also receives the entity's name and description, if it does not have them yet.
+- **Reject** records that the candidate is wrong. Rejected links are not exported, and the suggestion is not offered again for that term. **Restore**, under **Rejected suggestions**, brings it back.
+- **Add an IRI by hand** links the term to an address that you enter yourself, when none of the candidates is right.
 
-A new decision about the same term and entity replaces the previous one.
+A term can have one link in each of Wikidata, DBpedia and Schema.org, and any number of links in other sources. Once a source has a link, it offers no more suggestions. To choose another entity, click **Unlink** first. This also removes the name and the description that came with the link, and the entity can be suggested again.
 
-If a source does not answer, a yellow message says so, and the ranking uses the other source. This happens most often with DBpedia, whose public service is not always available.
+If a source does not answer, a yellow message says so, and the ranking uses the other source. Both are public services and are not always available.
 
 ## Relate terms to each other
 
@@ -102,7 +106,7 @@ If the public taxonomy or Wikidata relates two terms of your collection, VoX off
 
 VoX recognizes a term in the taxonomy by its confirmed Wikidata link. A term without such a link is recognized by its name, and the suggestion is marked **matched by name**: check that the meaning is the same.
 
-Suggestions from Wikidata appear only between terms that are both linked to Wikidata, never by name. Linking more terms therefore brings more suggestions, and a new link shows its suggestions right away. If Wikidata does not respond, the **Relations** section and the **Relation suggestions** tab say so, and the other suggestions still work.
+Suggestions from Wikidata appear only between terms that are both linked to Wikidata, never by name. Linking more terms therefore brings more suggestions, and after a new link the **Link** section says how many there are for the term. If Wikidata does not respond, the **Relations** section and the **Relation suggestions** tab say so, and the other suggestions still work.
 
 ## Explore the knowledge graph
 

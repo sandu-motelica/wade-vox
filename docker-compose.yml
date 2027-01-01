@@ -44,6 +44,7 @@ services:
       - Vox__Fuseki__GraphStoreUrl=http://fuseki:3030/vox/data
       - Vox__External__WikidataApiUrl=${WIKIDATA_API_URL:-https://www.wikidata.org/w/api.php}
       - Vox__External__WikidataSparqlUrl=${WIKIDATA_SPARQL_URL:-https://query-next.wikidata.org/sparql}
+      - Vox__External__DBpediaQLeverUrl=${DBPEDIA_QLEVER_URL:-https://qlever.dev/api/dbpedia}
       - Vox__External__DBpediaSparqlUrl=${DBPEDIA_SPARQL_URL:-https://dbpedia.org/sparql}
       - Vox__External__UserAgent=${EXTERNAL_USER_AGENT:-VoX-WADe-StudentProject/0.1}
       - Vox__External__TimeoutSeconds=${EXTERNAL_HTTP_TIMEOUT_SECONDS:-10}

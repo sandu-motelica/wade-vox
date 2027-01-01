@@ -22,7 +22,22 @@ export interface CreatedCollection {
   titles: { en?: string; ro?: string };
 }
 
-export type MappingStatus = "Candidate" | "Confirmed" | "Rejected" | "Manual";
+/** "LocalTaxonomy" stands for any vocabulary that is not one of the others. */
+export type KnowledgeSource = "Wikidata" | "DBpedia" | "SchemaOrg" | "LocalTaxonomy";
+
+/** One decision about a term and an external entity. */
+export interface MappingRecord {
+  uri: string;
+  conceptUri: string;
+  targetUri: string;
+  status: "Confirmed" | "Rejected" | "Manual";
+  source: KnowledgeSource;
+  score: number | null;
+  decidedAt: string;
+  /** Null when the decision was made without them, for example about an IRI typed by hand. */
+  label: string | null;
+  description: string | null;
+}
 
 export interface SearchTermRow {
   conceptUri: string;
@@ -31,8 +46,7 @@ export interface SearchTermRow {
   /** True when no label existed in the requested language and another was shown. */
   usedFallback: boolean;
   mentions: number;
-  mappingTarget: string | null;
-  mappingStatus: MappingStatus | null;
+  linkedSources: KnowledgeSource[];
 }
 
 export interface SearchResult {
@@ -46,7 +60,7 @@ export interface SearchResult {
 }
 
 export interface SourceStatus {
-  name: string;
+  name: KnowledgeSource;
   available: boolean;
   error: string | null;
   fromCache: boolean;
@@ -58,7 +72,7 @@ export interface RankedCandidate {
   uri: string;
   label: string;
   description: string | null;
-  source: string;
+  source: KnowledgeSource;
   score: number;
   scoreParts: Record<string, number>;
   explanation: string;
@@ -73,8 +87,6 @@ export interface CandidateRanking {
   weights: Record<string, number>;
   sources: SourceStatus[];
   candidates: RankedCandidate[];
-  /** Entities the sources returned that are hidden because they were rejected. */
-  rejectedCount: number;
 }
 
 export interface LabelInput {

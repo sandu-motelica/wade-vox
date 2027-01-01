@@ -39,6 +39,11 @@ public static class EndpointResults
         Array.Empty<object>(), ErrorCodes.RelationNotFound),
         statusCode: StatusCodes.Status404NotFound);
 
+    public static IResult MappingNotFound() => Results.Json(new ValidationProblem(
+        "Mapping not found", "Nothing was decided about this concept and this entity.",
+        Array.Empty<object>(), ErrorCodes.MappingNotFound),
+        statusCode: StatusCodes.Status404NotFound);
+
     /// <summary>
     /// <paramref name="code"/> defaults to the generic one so that the seventeen call
     /// sites that have no better answer stay readable; the ones that do pass theirs.

@@ -165,8 +165,6 @@ tbody tr:hover { background: var(--canvas); }
   font-weight: 600;
   border: 1px solid transparent;
 }
-.badge.confirmed { background: var(--good-soft); color: var(--good); border-color: var(--good); }
-.badge.rejected  { background: var(--bad-soft);  color: var(--bad);  border-color: var(--bad); }
 .badge.manual    { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
 .badge.none      { background: var(--canvas); color: var(--ink-soft); border-color: var(--line); }
 .badge.fallback  { background: var(--warn-soft); color: var(--warn); border-color: var(--warn); }
@@ -630,6 +628,10 @@ button.link:disabled {
 .relations { list-style: none; padding: 0; margin: .5rem 0; }
 .relations > li { padding: .4rem 0; border-bottom: 1px solid var(--line); }
 .relations .decision { flex-wrap: nowrap; margin-left: auto; }
+
+.links-panel > :is(h3, details) { margin-top: 1.25rem; }
+.links-panel summary { cursor: pointer; }
+.links-panel code { overflow-wrap: anywhere; }
 
 .combobox { position: relative; flex: 1; min-width: 200px; }
 .combobox > input { width: 100%; height: 2.25rem; }

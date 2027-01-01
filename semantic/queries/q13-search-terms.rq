@@ -2,8 +2,8 @@
 #
 # Purpose: the dashboard's main list. It extends q01 with the three things a reviewer
 # actually needs: a text search, a filter on whether a term has been linked to an
-# external entity, and the mapping itself so the list can show what a term is linked
-# to without a second request per row.
+# external entity, and the sources it is linked in, so the list can show them without a
+# second request per row. The entities themselves come from q29, one term at a time.
 #
 # The filters are applied here rather than in the API, for two reasons. The store is
 # the only thing that knows the whole collection, so filtering in C# would mean
@@ -43,8 +43,7 @@ PREFIX vox:  <https://example.org/vox/vocab#>
 
 SELECT ?concept ?label ?labelLang ?fallback
        (COUNT(DISTINCT ?occ) AS ?mentions)
-       (IRI(STRBEFORE(STRAFTER(MIN(?mappingKey), " "), " ")) AS ?mappingTarget)
-       (IRI(STRAFTER(STRAFTER(MIN(?mappingKey), " "), " ")) AS ?mappingStatus)
+       (GROUP_CONCAT(DISTINCT ?sourceName; SEPARATOR=" ") AS ?linkedSources)
 WHERE {
   ?concept a skos:Concept ;
            skos:inScheme ?scheme .
@@ -62,22 +61,14 @@ WHERE {
 
   OPTIONAL { ?occ vox:denotes ?concept }
 
-  # The term's mapping, if it has one. A rejected mapping is still a mapping record:
-  # it is how the system remembers that this candidate was already refused.
+  # Only accepted mappings are links. A refused entity leaves the term as it was.
   OPTIONAL {
-    ?mapping a vox:ConceptMapping ;
-             vox:mappingSubject ?concept ;
-             vox:mappingTarget  ?target ;
-             vox:mappingStatus  ?statusValue .
-
-    # A concept can have several mappings and the list shows one. Its target and status
-    # travel in one key, "rank target status", so that they always come from the same
-    # mapping. The smallest key wins: an accepted mapping, then a candidate, then a
-    # rejection, and the target IRI breaks a tie. No IRI contains a space.
-    BIND(IF(?statusValue IN (vox:Manual, vox:Confirmed), "0",
-         IF(?statusValue = vox:Candidate, "1", "2")) AS ?rank)
-    BIND(CONCAT(?rank, " ", STR(?target), " ", STR(?statusValue)) AS ?mappingKey)
+    ?mapping vox:mappingSubject ?concept ;
+             vox:mappingStatus  ?linkStatus ;
+             vox:mappingSource  ?source .
+    FILTER(?linkStatus IN (vox:Confirmed, vox:Manual))
   }
+  BIND(COALESCE(STRAFTER(STR(?source), "#"), "") AS ?sourceName)
 
   # Text search over every label the concept carries, not only the displayed one, so
   # searching in Romanian finds a term whose shown label fell back to English.

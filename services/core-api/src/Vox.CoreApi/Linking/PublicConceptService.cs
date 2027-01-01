@@ -42,8 +42,10 @@ public sealed class PublicConceptService(
                 // The user chose this entity, so the mapping is manual and has no score.
                 foreach (var entity in Objects(source, publicConcept, "exactMatch").OfType<IUriNode>())
                 {
-                    mappings.Describe(graph, concept, entity.Uri,
-                        new MappingDecision(entity.Uri.AbsoluteUri, MappingStatus.Manual, "Wikidata", null), owner);
+                    mappings.Describe(graph, concept,
+                        new MappingDecision(
+                            ExternalEntity.Parse(entity.Uri.AbsoluteUri), MappingStatus.Manual, Score: null),
+                        owner);
                 }
             });
 

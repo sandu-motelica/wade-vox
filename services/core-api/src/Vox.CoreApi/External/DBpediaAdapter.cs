@@ -8,27 +8,22 @@ using Vox.CoreApi.Models;
 namespace Vox.CoreApi.External;
 
 /// <summary>
-/// Candidate lookup against the public DBpedia SPARQL endpoint.
+/// Candidate lookup in DBpedia, over SPARQL.
 ///
-/// Measured behaviour of that endpoint on 2026-12-17: roughly half
-/// of the requests timed out at about 21 seconds, and the separate DBpedia Lookup
-/// service was unavailable throughout. See docs/architecture/design-decisions.md. This
-/// adapter is therefore built around that reality rather than the happy path:
-///   * a short timeout, so a slow endpoint does not hold a user request open,
-///   * a bounded number of retries with backoff,
-///   * a cache, so a term that resolved once keeps working while the endpoint is down,
-///   * an explicit "source unavailable" result that the UI shows as an error.
-/// DBpedia Lookup is deliberately not used; the SPARQL endpoint is the documented and
-/// more reliable of the two.
+/// Two public endpoints serve DBpedia under the same identifiers. QLever answers in a
+/// fraction of a second but guarantees nothing; the official endpoint is often slow or
+/// down. See docs/architecture/design-decisions.md for the measurements. So:
+///   * QLever is asked first, with a short timeout that leaves time for the other one,
+///   * the official endpoint is the fallback, with one retry,
+///   * answers are cached, so a term that resolved once keeps working during an outage,
+///   * if both fail, the result says "source unavailable" and the UI shows an error.
 /// </summary>
 public sealed class DBpediaAdapter : IKnowledgeSourceAdapter
 {
     public const string Name = "DBpedia";
 
-    // Three attempts, not two: in those measurements the endpoint answered on the
-    // second or third try often enough that two attempts reported a false outage.
-    // Measurements are in docs/architecture/design-decisions.md.
-    private const int MaxAttempts = 3;
+    private static readonly TimeSpan QLeverTimeout = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan RetryDelay = TimeSpan.FromMilliseconds(500);
 
     private readonly HttpClient _httpClient;
     private readonly IMemoryCache _cache;
@@ -58,25 +53,32 @@ public sealed class DBpediaAdapter : IKnowledgeSourceAdapter
         if (_cache.TryGetValue(cacheKey, out IReadOnlyList<CandidateRow>? cached) && cached is not null)
             return CandidateLookupResult.Found(Name, cached, true, stopwatch.ElapsedMilliseconds);
 
-        // Query shape matters more than endpoint availability here: see
-        // BuildCandidateQuery for why.
         var queryText = BuildCandidateQuery(term, languageTag, limit);
         if (queryText is null)
             return CandidateLookupResult.Found(Name, Array.Empty<CandidateRow>(), false, stopwatch.ElapsedMilliseconds);
 
+        // The formats differ because dotNetRDF can read only one from each endpoint: QLever
+        // adds a member to its JSON that the parser rejects, and DBpedia's XML puts both
+        // xml:lang and a datatype on a literal.
+        var official = (Url: _options.DBpediaSparqlUrl, Accept: "application/sparql-results+json");
+        var attempts = new[] { (Url: _options.DBpediaQLeverUrl, Accept: "application/sparql-results+xml"), official, official };
         string? lastError = null;
 
-        for (var attempt = 1; attempt <= MaxAttempts; attempt++)
+        for (var i = 0; i < attempts.Length; i++)
         {
+            // Only a retry waits: the other endpoint can be asked at once.
+            if (i > 1) await Task.Delay(RetryDelay, cancellationToken);
+
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            if (i == 0) timeout.CancelAfter(QLeverTimeout);
+
             try
             {
-                var client = new SparqlQueryClient(_httpClient, new Uri(_options.DBpediaSparqlUrl))
+                var client = new SparqlQueryClient(_httpClient, new Uri(attempts[i].Url))
                 {
-                    // JSON only: DBpedia's XML puts both xml:lang and a datatype on a
-                    // literal, which the SPARQL XML parser rejects.
-                    ResultsAcceptHeader = "application/sparql-results+json",
+                    ResultsAcceptHeader = attempts[i].Accept,
                 };
-                var results = await client.QueryWithResultSetAsync(queryText, cancellationToken);
+                var results = await client.QueryWithResultSetAsync(queryText, timeout.Token);
 
                 var candidates = new List<CandidateRow>();
                 foreach (var row in results.Results)
@@ -104,28 +106,24 @@ public sealed class DBpediaAdapter : IKnowledgeSourceAdapter
                     TimeSpan.FromMinutes(_options.CacheTtlMinutes));
 
                 _logger.LogInformation(
-                    "DBpedia lookup for '{Term}' returned {Count} candidates in {ElapsedMs} ms (attempt {Attempt})",
-                    term, ordered.Count, stopwatch.ElapsedMilliseconds, attempt);
+                    "DBpedia lookup for '{Term}' returned {Count} candidates in {ElapsedMs} ms from {Endpoint}",
+                    term, ordered.Count, stopwatch.ElapsedMilliseconds, attempts[i].Url);
 
                 return CandidateLookupResult.Found(Name, ordered, false, stopwatch.ElapsedMilliseconds);
             }
-            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or RdfException
-                                           or Newtonsoft.Json.JsonException
+            catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or RdfException
+                                           or System.Xml.XmlException or Newtonsoft.Json.JsonException
                                        && !cancellationToken.IsCancellationRequested)
             {
                 lastError = ex.Message;
                 _logger.LogWarning(
-                    "DBpedia lookup for '{Term}' failed on attempt {Attempt}/{MaxAttempts}: {Error}",
-                    term, attempt, MaxAttempts, ex.Message);
-
-                if (attempt < MaxAttempts)
-                    await Task.Delay(TimeSpan.FromMilliseconds(500 * attempt), cancellationToken);
+                    "DBpedia lookup for '{Term}' failed on {Endpoint}: {Error}", term, attempts[i].Url, ex.Message);
             }
         }
 
         return CandidateLookupResult.Unavailable(
             Name,
-            $"DBpedia SPARQL endpoint unavailable after {MaxAttempts} attempts: {lastError}",
+            $"DBpedia unavailable after {attempts.Length} attempts: {lastError}",
             stopwatch.ElapsedMilliseconds);
     }
 
@@ -136,6 +134,9 @@ public sealed class DBpediaAdapter : IKnowledgeSourceAdapter
     /// unbound ?label, which asks DBpedia to scan every rdfs:label in the dataset; it
     /// never completed within the timeout. Binding ?label through VALUES lets the
     /// endpoint use its literal index, and the same lookup then returns in seconds.
+    ///
+    /// The abstract's language is compared with "=": with LANGMATCHES, QLever times out.
+    /// Redirects ("Linked_Data" to "Linked_data") are left out: they are the same entity.
     ///
     /// DBpedia labels keep their natural case ("Linked data", not "Linked Data"), so a
     /// small bounded set of case variants is offered instead of a case-insensitive
@@ -161,9 +162,10 @@ public sealed class DBpediaAdapter : IKnowledgeSourceAdapter
                 ?resource rdfs:label ?label .
                 OPTIONAL {
                   ?resource dbo:abstract ?abstract .
-                  FILTER(LANGMATCHES(LANG(?abstract), ?lang))
+                  FILTER(LANG(?abstract) = ?lang)
                 }
                 FILTER(!STRSTARTS(STR(?resource), "http://dbpedia.org/resource/Category:"))
+                FILTER NOT EXISTS { ?resource dbo:wikiPageRedirects ?target }
               }
               LIMIT {{Math.Clamp(limit, 1, 50)}}
               """);
@@ -172,7 +174,7 @@ public sealed class DBpediaAdapter : IKnowledgeSourceAdapter
         foreach (var (variant, index) in caseVariants.Select((v, i) => (v, i)))
             command.SetVariable($"variant{index}", nodeFactory.CreateLiteralNode(variant, languageTag));
 
-        command.SetVariable("lang", nodeFactory.CreateLiteralNode(languageTag));
+        command.SetVariable("lang", nodeFactory.CreateLiteralNode(languageTag.ToLowerInvariant()));
 
         return command.ToString();
     }
