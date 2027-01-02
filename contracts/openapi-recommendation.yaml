@@ -13,7 +13,7 @@ info:
     files in `semantic/queries/`, and the token signing key.
 
     What it does **not** have is the point. There is no SPARQL update endpoint and no
-    graph-store endpoint in its configuration — no property to hold one, and no code
+    graph-store endpoint in its configuration: no property to hold one, and no code
     that could use one. "The Core API is the only writer to the triple store" holds
     here because this service has nowhere to write to, not because it chooses not to.
 
@@ -56,6 +56,8 @@ info:
 servers:
   - url: http://127.0.0.1:8082
     description: Local development.
+  - url: https://vox-wade.duckdns.org/rec
+    description: The project's server (docs/deployment.md).
 
 security:
   - VoxToken: []
@@ -113,7 +115,7 @@ paths:
         for being new. `weights` in the response reports the weights actually applied.
 
         **Dismissals suppress.** A concept the caller dismissed is removed, not ranked
-        lower — a recommender that keeps proposing something a person refused reads as
+        lower. A recommender that keeps proposing something a person refused reads as
         not listening. Everything the caller has already acted on is suppressed for the
         same reason: it all stays as evidence, none of it is offered back.
 

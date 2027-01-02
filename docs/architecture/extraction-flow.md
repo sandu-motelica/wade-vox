@@ -26,7 +26,7 @@ How a page becomes vocabulary, and where the decisions are made.
 
 Two round trips, not one. `POST /api/v1/extract` analyses and returns a proposal
 without storing anything; `POST /api/v1/collections/{id}/terms` stores the subset the
-user kept. Nothing a page contains becomes vocabulary without a person choosing it —
+user kept. Nothing a page contains becomes vocabulary without a person choosing it,
 the same principle that keeps an entity mapping a candidate until someone confirms it.
 
 ## Where each decision is made, and why there
@@ -35,7 +35,7 @@ the same principle that keeps an entity mapping a candidate until someone confir
 the `activeTab` permission, so the extension has no standing access to any site:
 permission is granted by the user's click, for that tab, at that moment. The script
 reads markup and returns a string. It evaluates nothing, follows nothing, and sends
-nothing — the popup receives the result and decides what to do with it.
+nothing. The popup receives the result and decides what to do with it.
 
 **Parsing happens in the Core API, not the extension.** Two reasons. The rules for
 what counts as content are a product decision that must apply identically however a
@@ -49,9 +49,9 @@ which is what rules out server-side request forgery through a capture.
 no credentials, and is not configured with the triple store's address. "The Core API
 is the only writer" is therefore structural: the NLP service has nothing to write to.
 
-**Scoring happens in the NLP service, with the weights in one place.** Five signals —
+**Scoring happens in the NLP service, with the weights in one place.** There are five signals:
 frequency (0.30, logarithmic), position (0.15), structure (0.25), specificity (0.20),
-distribution (0.10) — summing to 1.0, asserted at import time. Each term's score parts
+distribution (0.10). Their weights sum to 1.0, which is asserted at import time. Each term's score parts
 are returned, and the explanation shown to the user is generated from those same
 numbers, so the explanation cannot describe a rule that is no longer in force.
 
@@ -63,7 +63,7 @@ carry that triple. If validation fails, nothing is written at all.
 ## What the parser discards
 
 Removed outright: `script`, `style`, `noscript`, `template`, `svg`, `canvas`, `iframe`,
-`object`, `embed`, `nav`, `header`, `footer`, `aside`, and every form element —
+`object`, `embed`, `nav`, `header`, `footer`, `aside`, and every form element:
 `form`, `input`, `select`, `textarea`, `button`, `label`. A page's search box must not
 become vocabulary, and a password field must never be read at all.
 
@@ -90,7 +90,7 @@ Measured on real pages, this keeps 2.3%–7.6% of the HTML as text.
 
 A hand-written classifier rather than a library, because the general packages are
 trained on well-formed prose and do badly on the short, heading-heavy text a web page
-produces — and they handle diacritics inconsistently, which is the signal that
+produces, and they handle diacritics inconsistently, which is the signal that
 separates Romanian from everything else.
 
 Three independent signals: Romanian diacritics (rate-limited, so one stray `â` in an
@@ -99,7 +99,7 @@ and Romanian morphology. The third is what recognises Romanian that has lost its
 diacritics, which is common on real pages and the usual failure of naive detectors.
 
 The page's own `lang` attribute is a **hint, not the truth**. Pages are mislabelled
-often enough — a Romanian article on an English CMS declaring `lang="en"` — that
+often enough (a Romanian article on an English CMS declaring `lang="en"`) that
 trusting it would route Romanian text through the English model, where it is
 lemmatized into nonsense. The declaration wins only when the text itself is too short
 or too ambiguous to decide, and the response always reports both.
@@ -109,7 +109,7 @@ or too ambiguous to decide, and the response always reports both.
 Three problems that do not arise in English, each solved with evidence rather than a
 guess:
 
-1. **Enclitic definite articles.** Romanian marks the article as a suffix —
+1. **Enclitic definite articles.** Romanian marks the article as a suffix:
    `graf`/`graful`, `grafuri`/`grafurile`. spaCy frequently leaves it attached, so
    `graful de cunoștințe` and `graf de cunoștințe` become two entries. A conservative
    suffix list, with a minimum length per suffix, folds them for matching only; the
@@ -120,11 +120,11 @@ guess:
    plurals are irregular, so no suffix rule can repair it. Instead the document
    supplies the repair: each lower-case form is mapped to the lemma the model gave it
    *there*, and a capitalised token whose own lemmatization was a no-op borrows it.
-   Nothing is guessed — a form is only rewritten when the page provides the evidence.
+   Nothing is guessed: a form is only rewritten when the page provides the evidence.
 
 3. **No noun-chunk iterator.** spaCy has none for Romanian; `sent.noun_chunks` raises.
    The contiguous noun/adjective-run pass is therefore not a fallback bolted on
-   afterwards — for Romanian it is the only pass that runs, and it is what captures
+   afterwards: for Romanian it is the only pass that runs, and it is what captures
    genitive constructions such as `graf de cunoștințe` and `limbaj de interogare`.
 
 Both the comma-below letters (`ș` U+0219, `ț` U+021B) and the legacy cedilla forms
@@ -139,8 +139,8 @@ parameters, so the dataset a query runs against **is** the set of graphs that ca
 may read.
 
 This is not a filter applied to results. The store is configured with
-`tdb2:unionDefaultGraph`, so an unscoped query sees every user's data merged together
-— filtering that afterwards would make one forgotten `FILTER` a cross-user data leak.
+`tdb2:unionDefaultGraph`, so an unscoped query sees every user's data merged together.
+Filtering that afterwards would make one forgotten `FILTER` a cross-user data leak.
 Measured on the running store: the same `COUNT` query returns 387 unscoped, 206 scoped
 to one collection, and 0 scoped to a graph the caller does not own.
 
@@ -148,17 +148,17 @@ to one collection, and 0 scoped to a graph the caller does not own.
 scope at every call site.
 
 Ownership itself is held in a separate **catalog graph** containing nothing but
-ownership edges — which solves an otherwise circular problem, since querying every
+ownership edges, which solves an otherwise circular problem, since querying every
 graph to discover which graphs you may query is exactly what authorization must not do.
 
 ### A trap worth recording
 
 A graph named through `default-graph-uri` becomes the request's *default* graph and is
 **not** also a named graph in that dataset. A query that both scopes this way and
-matches `GRAPH <g> { ... }` matches nothing — silently, with no error.
+matches `GRAPH <g> { ... }` matches nothing, silently, with no error.
 
 `DescribeAsync` did both. It returned zero triples, so the concept scheme's type triple
 was missing from the graph being validated, and every save failed SHACL validation with
-a message about concepts not belonging to a scheme — pointing at the wrong thing
+a message about concepts not belonging to a scheme, pointing at the wrong thing
 entirely. `DescribeScopingTests` pins the fix. No query in `semantic/queries/`
 uses a `GRAPH` clause.

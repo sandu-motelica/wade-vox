@@ -40,7 +40,7 @@ It is a two-person project for the Web Application Development (WADe) course, UA
 
 ## Current state
 
-The services, dashboard and extension are implemented, and the production configuration is ready and tested locally. **The deployment itself and the final deliverables (wiki, report, user guide, video) are not done.** Read `docs/deployment.md` before changing anything that runs in production.
+The services, dashboard and extension are implemented and deployed on an AWS server at <https://vox-wade.duckdns.org>. **The final deliverables (wiki, report, user guide, video) are not done.** Read `docs/deployment.md` before changing anything that runs in production.
 
 | Component | Path | Stack |
 |---|---|---|

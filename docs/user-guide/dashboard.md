@@ -2,6 +2,8 @@
 
 The dashboard is where you review, edit, link and publish the vocabulary captured with the [browser extension](extension-installation.md).
 
+VoX is deployed at <https://vox-wade.duckdns.org>. To use it, open that address and skip the next section.
+
 ## Start the services
 
 1. Create the configuration file from the repository root (first time only):

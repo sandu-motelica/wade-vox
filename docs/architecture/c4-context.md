@@ -1,11 +1,11 @@
-# C4 level 1 — System context
+# C4 level 1: System context
 
 VoX turns web pages a user is reading into a personal, multilingual vocabulary whose
 terms are linked to entities in public knowledge bases.
 
 ```mermaid
 C4Context
-  title VoX — System context
+  title VoX system context
 
   Person(student, "Student or researcher", "Reads technical documentation and articles in English and Romanian")
 
@@ -38,7 +38,7 @@ confirmation.
 
 The captured HTML is untrusted input. It is parsed inert, never executed, size-capped,
 and only short quotations are retained. The external knowledge bases are untrusted for
-availability — every call has a timeout, a retry budget and a cache, and an outage is
+availability: every call has a timeout, a retry budget and a cache, and an outage is
 reported to the user rather than disguised as an empty result.
 
 Personal data is kept out of the RDF domain graph by construction: users are

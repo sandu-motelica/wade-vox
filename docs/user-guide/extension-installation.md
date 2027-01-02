@@ -16,10 +16,10 @@ bash scripts/build-extension.sh
 
 The result is in `dist/extension`.
 
-For a deployed VoX, pass its address to the build. The API and the dashboard share one domain:
+For a deployed VoX, pass its address to the build. The API and the dashboard share one domain. For the project's server, <https://vox-wade.duckdns.org>:
 
 ```bash
-bash scripts/build-extension.sh --api-url=https://your-name.duckdns.org --dashboard-url=https://your-name.duckdns.org
+bash scripts/build-extension.sh --api-url=https://vox-wade.duckdns.org --dashboard-url=https://vox-wade.duckdns.org
 ```
 
 ## 3. Load it in Chrome
@@ -29,7 +29,7 @@ bash scripts/build-extension.sh --api-url=https://your-name.duckdns.org --dashbo
 3. Click **Load unpacked** and select the `dist/extension` folder.
 4. Pin VoX from the extensions menu, so that its icon stays visible.
 
-The extension appears as **VoX — Web Vocabulary Extractor**. If its card has an **Errors** button, open it to see the cause.
+The extension appears as **VoX - Web Vocabulary Extractor**. If its card has an **Errors** button, open it to see the cause.
 
 ## 4. Sign in and choose a collection
 

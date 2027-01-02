@@ -14,7 +14,7 @@ Source: [WADe project proposals](https://profs.info.uaic.ro/sabin.buraga/teach/c
 
 | ID | Requirement | Implementation | Status | Verification |
 |---|---|---|---|---|
-| V01 | Web browser tool, e.g. an extension | Chrome extension (Manifest V3) in `apps/extension/` | Partial: not yet tested as an installed extension | `check_extension.py`; [manual test](extension-manual-test.md) pending |
+| V01 | Web browser tool, e.g. an extension | Chrome extension (Manifest V3) in `apps/extension/` | Done | `check_extension.py`; main steps checked by hand on the [deployed server](testing.md#deployed-server); full [manual test](extension-manual-test.md) pending |
 | V02 | Extract vocabularies from HTML | AngleSharp parsing in the Core API, spaCy term extraction in the NLP service | Done | `HtmlParsingTests`, NLP tests, `evaluate_extraction.py` |
 | V03 | Multilingual vocabularies | English and Romanian SKOS labels with language tags, one preferred label per language | Done | NLP tests, SHACL shapes, queries `q02` and `q08` |
 | V04 | Associate terms with a knowledge model | Ranked Wikidata and DBpedia candidates, confirmed or rejected by the user, who can undo both; any other IRI entered manually; one link per source. Relations between terms, added by the user or suggested from the public taxonomy and from Wikidata | Done | `DisambiguationTests`, `TermManagementTests`, `RelationTests` |
@@ -33,11 +33,11 @@ Source: [WADe requirements and deliverables](https://profs.info.uaic.ro/sabin.bu
 | G03 | Application data described in RDF, based on existing models | Apache Jena Fuseki is the only data store; SKOS, Schema.org, Dublin Core and PROV-O, plus a small `vox:` vocabulary | Done | `RdfStoreIntegrationTests`, CI persistence check |
 | G04 | Data queried with SPARQL | 34 queries in `semantic/queries/` and 4 inference rules in `semantic/rules/` | Done | `check_queries.py`, `RdfStoreIntegrationTests` |
 | G05 | Valid HTML with schema.org and RDFa | Server-rendered pages for published concepts and collections | Done | `validate_linked_data.py` |
-| G06 | A generated URL for each resource of interest | `/id/{name}` for published concepts and collections and for public taxonomy topics, and `/vocab` for the ontology, as HTML+RDFa, Turtle, JSON-LD, RDF/XML or N-Triples; the dashboard shows the link | Done; public only after deployment | `LinkedDataAndReasoningTests`, `RetractionAndDereferencingTests`, `validate_linked_data.py` |
+| G06 | A generated URL for each resource of interest | `/id/{name}` for published concepts and collections and for public taxonomy topics, and `/vocab` for the ontology, as HTML+RDFa, Turtle, JSON-LD, RDF/XML or N-Triples; the dashboard shows the link | Done | `LinkedDataAndReasoningTests`, `RetractionAndDereferencingTests`, `validate_linked_data.py` |
 | G07 | Documented REST or GraphQL API | One OpenAPI 3.1 contract per REST service in `contracts/` | Partial: case studies missing | `ContractTests` in both services |
 | G08 | Current Web engineering practices | Automated tests, GitHub Actions, modular services | Partial: wiki and issue tracking not published | `.github/workflows/ci.yml` |
 | G09 | Open source and Creative Commons licenses | MIT for code, CC BY 4.0 for project data | Done | `LICENSE`, `DATA-LICENSE.md`, `THIRD-PARTY-NOTICES.md` |
-| G10 | Implemented and deployed solution | One Compose command starts everything on a server, with HTTPS and the initial data; see [deployment](deployment.md) | Partial: tested on a simulated server, not deployed | `check_production_config.py`, CI Compose job |
+| G10 | Implemented and deployed solution | Deployed on an AWS server at <https://vox-wade.duckdns.org>; one Compose command starts everything, with HTTPS and the initial data; see [deployment](deployment.md) | Done | [Deployed server](testing.md#deployed-server), `check_production_config.py`, CI Compose job |
 | G11 | Contributions stated by both members | To be written by the members in the wiki | Open | |
 
 ## Deliverables
@@ -50,7 +50,7 @@ Source: [WADe requirements and deliverables](https://profs.info.uaic.ro/sabin.bu
 | Technical report, Scholarly HTML, at least 10 A4 pages | Open | |
 | User guide, Scholarly HTML, at least 3 case studies | Open | Drafts in [user-guide/](user-guide/) |
 | Video demonstration, 5–7 minutes | Open | |
-| Deployed solution | Open | Follow the [deployment guide](deployment.md) |
+| Deployed solution | Done | <https://vox-wade.duckdns.org>; [deployment guide](deployment.md) |
 
 ## Bonuses
 

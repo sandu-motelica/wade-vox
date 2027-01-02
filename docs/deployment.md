@@ -1,6 +1,6 @@
 # Deploying VoX
 
-How to put VoX on a server with HTTPS, using Docker Compose. Sections 1 to 4 use the free plan of Amazon Web Services (AWS); the rest works on any Linux server with Docker. Prices and terms were read from the official pages on 2 January 2027; check them again before you start.
+How to put VoX on a server with HTTPS, using Docker Compose. Sections 1 to 4 use the free plan of Amazon Web Services (AWS); the rest works on any Linux server with Docker. Prices and terms were read from the official pages on 2 January 2027; check them again before you start. VoX is deployed this way at <https://vox-wade.duckdns.org>.
 
 ## What runs
 

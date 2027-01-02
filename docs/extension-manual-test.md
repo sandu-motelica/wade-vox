@@ -1,6 +1,6 @@
 # Manual test of the browser extension
 
-This procedure checks the extension installed in Chrome. **It has not been run yet.**
+This procedure checks the extension installed in Chrome. Its main steps (loading the extension, saving terms and publishing the collection) work against the deployed server. **The full procedure has not been run yet.**
 
 `tests/integration/check_extension.py` already checks the extension files, and `tests/integration/e2e_journeys.py` checks the API calls. This procedure covers the rest: installation, reading a real page, and communication between the parts of the extension.
 

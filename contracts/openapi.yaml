@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: VoX Core API
   version: 0.5.0
-  summary: Web Vocabulary Extractor — multilingual vocabularies from HTML, linked to knowledge models.
+  summary: Web Vocabulary Extractor for multilingual vocabularies from HTML, linked to knowledge models.
   description: |
     The API of the VoX Core service: accounts, collections, extraction, terms, entity
     linking, profiles, sharing, reasoning and Linked Data. Recommendations are served
@@ -27,7 +27,7 @@ info:
     - **Isolation** decides *what* that identity may read. Each
       collection lives in its own RDF named graph, and a request's reads are
       restricted to the graphs the caller owns by naming them as the SPARQL protocol's
-      `default-graph-uri` parameters — so the dataset a query runs against **is** the
+      `default-graph-uri` parameters, so the dataset a query runs against **is** the
       set of graphs that caller may read. The store's union default graph is never
       used for authorization.
 
@@ -49,10 +49,10 @@ servers:
   - url: http://127.0.0.1:8081
     description: Local development (docker compose; host port set by CORE_API_HOST_PORT)
   - url: https://{domain}
-    description: A deployment (docs/deployment.md)
+    description: A deployment (docs/deployment.md); the default is the project's server
     variables:
       domain:
-        default: your-name.duckdns.org
+        default: vox-wade.duckdns.org
 
 tags:
   - name: Extraction
@@ -193,7 +193,7 @@ paths:
       operationId: listCollections
       summary: The collections the caller owns.
       description: |
-        Ownership is resolved from the catalog graph alone — a dedicated graph holding
+        Ownership is resolved from the catalog graph alone, a dedicated graph holding
         nothing but ownership edges. This is the one query that runs before a scope is
         known, and it is itself scoped, to the catalog.
 
@@ -259,8 +259,8 @@ paths:
       operationId: deleteCollection
       summary: Deletes a collection and everything in it.
       description: |
-        Removes the collection's named graph — terms, mentions, relations, mappings and
-        derived triples — and its catalog entry, so a published collection stops
+        Removes the collection's named graph (terms, mentions, relations, mappings and
+        derived triples) and its catalog entry, so a published collection stops
         resolving. Both happen in one SPARQL update. It cannot be undone.
 
         The owner's profile is not part of the collection and is kept.
@@ -299,7 +299,7 @@ paths:
                   definitions:
                     - { value: An information repository structured as a graph of entities., language: en }
               rejected:
-                summary: Rejected — two English prefLabels
+                summary: Rejected, two English prefLabels
                 value:
                   prefLabels:
                     - { value: Ontology, language: en }
@@ -512,8 +512,8 @@ paths:
         separation is deliberate: nothing a page contains becomes vocabulary without
         someone choosing it.
 
-        The HTML is treated as untrusted throughout. It is parsed inert — no script
-        execution, no resource loading, no outbound request of any kind — and capped
+        The HTML is treated as untrusted throughout. It is parsed inert (no script
+        execution, no resource loading, no outbound request of any kind) and capped
         at 2,000,000 characters.
       requestBody:
         required: true
@@ -634,7 +634,7 @@ paths:
     get:
       tags: [Concepts]
       operationId: getUnmappedConcepts
-      summary: Concepts with no confirmed or manual mapping — the review queue.
+      summary: Concepts with no confirmed or manual mapping (the review queue).
       description: |
         Served by `q03-unmapped-concepts.rq`. A concept with only candidate or rejected
         mappings counts as unmapped, because a candidate is a proposal and not an
@@ -678,7 +678,7 @@ paths:
         Served by `q09-external-provenance.rq`. For every mapping it reports the target
         IRI, the knowledge source and its licence, how the mapping was produced, the
         confidence, the explanation shown to the user, when it was generated, and the
-        SKOS relation — which is present only for confirmed mappings.
+        SKOS relation, which is present only for confirmed mappings.
       parameters:
         - $ref: '#/components/parameters/CollectionId'
       responses:
@@ -761,7 +761,7 @@ paths:
             default: any
           description: |
             `mapped` means confirmed or manually entered. `rejected` finds terms whose
-            candidate a user refused — a record that is kept so the same wrong
+            candidate a user refused, a record that is kept so the same wrong
             candidate is not proposed again. An unknown value is a 400, never a
             silently unfiltered list.
         - name: limit
@@ -791,7 +791,7 @@ paths:
         Only the properties the request carries are replaced; everything else stored
         about the concept is kept. In particular its occurrences and any confirmed
         mapping survive, because they live on other subjects and an edit that rewrote
-        the whole resource would take them with it — a user renaming a term would
+        the whole resource would take them with it: a user renaming a term would
         silently lose a decision they had made.
 
         The result is validated against the SHACL model before it is written.
@@ -821,7 +821,7 @@ paths:
       summary: Deletes a concept with its occurrences and mappings, and retracts entailments.
       description: |
         The delete cascades. A plain subject delete would leave occurrence and mapping
-        resources whose subject no longer exists — orphans that violate no SHACL shape
+        resources whose subject no longer exists, orphans that violate no SHACL shape
         and so would never be caught, but which surface in exports as dangling
         references.
 
@@ -829,8 +829,8 @@ paths:
         delete that always succeeds cannot tell a user they removed the wrong thing.
 
         The delete also retracts every entailment in the collection. A deletion can
-        invalidate entailments that do not mention the deleted concept — removing the
-        middle of a hierarchy falsifies every transitive edge through it — and an
+        invalidate entailments that do not mention the deleted concept (removing the
+        middle of a hierarchy falsifies every transitive edge through it), and an
         entailment whose premise is gone is a false statement rather than a stale one.
         Identifying only the affected ones would mean tracking what each derived triple
         was derived from; retracting all of them and marking the collection for
@@ -948,7 +948,7 @@ paths:
 
         A confirmed or manual mapping also gets `skos:exactMatch` on the concept, so a
         plain SKOS consumer that knows nothing about the VoX vocabulary still sees the
-        alignment. A rejection does not — the point is that this term is *not* that
+        alignment. A rejection does not: the point is that this term is *not* that
         entity. Only confirmed and manual mappings appear in an export.
 
         Deciding again about the same concept and target supersedes the earlier
@@ -1595,7 +1595,7 @@ components:
 
         The token's subject is the account's pseudonymous identifier, e.g.
         `student-01`. An identifier containing `@` is refused at registration, so an
-        email address — personal data — cannot become an account name by accident.
+        email address (personal data) cannot become an account name by accident.
 
         The identifier is hashed into an opaque resource IRI before anything is
         stored; it never appears in the RDF domain graph, and the SHACL `PersonShape`
@@ -1635,7 +1635,7 @@ components:
   responses:
     Unauthenticated:
       description: |
-        No bearer token was presented, or the token was rejected — a bad signature, a
+        No bearer token was presented, or the token was rejected: a bad signature, a
         wrong issuer or audience, an expired lifetime, or a malformed token.
 
         A rejected token and a missing one give the same answer, and so do a wrong
@@ -2128,7 +2128,7 @@ components:
           type: string
           format: uri
           description: |
-            The page the capture came from. Required — provenance is not optional —
+            The page the capture came from. Required (provenance is not optional)
             and restricted to http and https.
         language:
           type: [string, 'null']
@@ -2192,7 +2192,7 @@ components:
       properties:
         label:
           type: string
-          description: The surface form the page used most often — what a reader recognises.
+          description: The surface form the page used most often, which is what a reader recognises.
           example: limbaj de programare
         lemma:
           type: string
@@ -2215,8 +2215,8 @@ components:
           type: object
           additionalProperties: { type: number }
           description: |
-            The five signals behind the score — frequency, position, structure,
-            specificity, distribution — each in [0,1]. Reported so a user who
+            The five signals behind the score (frequency, position, structure,
+            specificity, distribution), each in [0,1]. Reported so a user who
             disagrees with a score can see which signal caused it.
         explanation:
           type: string
@@ -2633,7 +2633,7 @@ components:
           type: string
           description: |
             The centre concept's label, resolved in the requested language where it has
-            one and in another language where it does not — the client should not have
+            one and in another language where it does not. The client should not have
             to resolve it, because the label language it is holding may not be the one
             it asked this endpoint for. Falls back to the IRI for a concept with no
             label at all, which SHACL does not permit but a hand-loaded graph may hold.

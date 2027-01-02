@@ -14,7 +14,7 @@ Linked Data rather than a private database that happens to use RDF.
 In a deployment the base is `https://{VOX_DOMAIN}/`, the root of the domain set in `.env`.
 It is fixed once: a later change would leave the existing identifiers behind. In
 development it is `https://example.org/vox/`, because `example.org` is IANA-reserved for
-documentation — it is a placeholder that is honest about being one, rather than a domain we
+documentation. It is a placeholder that is honest about being one, rather than a domain we
 do not own. Outside development the Core API refuses to start with such a base, and with any
 base that is not the root of an `https` origin.
 
@@ -35,8 +35,8 @@ A local name is a type prefix plus a random 128-bit value: `concept-9f2c…`. It
 encodes a label.
 
 This is deliberate. If an identifier contained the label, renaming a concept would
-either change its identity — breaking every reference and every export already
-published — or leave a misleading identifier behind. Opaque identifiers mean a label
+either change its identity (breaking every reference and every export already
+published) or leave a misleading identifier behind. Opaque identifiers mean a label
 is data, and data can be corrected.
 
 ## Deterministic identifiers where identity comes from the input

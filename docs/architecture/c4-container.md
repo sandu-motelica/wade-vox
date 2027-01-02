@@ -1,8 +1,8 @@
-# C4 level 2 — Containers
+# C4 level 2: Containers
 
 ```mermaid
 C4Container
-  title VoX — Containers
+  title VoX containers
 
   Person(student, "Student or researcher")
 
@@ -42,7 +42,7 @@ graph-store property at all, and no code path that could use one. The service ha
 nowhere to write to.
 
 **The dashboard calls the recommender directly, not through the Core API.** With the
-Core API as a proxy, the services would not be independently deployable — the
+Core API as a proxy, the services would not be independently deployable: the
 recommender would be unreachable whenever the Core API was down, and the Core API would need to know its
 address, its contract and its failure modes. Both services verify the same token, so
 the browser can hold one credential and talk to each of them. The Core API does not
@@ -86,7 +86,7 @@ The authorization boundary below answers "which graphs may this caller read". Th
 a second, independent question: "which graphs may *anyone* read".
 
 A collection is published by an explicit owner decision, recorded as a
-`vox:visibility` statement in the **catalog graph**, beside the ownership edge — never
+`vox:visibility` statement in the **catalog graph**, beside the ownership edge, never
 in the collection's own graph. A collection must not be able to assert that it is
 public, because that assertion is the fact publication is decided on.
 
@@ -98,12 +98,12 @@ identifier stops resolving when the version changes.
 
 What they disclose is constrained three times over, each layer independently sufficient:
 
-1. **Scope** — the dataset contains only the graphs of published collections.
-2. **Query** — `q22-public-concept-description` and `q24-public-collection-description`
+1. **Scope**: the dataset contains only the graphs of published collections.
+2. **Query**: `q22-public-concept-description` and `q24-public-collection-description`
    are CONSTRUCTs with an allow-list of predicates, so a triple nobody listed cannot
    escape even from a graph in scope. The owner's export uses a separate query,
    `q10-export-collection`, which also carries the captured pages and is never public.
-3. **Record shape** — `PublicResource`, used for concept pages, has no field for an owner,
+3. **Record shape**: `PublicResource`, used for concept pages, has no field for an owner,
    an interaction or a preference, so there is nothing for a renderer to print by accident.
 
 Withdrawal deletes the visibility statement. The URL stops resolving; the data is
@@ -117,7 +117,7 @@ through SPARQL CONSTRUCT rules read from `semantic/rules/`.
 There is no Fuseki dataset reasoner in the stack, and that is a security decision
 rather than a performance one. A dataset-level reasoner operates over the union default
 graph, so it could entail a triple inside one user's collection from another user's
-data — making inference a disclosure channel between accounts, underneath the
+data, making inference a disclosure channel between accounts, underneath the
 authorization boundary that the rest of this document describes. Reasoning per graph
 cannot do that, because a rule never sees two users' data at once.
 
@@ -130,7 +130,7 @@ assertion is an inference nobody can audit.
 
 Each collection lives in its own RDF named graph. The Core API restricts a request's
 reads to the graphs the caller owns by naming them as the SPARQL protocol's
-`default-graph-uri` parameters — so the dataset a query runs against *is* the set of
+`default-graph-uri` parameters, so the dataset a query runs against *is* the set of
 graphs that caller may read. The store's union default graph, which merges every
 user's data, is never used for authorization.
 
@@ -139,7 +139,7 @@ receives text blocks and returns terms.
 
 The recommendation service resolves the caller's collections the same way, from the same
 `q11` query, and reads them only as evidence of interest. Every candidate comes from a
-shared public taxonomy that belongs to no user — never from the union of every graph in
+shared public taxonomy that belongs to no user, never from the union of every graph in
 the store. This is tested by `A_saved_term_brings_new_neighbours_to_its_owner_only`.
 
 The two services differ deliberately in where they get the owner IRI. The Core API
@@ -167,7 +167,7 @@ scope, and it cannot become one: a scope is built from the collections a user ow
 so there is no request that names it and no user-influenced query that reads it.
 
 A second shape, `voxsh:NoCredentialsOnAPersonShape`, refuses a password hash on a
-`schema:Person` — the resource that *does* live in a readable graph. The separation is
+`schema:Person`, the resource that *does* live in a readable graph. The separation is
 therefore enforced by the model, not only by the code that writes it.
 
 ```

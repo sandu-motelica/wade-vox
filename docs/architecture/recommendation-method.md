@@ -2,8 +2,8 @@
 
 Referenced from `Recommendation/Scorers.cs`, from `HybridRanker.cs` and from the
 public `GET /api/v1/recommendations/method` endpoint. It records what the ranking
-does, which parts come from the paper the course recommends, and — at least as
-importantly — where it departs from that paper and why.
+does, which parts come from the paper the course recommends, and (at least as
+importantly) where it departs from that paper and why.
 
 ## The paper
 
@@ -19,7 +19,7 @@ factors:
 |---|---|
 | Tag **popularity** | how many resources carry the tag, over the total number of resources |
 | Tag **representativeness** | the term frequency of the tag's word inside the document |
-| User–tag **affinity** | `card{r : (u,t,r) ∈ R} / card{t : (t,u) ∈ Ru}` — the share of a user's tagging activity that involves this tag |
+| User–tag **affinity** | `card{r : (u,t,r) ∈ R} / card{t : (t,u) ∈ Ru}`, the share of a user's tagging activity that involves this tag |
 
 Their document score is `Ds = Σ weight(Tag_i) · Σ representativeness(Tag_i)`, and
 their similarity between two documents is
@@ -85,7 +85,7 @@ Popularity(f) = (number of candidate concepts carrying f) / (total candidates)
 ```
 
 **Representativeness**, substituted. The paper counts how often a tag's term occurs
-in the document body. A SKOS concept has no body to count in — it has a label and a
+in the document body. A SKOS concept has no body to count in: it has a label and a
 short definition. The substitution is a uniform share:
 
 ```
@@ -105,7 +105,7 @@ Vector(c)[f] = Representativeness(c, f) × (0.5 + 0.5 × Popularity(f))
 
 The `0.5 +` is a floor, and it is deliberate. Without it, a feature that no other
 concept carries has popularity 0 and annihilates the term, so a concept that is
-*entirely distinctive* scores zero against everything — the opposite of what a
+*entirely distinctive* scores zero against everything, the opposite of what a
 recommender should do with it.
 
 **Affinity**, kept as a quantity but moved. Defined as in the paper (the share of the
@@ -126,7 +126,7 @@ profile score; a user with history gets affinity as a third contribution.
 ### 2. A signal with no evidence is renormalised away, not counted as zero
 
 If a user has declared no preferences, the profile signal is not scored 0 and
-averaged in — its weight is removed and the remaining weights are rescaled to sum
+averaged in. Its weight is removed and the remaining weights are rescaled to sum
 to 1.
 
 Counting it as zero would cap a new user's best possible score at the share of the
@@ -172,7 +172,7 @@ A dismissed concept is **removed** from the result, not ranked lower. A recommen
 that keeps offering something a person explicitly refused reads as not listening, and
 no weighting makes that acceptable.
 
-Everything a user has engaged with is suppressed, for a related reason — and for one
+Everything a user has engaged with is suppressed, for a related reason, and for one
 concrete defect: a liked concept is maximally similar to itself, so before this was
 fixed it came back at the top of its own recommendation list. Suppression is not
 forgetting: the interaction still counts as evidence for everything else.
@@ -209,8 +209,8 @@ topic, because every concept in it matches equally well.
 The paper offers a related idea that supports this: it treats a tag as representing a
 user's preference only when its frequency reaches 70% of that user's most frequent
 tag, and otherwise concludes the user has no clear preference. The mechanism differs;
-the principle — that having no usable signal is a state worth naming rather than
-papering over — is the same.
+the principle (that having no usable signal is a state worth naming rather than
+papering over) is the same.
 
 ## What this is not
 
@@ -220,7 +220,7 @@ VoX does not have. What is taken is its formulation of popularity,
 representativeness and affinity, and its argument that a bare cosine over tag vectors
 under-performs without them.
 
-No offline accuracy evaluation has been run — there is no ground-truth set of "correct"
+No offline accuracy evaluation has been run: there is no ground-truth set of "correct"
 recommendations for this vocabulary, and inventing one would produce a number that
 measures nothing. The evidence is behavioural instead, checked by
 `tests/integration/recommendation_e2e.py`: different profiles get different results,

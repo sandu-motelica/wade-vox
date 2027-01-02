@@ -1,102 +1,89 @@
-# VoX — Web Vocabulary Extractor
+# VoX: Web Vocabulary Extractor
 
-Turn the pages you read into a personal, multilingual vocabulary whose terms are
-linked to real entities in public knowledge bases.
+VoX is our project for the Web Application Development (WADe) course at the Faculty of Computer Science, Alexandru Ioan Cuza University of Iași (2026-2027).
 
-Developed for the **Web Application Development (WADe)** course at the Faculty of
-Computer Science, Alexandru Ioan Cuza University of Iași, 2026–2027.
+While you read a web page in English or Romanian, VoX picks out the important terms, helps you link them to Wikidata and DBpedia, and saves them as RDF. You can then search your vocabulary, publish it as Linked Data and get suggestions of related concepts.
 
-## What it does
+**Online:** <https://vox-wade.duckdns.org>
 
-You are reading documentation about the Semantic Web. VoX extracts the terms that
-matter — "knowledge graph", "linked data", "interogare SPARQL" — identifies the
-language, proposes matching entities from Wikidata and DBpedia with a reason for each
-suggestion, and lets you confirm or reject them. The result is stored as RDF, queried
-with SPARQL, and can be exported or shared as Linked Data.
+VoX is deployed on AWS, with HTTPS. Open the link, create an account and start your vocabulary.
 
-A term is not the same thing as the entity it denotes. VoX never asserts that it is:
-a proposed match is a candidate until a person confirms it.
+## What you can do
 
-## Status
+- Extract terms from a whole page or from a selected part, with our Chrome extension.
+- Keep the terms you choose in your own collections.
+- Link a term to an entity from Wikidata or DBpedia. VoX explains each suggestion, and a link counts only after you confirm it.
+- Add relations between terms, or accept the ones suggested from our taxonomy and from Wikidata.
+- Search, edit and delete terms, and export a collection as Turtle, JSON-LD, RDF/XML or N-Triples.
+- Publish a collection. Each concept then has a public address, which returns an HTML page with RDFa or the RDF data.
+- Get recommended concepts based on your interests and saved terms, each with the reason for it.
+- Use the interface in English or Romanian.
 
-**The system runs with Docker Compose, locally or on a server; it is not deployed yet.** The
-semantic foundation works end to end: RDF is stored persistently in Apache Jena Fuseki, SHACL
-validates writes, 34 SPARQL queries drive real endpoints, four SKOS
-reasoning rules derive what the data already entails, and entity linking against
-Wikidata and DBpedia is live and reviewable.
+## How it is built
 
-What runs today: a Chrome MV3 extension that captures a page or a selection, a
-FastAPI/spaCy service that extracts multi-word terms in English and Romanian, a Core
-API with password authentication and per-user named-graph isolation, a separate
-read-only recommendation microservice that ranks concepts from semantic structure,
-declared interests and recorded behaviour and explains every score it gives, and a
-React dashboard for searching, editing, linking and discovering vocabulary.
+VoX is made of a few services, each in its own Docker container.
 
-A collection can be published by its owner, after
-which every concept in it is dereferenceable at `/id/concept/{id}` to anyone, with no
-sign-in, as HTML+RDFa, Turtle, JSON-LD, RDF/XML or N-Triples from the same identifier. The
-collection's own address serves the whole vocabulary in the same formats. Withdrawing
-publication stops the URL resolving and touches no data. What a published page
-discloses is constrained three times over — scope, a CONSTRUCT allow-list, and a record
-type with no field for an owner, an interaction or a preference.
+| Part | What it does | Made with | Folder |
+|---|---|---|---|
+| Browser extension | Reads the page when you ask | Chrome Manifest V3, plain JavaScript | `apps/extension` |
+| Dashboard | Where you manage your vocabulary | React, TypeScript, Vite | `apps/web` |
+| Core API | Main REST API, the only service that writes data | ASP.NET Core 10, dotNetRDF, AngleSharp | `services/core-api` |
+| NLP service | Finds terms in text | Python 3.12, FastAPI, spaCy | `services/nlp` |
+| Recommendation API | Suggests concepts, only reads data | ASP.NET Core 10 | `services/recommendation-api` |
+| Triple store | Keeps the data | Apache Jena Fuseki 6.1.0 (TDB2) | `infra/fuseki` |
+| Reverse proxy | HTTPS on the server | Caddy | `infra/caddy` |
 
-SKOS reasoning is materialized per collection graph, never dataset-wide, so inference
-cannot become a disclosure channel between accounts, and stale inferences are refreshed
-automatically. An interactive knowledge-graph view draws derived edges differently from
-asserted ones. The dashboard and the extension are available in **English and Romanian**,
-and search ignores diacritics. Rate limiting, backup and restore scripts, and a
-production configuration with automatic HTTPS are also included.
+The folder `semantic/` holds the Semantic Web part: our ontology, the SHACL shapes, the SPARQL queries, the inference rules and the initial data. The REST APIs are described with OpenAPI 3.1 in `contracts/`.
 
-**Not done yet:** the deployment itself, the wiki, the technical report, the final user guide and
-the video. The extension has not yet been validated as an installed extension in Chrome.
+## Main decisions
 
-**360 automated tests passed** in the last recorded run, along with the integration
-and security checks described in [`docs/testing.md`](docs/testing.md). Extraction quality is measured against a
-small hand-annotated evaluation set; `tests/fixtures/evaluation/ANNOTATION-GUIDE.md` says
-what that measurement is and is not worth.
+- **RDF is our only database.** We have no SQL database.
+- **We reuse known vocabularies:** SKOS, Schema.org, Dublin Core and PROV-O. We add a `vox:` term only when none of them fits.
+- **Features are built on SPARQL.** The 34 queries are separate files in `semantic/queries/`.
+- **Simple reasoning.** Four rules in `semantic/rules/` add facts that follow from the data, for example the inverse of a broader relation. Derived facts are kept apart from the ones you entered.
+- **Data is checked with SHACL** before it is saved.
+- **Each collection has its own named graph**, so one user cannot read another user's data.
 
-See [`docs/requirements.md`](docs/requirements.md) for the status of each requirement.
+## Run it on your computer
 
-## Running it
+You need Docker with Docker Compose, and Node.js 22 for the dashboard. On Windows, run the commands in Git Bash.
 
-Requires Docker and Docker Compose.
+1. Create the configuration file and a signing key:
 
-```bash
-cp .env.example .env
-```
+   ```bash
+   cp .env.example .env
+   openssl rand -base64 48
+   ```
 
-Then set a signing key in `.env`. **The API refuses to start without one** — a default
-key committed to a repository would let anyone who has read it mint a token for any
-account, which is worse than having no authentication, because it looks like security.
+   Put the generated key in `.env` as `VOX_AUTH_SIGNING_KEY`. The API does not start without it.
 
-```bash
-openssl rand -base64 48       # paste as VOX_AUTH_SIGNING_KEY in .env
-docker compose up -d          # also loads the ontology, the public taxonomy and demo data
-```
+2. Start the services. This also loads the ontology, the public taxonomy and a demo collection:
 
-The dashboard and the extension are separate:
+   ```bash
+   docker compose up -d
+   curl http://127.0.0.1:8081/health
+   curl http://127.0.0.1:8082/health
+   ```
 
-```bash
-cd apps/web && npm install && npm run dev     # http://127.0.0.1:5173
-bash scripts/build-extension.sh               # then Load unpacked from dist/extension
-```
+3. Build the extension, then open `chrome://extensions`, turn on **Developer mode** and load `dist/extension` with **Load unpacked**:
 
-Guides: [`docs/user-guide/dashboard.md`](docs/user-guide/dashboard.md) and
-[`docs/user-guide/extension-installation.md`](docs/user-guide/extension-installation.md).
+   ```bash
+   bash scripts/build-extension.sh
+   ```
 
-To run VoX on a server, with HTTPS and the dashboard included, follow
-[`docs/deployment.md`](docs/deployment.md). It needs only Docker, Git and a domain.
+4. Start the dashboard and open <http://127.0.0.1:5173>:
 
-Then:
+   ```bash
+   cd apps/web
+   npm install
+   npm run dev
+   ```
 
-```bash
-curl http://127.0.0.1:8081/health
-curl http://127.0.0.1:8082/health
-curl http://127.0.0.1:8082/api/v1/recommendations/method
-```
+More details are in the guides for the [dashboard](docs/user-guide/dashboard.md) and the [extension](docs/user-guide/extension-installation.md).
 
-Everything else needs an account. Register one, then create a collection with one
-concept and read it back:
+## Try the API
+
+This example creates an account and a collection with one concept, then downloads the collection as Turtle:
 
 ```bash
 API=http://127.0.0.1:8081/api/v1
@@ -110,81 +97,62 @@ ID=$(curl -s -X POST "$API/collections" -H "$AUTH" -H 'Content-Type: application
 curl -X POST "$API/collections/$ID/concepts" -H "$AUTH" -H 'Content-Type: application/json' \
   -d '{"prefLabels":[{"value":"Semantic Web","language":"en"},{"value":"Web semantic","language":"ro"}]}'
 
-curl -H "$AUTH" "$API/collections/$ID/terms?lang=ro"
-curl -H "$AUTH" "$API/candidates?term=knowledge%20graph&lang=en"
 curl -H "$AUTH" "$API/collections/$ID/export?format=turtle"
 ```
 
-The last of those returns the collection as Turtle; `format=jsonld`, `ntriples` and
-`rdfxml` also work.
+All the routes are in [`contracts/`](contracts/).
 
-### Tests
+## Run it on a server
+
+The [deployment guide](docs/deployment.md) shows how we put VoX on AWS. The server needs Git, Docker and a domain name. You set three values in `.env` and run `docker compose up -d --build`, and Caddy gets the HTTPS certificate by itself.
+
+## Tests
+
+Latest results, from 2 January 2027:
+
+| Tests | Result |
+|---|---|
+| Core API | 267 passed |
+| Recommendation API | 36 passed |
+| NLP service | 57 passed |
+| User journeys over HTTP | 95 checks passed |
+| Security probes | 90 passed |
+| Linked Data checks | 78 passed |
+
+To run the .NET tests and the checks that need running services:
 
 ```bash
-# Everything that needs running services, on a separate stack that is removed afterwards.
-# Needs Docker and Python 3, and leaves the development data untouched.
 bash scripts/run-tests.sh
-
-# Semantic assets, without needing Docker:
-python -m venv .venv-tools && ./.venv-tools/Scripts/pip install pyshacl==0.40.2
-./.venv-tools/Scripts/python tests/integration/check_queries.py
-./.venv-tools/Scripts/python -m pyshacl -s semantic/shapes/vox-shapes.ttl \
-    -df turtle -sf turtle -a semantic/seed/demo-collection.ttl
 ```
 
-## Layout
+It needs Docker and Python 3. It uses a separate set of containers, so your own data is not touched. GitHub Actions also runs the tests on every push to `main`. The other results, including performance and extraction quality, are in [testing](docs/testing.md).
 
-```
-semantic/      the heart of the project
-  ontology/      the VoX vocabulary — only terms SKOS and friends do not already have
-  shapes/        SHACL shapes, enforced before every write
-  queries/       34 versioned SPARQL queries, each with its expected result
-  rules/         four SKOS/RDFS inference rules as SPARQL CONSTRUCTs, each citing its authority
-  seed/          demo collection and the shared public taxonomy, with verified QIDs
-services/
-  core-api/            ASP.NET Core 10 + dotNetRDF. The only writer to the graph
-  nlp/                 FastAPI + spaCy. Receives text, returns terms; never sees the store
-  recommendation-api/  ASP.NET Core 10. Ranks and explains; has no way to write
-apps/
-  extension/     Chrome MV3: captures the active page or the current selection
-  web/           React + TypeScript dashboard: search, edit, link, review, discover
-infra/
-  fuseki/        Apache Jena Fuseki 6.1.0 on TDB2, built from the official distribution
-  caddy/         HTTPS and the reverse proxy of a deployment
-contracts/       OpenAPI 3.1 descriptions of what is actually implemented --
-                 one per independently deployable service
-tests/
-  fixtures/evaluation/   hand-annotated gold set for extraction quality
-  integration/           query checks, the extraction evaluation harness, and the
-                         recommendation end-to-end script
-docs/            requirements, testing, architecture, deployment, user guides
-```
+## What is still missing
 
-## Design commitments
+- The project wiki, the technical report, the final user guide and the video.
+- Component and sequence diagrams, and API case studies.
+- The full [manual test](docs/extension-manual-test.md) of the extension.
+- Term explanations are only in English.
+- Collections cannot be renamed.
+- The extension is not in the Chrome Web Store.
 
-- **RDF is the source of truth**, not an export format. Data survives container
-  destruction, and CI checks it.
-- **SPARQL drives features.** Every read endpoint is served by a file in
-  `semantic/queries/`, not by a hand-rolled query in a controller.
-- **One writer.** Only the Core API holds the SPARQL Update endpoint; other services
-  are configured with the query endpoint alone.
-- **Nothing is asserted without evidence.** Every external identifier in this
-  repository was verified against the live endpoint; none was invented.
-- **Outages are reported, not disguised.** A knowledge base that times out is shown as
-  unavailable, never as "no results".
-- **Personal data stays out of the graph** — enforced by SHACL, not by convention.
+The status of every requirement is in [requirements](docs/requirements.md).
 
-## Licensing
+## Documentation
 
-Code is MIT (`LICENSE`). Project-originated data — the vocabulary, shapes, queries and
-seed — is CC BY 4.0 (`DATA-LICENSE.md`). Third-party data keeps its own licence;
-Wikidata is CC0, DBpedia is CC BY-SA and its abstracts are stored only as short
-attributed quotations. See `THIRD-PARTY-NOTICES.md`.
+- [Requirements and their status](docs/requirements.md)
+- [Testing](docs/testing.md)
+- [Deployment](docs/deployment.md)
+- User guides: [dashboard](docs/user-guide/dashboard.md), [extension](docs/user-guide/extension-installation.md), [recommendations](docs/user-guide/recommendations.md)
+- Architecture: [context](docs/architecture/c4-context.md), [containers](docs/architecture/c4-container.md), [URI policy](docs/architecture/uri-policy.md), [extraction flow](docs/architecture/extraction-flow.md), [recommendation method](docs/architecture/recommendation-method.md), [design decisions](docs/architecture/design-decisions.md)
+
+## License
+
+The code is under the MIT license (`LICENSE`). Our data (ontology, shapes, queries and initial data) is under CC BY 4.0 (`DATA-LICENSE.md`). The public taxonomy is based on the [Computer Science Ontology](https://cso.kmi.open.ac.uk) (CC BY 4.0). Wikidata data is CC0 and DBpedia data is CC BY-SA. See `THIRD-PARTY-NOTICES.md` for the full list.
 
 ## Team
 
-- **Motelica Sandu** — MISS22
-- **Avram Tudor-Nicolae** — MISS21
+- **Motelica Sandu**, MISS22
+- **Avram Tudor-Nicolae**, MISS21
 
-Individual contributions will be recorded in the project wiki, written by the members
-themselves.
+Each of us will describe their own contribution in the project wiki.

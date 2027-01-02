@@ -1,6 +1,6 @@
 # Testing
 
-What is tested, how to run it, and the latest recorded results. All results are from 2 January 2027, on one development machine with all services in Docker.
+What is tested, how to run it, and the latest recorded results. All results are from 2 January 2027. Unless a section says otherwise, they come from one development machine with all services in Docker.
 
 ## Automated tests
 
@@ -37,7 +37,7 @@ The scripts are in `tests/integration/`. Run them from the repository root.
 
 `check_queries.py` needs `rdflib`, installed with `pip install pyshacl==0.40.2`. `validate_linked_data.py` also needs `pyRdfa3` and `html5lib`.
 
-The ontology and both seed graphs conform to the SHACL shapes, and both OpenAPI contracts are valid. GitHub Actions runs the automated tests, the SHACL and contract validation, `check_queries.py`, a full Docker Compose start, `check_routes.py`, `check_production_config.py`, and `validate_linked_data.py` over HTTPS on the production configuration.
+The ontology and both seed graphs conform to the SHACL shapes, and both OpenAPI contracts are valid. GitHub Actions runs the automated tests, the SHACL and contract validation, `check_queries.py`, a full Docker Compose start, `check_routes.py`, `check_production_config.py`, and `validate_linked_data.py` over HTTPS on the production configuration. The workflow [passed on GitHub](https://github.com/sandu-motelica/wade-vox/actions/runs/53282626208) for commit `ebedad5`.
 
 ## Extraction quality
 
@@ -91,10 +91,22 @@ Tested on a simulated server: an empty Linux container with 2 CPUs, 4 GB of memo
 
 Memory use is in the [deployment guide](deployment.md#server-size).
 
+## Deployed server
+
+VoX is deployed at <https://vox-wade.duckdns.org>, on an AWS server with Ubuntu 24.04.
+
+| Check | Result |
+|---|---|
+| Dashboard, `/health`, `/rec/health` and `/vocab` over HTTPS | 200, trusted certificate |
+| The same address over HTTP | Redirects to HTTPS |
+| Triple store and NLP service | Reachable; 8,193 triples and 717 public concepts at the first start |
+| Identifiers | Use the domain |
+| Internal ports | Closed |
+| Account, collection, saving terms with the extension, publication and public link, by hand in the browser | Worked |
+
 ## Not verified yet
 
-- The deployment on a real server, with a real domain and a Let's Encrypt certificate.
-- The extension installed in Chrome: follow the [manual test](extension-manual-test.md).
+- The full [manual test](extension-manual-test.md) of the extension.
 - Layout on a physical phone or tablet. Widths of 390, 768 and 1280 px were checked in browser frames.
-- HTML with the W3C validator, and structured data with the Schema Markup Validator. Both need a public address.
+- HTML with the W3C validator, and structured data with the Schema Markup Validator.
 - The accuracy of recommendations. There is no reference set of correct recommendations.
