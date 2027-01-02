@@ -34,21 +34,21 @@ Source: [WADe requirements and deliverables](https://profs.info.uaic.ro/sabin.bu
 | G04 | Data queried with SPARQL | 34 queries in `semantic/queries/` and 4 inference rules in `semantic/rules/` | Done | `check_queries.py`, `RdfStoreIntegrationTests` |
 | G05 | Valid HTML with schema.org and RDFa | Server-rendered pages for published concepts and collections | Done | `validate_linked_data.py` |
 | G06 | A generated URL for each resource of interest | `/id/{name}` for published concepts and collections and for public taxonomy topics, and `/vocab` for the ontology, as HTML+RDFa, Turtle, JSON-LD, RDF/XML or N-Triples; the dashboard shows the link | Done | `LinkedDataAndReasoningTests`, `RetractionAndDereferencingTests`, `validate_linked_data.py` |
-| G07 | Documented REST or GraphQL API | One OpenAPI 3.1 contract per REST service in `contracts/` | Partial: case studies missing | `ContractTests` in both services |
-| G08 | Current Web engineering practices | Automated tests, GitHub Actions, modular services | Partial: wiki and issue tracking not published | `.github/workflows/ci.yml` |
+| G07 | Documented REST or GraphQL API | One OpenAPI 3.1 contract per REST service in `contracts/` | Done | `ContractTests` in both services; [case studies](api-case-studies.md) |
+| G08 | Current Web engineering practices | Automated tests, GitHub Actions, modular services | Partial: wiki not published, no issue tracking | `.github/workflows/ci.yml` |
 | G09 | Open source and Creative Commons licenses | MIT for code, CC BY 4.0 for project data | Done | `LICENSE`, `DATA-LICENSE.md`, `THIRD-PARTY-NOTICES.md` |
 | G10 | Implemented and deployed solution | Deployed on an AWS server at <https://vox-wade.duckdns.org>; one Compose command starts everything, with HTTPS and the initial data; see [deployment](deployment.md) | Done | [Deployed server](testing.md#deployed-server), `check_production_config.py`, CI Compose job |
-| G11 | Contributions stated by both members | To be written by the members in the wiki | Open | |
+| G11 | Contributions stated by both members | To be written by the members in [wiki/Contributions.md](wiki/Contributions.md) | Open | |
 
 ## Deliverables
 
 | Deliverable | Status | Location or remaining work |
 |---|---|---|
-| Public wiki in English, with the required tags | Open | |
-| Architecture and design | Partial | [architecture/](architecture/); component and sequence diagrams missing |
-| API description with examples and case studies | Partial | [contracts/](../contracts/); case studies missing |
-| Technical report, Scholarly HTML, at least 10 A4 pages | Open | |
-| User guide, Scholarly HTML, at least 3 case studies | Open | Drafts in [user-guide/](user-guide/) |
+| Public wiki in English, with the required tags | Partial | Pages written in [wiki/](wiki/); to be published on GitHub |
+| Architecture and design | Done | [architecture/](architecture/): context, container, component and sequence diagrams |
+| API description with examples and case studies | Done | [contracts/](../contracts/), [API case studies](api-case-studies.md) |
+| Technical report, Scholarly HTML, at least 10 A4 pages | Partial | [Written](technical-report/index.html), 28 pages; to be published with GitHub Pages |
+| User guide, Scholarly HTML, at least 3 case studies | Partial | [Written](user-guide/index.html), 3 case studies; to be published with GitHub Pages |
 | Video demonstration, 5–7 minutes | Open | |
 | Deployed solution | Done | <https://vox-wade.duckdns.org>; [deployment guide](deployment.md) |
 

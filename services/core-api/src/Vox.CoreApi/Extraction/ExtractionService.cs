@@ -1,3 +1,4 @@
+using System.Text;
 using VDS.RDF;
 using Vox.CoreApi.Models;
 using Vox.CoreApi.Rdf;
@@ -179,10 +180,14 @@ public sealed class ExtractionService
                 // Derived from what the occurrence *is*, not minted fresh, so saving
                 // the same extraction twice writes the same resource instead of a
                 // duplicate. The context is part of the key because one term legitimately
-                // occurs in several sentences of one page.
+                // occurs in several sentences of one page, and the surface form because one
+                // sentence can spell it in two ways ("Fortran" and "FORTRAN"). Encoded, because
+                // VoxUri.Deterministic ignores case and would merge exactly those two.
+                var textKey = Convert.ToHexString(
+                    Encoding.UTF8.GetBytes($"{context.SurfaceForm}|{context.Context}"));
                 var occurrenceUri = _vocabulary.Id(VoxUri.Deterministic(
                     VoxUri.OccurrencePrefix,
-                    $"{conceptUri.AbsoluteUri}|{pageUri.AbsoluteUri}|{context.Context}"));
+                    $"{conceptUri.AbsoluteUri}|{pageUri.AbsoluteUri}|{textKey}"));
                 var occurrence = graph.CreateUriNode(occurrenceUri);
 
                 graph.Assert(occurrence, a, graph.CreateUriNode(_vocabulary.TermOccurrence));
@@ -216,16 +221,17 @@ public sealed class ExtractionService
 
         // Merge the collection's own description, or the shapes judge the scheme on
         // triples this payload never claimed to carry.
-        // What this page contributed before is replaced, not added to. Re-extracting an
-        // article after the parser improved should correct the collection, not double it.
-        await _store.DeleteOccurrencesFromPageAsync(pageUri, collectionGraph, cancellationToken);
-
         var existing = await _store.DescribeAsync(collectionUri, collectionGraph, cancellationToken);
         var validationGraph = new Graph();
         validationGraph.Merge(graph);
         validationGraph.Merge(existing);
 
         _validator.EnsureValid(validationGraph);
+
+        // What this page contributed before is replaced, not added to. Re-extracting an
+        // article after the parser improved should correct the collection, not double it.
+        // Only after validation: a rejected save must leave the earlier occurrences in place.
+        await _store.DeleteOccurrencesFromPageAsync(pageUri, collectionGraph, cancellationToken);
 
         await _store.InsertAsync(graph, collectionGraph, cancellationToken);
 

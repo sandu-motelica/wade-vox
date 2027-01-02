@@ -7,8 +7,8 @@ importantly) where it departs from that paper and why.
 
 ## The paper
 
-Durão, F. and Dolog, P., *Extending a Hybrid Tag-Based Recommender System with
-Personalization*, [arXiv:1203.0332](https://arxiv.org/abs/1203.0332) (2012).
+Durão, F. and Dolog, P., *A Personalized Tag-Based Recommendation in Social
+Web Systems*, [arXiv:1203.0332](https://arxiv.org/abs/1203.0332) (2012).
 
 Their setting is a folksonomy: users attach free-text tags to resources, and
 similarity between two resources is the cosine of their tag vectors. The paper's

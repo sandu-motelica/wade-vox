@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en" prefix="schema: http://schema.org/ sa: https://ns.science.ai/ xsd: http://www.w3.org/2001/XMLSchema#">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VoX: User Guide</title>
+<link rel="stylesheet" href="../scholarly.css">
+</head>
+<body>
+<article resource="#" typeof="schema:ScholarlyArticle schema:TechArticle">
+<header>
+<h1 property="schema:name">VoX: User Guide</h1>
+<p role="doc-subtitle" property="schema:alternateName">Build your own vocabulary from the pages you read</p>
+</header>
+<div role="contentinfo">
+<section typeof="sa:AuthorsList">
+<h2>Authors</h2>
+<ul>
+<li typeof="sa:ContributorRole" property="schema:author">
+<span typeof="schema:Person" property="schema:author" resource="#motelica"><meta property="schema:givenName" content="Sandu"><meta property="schema:familyName" content="Motelica"><span property="schema:name">Sandu Motelica</span></span>
+<a href="#uaic" property="sa:roleAffiliation" resource="#uaic">UAIC</a>
+</li>
+<li typeof="sa:ContributorRole" property="schema:author">
+<span typeof="schema:Person" property="schema:author" resource="#avram"><meta property="schema:givenName" content="Tudor-Nicolae"><meta property="schema:familyName" content="Avram"><span property="schema:name">Tudor-Nicolae Avram</span></span>
+<a href="#uaic" property="sa:roleAffiliation" resource="#uaic">UAIC</a>
+</li>
+</ul>
+</section>
+<section typeof="sa:Affiliations">
+<h2>Affiliation</h2>
+<ul>
+<li id="uaic"><span typeof="schema:Organization" resource="#uaic"><span property="schema:name">Faculty of Computer Science, Alexandru Ioan Cuza University of Iași</span></span></li>
+</ul>
+</section>
+<p>Application: <a href="https://vox-wade.duckdns.org">vox-wade.duckdns.org</a>. Published <time property="schema:datePublished" datetime="2027-01-02" datatype="xsd:date">2 January 2027</time>. © <span property="schema:copyrightYear" content="2027" datatype="xsd:gYear">2027</span> <span property="schema:copyrightHolder" typeof="schema:Organization"><span property="schema:name">the VoX team</span></span>. License: <a href="https://creativecommons.org/licenses/by/4.0/" rel="license" property="schema:license" typeof="schema:CreativeWork">CC BY 4.0</a>.</p>
+</div>
+
+<section typeof="sa:Abstract" role="doc-abstract" id="abstract">
+<h2>About this guide</h2>
+<p property="schema:abstract">VoX finds the important terms of a Web page, in English or Romanian, and helps you keep them, link them to Wikidata and DBpedia, relate them, and share them. This guide shows how to start and then follows a student through three case studies: building a vocabulary from two articles, working in Romanian, and sharing the result and learning from recommendations.</p>
+</section>
+<section class="keywords">
+<h2>Keywords</h2>
+<ul>
+<li property="schema:keywords">user guide</li>
+<li property="schema:keywords">vocabulary</li>
+<li property="schema:keywords">browser extension</li>
+<li property="schema:keywords">Linked Data</li>
+</ul>
+</section>
+
+<nav class="toc" aria-labelledby="toc-title">
+<h2 id="toc-title">Contents</h2>
+<ol>
+<li><a href="#start">Getting started</a></li>
+<li><a href="#case-1">Case study: a vocabulary for a course</a></li>
+<li><a href="#case-2">Case study: working in Romanian</a></li>
+<li><a href="#case-3">Case study: sharing and discovering</a></li>
+<li><a href="#privacy">Your data</a></li>
+<li><a href="#problems">If something does not work</a></li>
+</ol>
+</nav>
+
+<section id="start" role="doc-introduction">
+<h2>1. Getting started</h2>
+<p>VoX has two parts. The <strong>extension</strong> works in Chrome, next to the page you are reading, and collects terms. The <strong>dashboard</strong> is a website where you review, link and share them. Both use the same account.</p>
+<section id="account">
+<h3>1.1 Create an account</h3>
+<ol>
+<li>Open <a href="https://vox-wade.duckdns.org">vox-wade.duckdns.org</a>.</li>
+<li>Choose the language of the interface, English or Romanian.</li>
+<li>Enter an identifier and a password, and click <strong>Create an account</strong>.</li>
+</ol>
+<p>The identifier is a nickname, not an email address. The password needs at least 12 characters. VoX does not know your email, so a lost password cannot be recovered.</p>
+<figure typeof="sa:image">
+<img src="images/sign-in.png" alt="Sign-in form with a language selector, the fields Identifier and Password, and the buttons Sign in and Create an account.">
+<figcaption>Figure 1. Signing in to the dashboard.</figcaption>
+</figure>
+</section>
+<section id="extension">
+<h3>1.2 Install the extension</h3>
+<p>The extension is not in the Chrome Web Store, so it is installed from a folder. You need Chrome 116 or later.</p>
+<ol>
+<li>Download the <a href="https://github.com/sandu-motelica/wade-vox">project</a> and run this command in its folder (on Windows, in Git Bash):
+<pre><code>bash scripts/build-extension.sh --api-url=https://vox-wade.duckdns.org --dashboard-url=https://vox-wade.duckdns.org</code></pre></li>
+<li>Open <code>chrome://extensions</code> and turn on <strong>Developer mode</strong>.</li>
+<li>Click <strong>Load unpacked</strong> and select the folder <code>dist/extension</code>.</li>
+<li>Pin VoX from the extensions menu, so that its icon stays visible.</li>
+<li>Click the icon, open <strong>Settings</strong> and sign in with your account.</li>
+<li>Choose a collection or create one, then click <strong>Save settings</strong>.</li>
+</ol>
+<figure typeof="sa:image" class="narrow">
+<img src="images/extension-settings.png" alt="Extension settings: the identifier ana-student, the collection Semantic Web reading, the interface language, and the button Save settings.">
+<figcaption>Figure 2. The settings of the extension. The green dot means that VoX is available.</figcaption>
+</figure>
+</section>
+</section>
+
+<section id="case-1">
+<h2>2. Case study: a vocabulary for a course</h2>
+<p><strong>Situation.</strong> Ana is a student who prepares for a course about the Semantic Web. She reads two Wikipedia articles and wants a list of the terms, with their meanings and the connections between them.</p>
+<section id="extract">
+<h3>2.1 Collect terms from a page</h3>
+<ol>
+<li>Ana opens the article <a href="https://en.wikipedia.org/wiki/Knowledge_graph">Knowledge graph</a>.</li>
+<li>She clicks the VoX icon, then <strong>Extract from this page</strong>.</li>
+<li>VoX proposes 40 terms, the best ones first. Each has a score between 0 and 1, the reason for it, and the sentences where it appears.</li>
+<li>She selects eight terms and clicks <strong>Save 8 terms</strong>.</li>
+</ol>
+<figure typeof="sa:image" class="narrow">
+<img src="images/extension-terms.png" alt="The extension lists proposed terms. Knowledge graphs is selected, with the score 0.97 and five sentences from the page. The button says Save 8 terms.">
+<figcaption>Figure 3. Proposed terms. The selected one is open and shows where it was found.</figcaption>
+</figure>
+<p>She does the same with the article <a href="https://en.wikipedia.org/wiki/Semantic_Web">Semantic Web</a>. Terms that appear in both articles are not duplicated, so the collection has 15 terms.</p>
+<aside>
+<p><strong>Tip.</strong> To use only part of a page, select the text before you click the icon. If the list is too long, increase <strong>Min. score</strong> and extract again.</p>
+</aside>
+</section>
+<section id="review">
+<h3>2.2 Review the terms</h3>
+<p>In the dashboard, Ana opens the collection <em>Semantic Web reading</em>. For each term she sees how many times it was found and where it is linked.</p>
+<figure typeof="sa:image">
+<img src="images/terms.png" alt="Table with 15 terms. Each row has the number of mentions, the linked source, and the buttons Graph, Link, Relations, Edit and Delete.">
+<figcaption>Figure 4. The terms of the collection, after some of them were linked.</figcaption>
+</figure>
+<p><strong>Edit</strong> changes the names and the definition of a term, and <strong>Delete</strong> removes it. <strong>Search</strong> and the filter <strong>Show</strong>, above the table, help in large collections.</p>
+</section>
+<section id="link">
+<h3>2.3 Link a term to its meaning</h3>
+<p>A link says exactly which thing in the world a term refers to. Ana clicks <strong>Link</strong> next to "knowledge base". VoX searches Wikidata and DBpedia and orders the results. She reads the description, sees that the first one is right, and clicks <strong>Confirm</strong>.</p>
+<figure typeof="sa:image">
+<img src="images/link-confirmed.png" alt="Links of knowledge base: a confirmed Wikidata entity, described as information repository with multiple applications, and a suggestion from DBpedia with the parts of its score.">
+<figcaption>Figure 5. The term is linked to Wikidata. DBpedia still has a suggestion.</figcaption>
+</figure>
+<p>The first suggestion is not always right. For "OWL", the Web Ontology Language, VoX proposes a family name and a bird.</p>
+<figure typeof="sa:image">
+<img src="images/link-owl.png" alt="Suggestions for OWL: a family name and the group of nocturnal birds, both with the score 0.600 and no match with the page context.">
+<figcaption>Figure 6. Wrong suggestions. The bar "page context" is empty, which is a sign of a wrong meaning.</figcaption>
+</figure>
+<p>Ana looks for the right entity on Wikidata, opens <strong>Add an IRI by hand</strong>, pastes its address and clicks <strong>Use this IRI</strong>.</p>
+<figure typeof="sa:image">
+<img src="images/link-manual.png" alt="The section Add an IRI by hand with the address https://www.wikidata.org/wiki/Q826165 and the button Use this IRI.">
+<figcaption>Figure 7. Adding a link by hand.</figcaption>
+</figure>
+<p>Nothing is final: <strong>Unlink</strong> removes a link, and a rejected suggestion can be restored. A term without a link is also fine.</p>
+</section>
+<section id="relate">
+<h3>2.4 Connect the terms</h3>
+<p>The tab <strong>Relation suggestions</strong> has nine proposals. Eight come from the public taxonomy of VoX and one from Wikidata. Ana checks the ones marked <strong>matched by name</strong>, because there VoX only compared the names, and clicks <strong>Accept all</strong>.</p>
+<figure typeof="sa:image">
+<img src="images/relation-suggestions.png" alt="List of suggested relations, for example Linked Data has the more general term Semantic Web, each with its source and the buttons Accept and Reject.">
+<figcaption>Figure 8. Suggested relations between the terms of the collection.</figcaption>
+</figure>
+<p>She can also add a relation herself, with the button <strong>Relations</strong> of a term.</p>
+</section>
+<section id="graph">
+<h3>2.5 Explore the graph</h3>
+<p>The button <strong>Graph</strong> shows a term, its neighbors and the pages where it was found. A click on a neighbor moves to it. Solid lines are relations that a person added or accepted. Dashed lines were derived by VoX: if "Linked Data" has the more general term "Semantic Web", then "Semantic Web" has the more specific term "Linked Data".</p>
+<figure typeof="sa:image">
+<img src="images/graph.png" alt="Graph with Semantic Web in the center, connected with dashed lines to Linked Data, OWL, RDF and knowledge graphs, and with solid lines to two source pages.">
+<figcaption>Figure 9. The graph around "Semantic Web".</figcaption>
+</figure>
+<p><strong>Result.</strong> From two articles, Ana has 15 terms with sentences that show how they are used, links to their definitions, and a map of how they are connected.</p>
+</section>
+</section>
+
+<section id="case-2">
+<h2>3. Case study: working in Romanian</h2>
+<p><strong>Situation.</strong> Ana also has a course in Romanian about programming languages. She wants the Romanian terms, and next to them the English ones used in most books.</p>
+<section id="ro-extract">
+<h3>3.1 Extract from a Romanian page</h3>
+<ol>
+<li>In the settings of the extension she changes the language of the interface to <strong>Română</strong> and creates the collection <em>Limbaje de programare</em>.</li>
+<li>She opens the article <a href="https://ro.wikipedia.org/wiki/Limbaj_de_programare">Limbaj de programare</a> and clicks <strong>Extrage din această pagină</strong>.</li>
+<li>VoX recognizes that the page is in Romanian. It counts different forms of a word together, for example <em>program</em> and <em>programelor</em>.</li>
+<li>She keeps 11 terms.</li>
+</ol>
+<figure typeof="sa:image" class="narrow">
+<img src="images/extension-terms-ro.png" alt="The extension in Romanian, with proposed terms such as limbaj de programare and program, and the button Salvează 11 termeni.">
+<figcaption>Figure 10. Terms from a Romanian page.</figcaption>
+</figure>
+</section>
+<section id="ro-search">
+<h3>3.2 Search without diacritics</h3>
+<p>Ana types "masina", without diacritics, and finds "limbaj mașină".</p>
+<figure typeof="sa:image">
+<img src="images/search-ro.png" alt="The dashboard in Romanian. The search for masina returns the term limbaj mașină.">
+<figcaption>Figure 11. The search ignores diacritics and capital letters.</figcaption>
+</figure>
+</section>
+<section id="ro-link">
+<h3>3.3 Choose between meanings</h3>
+<p>"Java" has many meanings. The other terms of the collection help VoX: the programming language is the first suggestion, above a town with the same name in Georgia.</p>
+<figure typeof="sa:image">
+<img src="images/link-java-ro.png" alt="Suggestions for Java in Romanian. The programming language has the score 0.680 and is marked as the best match, and the town has 0.580.">
+<figcaption>Figure 12. The context of the collection decides the order.</figcaption>
+</figure>
+</section>
+<section id="ro-translate">
+<h3>3.4 Add the English name</h3>
+<p>With <strong>Editează</strong>, Ana writes the English name next to the Romanian one. The term stays a single term with two names, and a search finds it by either of them.</p>
+<figure typeof="sa:image">
+<img src="images/edit-ro.png" alt="The edit form of a term, with a field for the English name, a field for the Romanian name that contains limbaj de programare, and a field for the definition.">
+<figcaption>Figure 13. One term with names in two languages.</figcaption>
+</figure>
+<p>The selector <strong>Etichete în</strong> (<strong>Labels in</strong>) changes the language of the terms in the table. If a name is missing in that language, VoX shows the other one with a small mark.</p>
+<p><strong>Result.</strong> Ana has a bilingual glossary and did not need to install anything for Romanian.</p>
+</section>
+</section>
+
+<section id="case-3">
+<h2>4. Case study: sharing and discovering</h2>
+<p><strong>Situation.</strong> Ana wants to give her vocabulary to her colleagues and to find out what else she should learn.</p>
+<section id="publish">
+<h3>4.1 Publish a collection</h3>
+<p>Collections are private. In the tab <strong>Sharing and export</strong>, Ana clicks <strong>Publish</strong> and then <strong>Copy link</strong>.</p>
+<figure typeof="sa:image">
+<img src="images/sharing.png" alt="The tab Sharing and export: the collection is published, with a public link, the buttons Make private and Copy link, and downloads in four formats.">
+<figcaption>Figure 14. A published collection. This picture is from a test installation, so the address is a local one.</figcaption>
+</figure>
+<p>Her colleagues open the link without an account. Each term has its own page, with its definition, its relations and its links.</p>
+<figure typeof="sa:image">
+<img src="images/public-collection.png" alt="Public page of the collection Semantic Web reading, with 15 concepts, the date, the license, and links to other formats.">
+<figcaption>Figure 15. The public page of the collection.</figcaption>
+</figure>
+<figure typeof="sa:image">
+<img src="images/public-concept.png" alt="Public page of the concept knowledge graphs, with its definition, a link to Wikidata, and two broader concepts.">
+<figcaption>Figure 16. The public page of a term.</figcaption>
+</figure>
+<p>The public pages do not show who made the collection or which pages were read. <strong>Make private</strong> stops the sharing at any time.</p>
+</section>
+<section id="export">
+<h3>4.2 Use the data in other programs</h3>
+<p>The same link gives the vocabulary as data, for example in Turtle:</p>
+<pre><code>curl -H "Accept: text/turtle" https://vox-wade.duckdns.org/id/collection-…</code></pre>
+<p>Ana can also download the complete vocabulary, even if it is private. This file also contains the addresses of the pages she read, so it is meant for her and not for publishing.</p>
+</section>
+<section id="discover">
+<h3>4.3 Discover new concepts</h3>
+<p>In <strong>Recommendations</strong>, VoX suggests concepts that are close to the ones Ana already has. The first one is "ontology engineering". She opens <strong>Why these numbers</strong> to see the reason, then adds it to her collection.</p>
+<figure typeof="sa:image">
+<img src="images/recommendation-add.png" alt="The recommendation ontology engineering with its definition, its score 0.457 and the calculation. The menu Add to collection lists two collections.">
+<figcaption>Figure 17. Adding a recommended concept to a collection.</figcaption>
+</figure>
+<p>In <strong>Profile</strong> she sets how much each topic interests her: 0.8 for artificial intelligence and 0.5 for data mining.</p>
+<figure typeof="sa:image">
+<img src="images/profile.png" alt="Sliders for topics. Data mining is set to 0.5, and the others are marked not interested.">
+<figcaption>Figure 18. Part of the list of interests.</figcaption>
+</figure>
+<p>The list changes at once. The first suggestion is now "knowledge representation and reasoning", which belongs to artificial intelligence.</p>
+<figure typeof="sa:image">
+<img src="images/recommendations.png" alt="The recommendation knowledge representation and reasoning with the score 0.403. The largest part comes from the declared interests.">
+<figcaption>Figure 19. Recommendations after the interests were saved.</figcaption>
+</figure>
+<p><strong>More like this</strong> brings more concepts of the same kind, and <strong>Not interested</strong> hides one.</p>
+<p><strong>Result.</strong> The vocabulary is available to everybody who has the link, and Ana knows what to read next.</p>
+</section>
+</section>
+
+<section id="privacy">
+<h2>5. Your data</h2>
+<ul>
+<li>The extension reads a page only after you click <strong>Extract from this page</strong>, and only in the current tab.</li>
+<li>Only the terms you choose are saved, with short quotations and the address of the page.</li>
+<li>VoX knows you by your nickname. It does not ask for your name or email.</li>
+<li>Other users cannot see your collections until you publish them.</li>
+<li>When you search for links, the term is sent to Wikidata and DBpedia.</li>
+</ul>
+</section>
+
+<section id="problems">
+<h2>6. If something does not work</h2>
+<figure typeof="sa:table">
+<table>
+<caption>Table 1. Common problems.</caption>
+<thead><tr><th scope="col">Problem</th><th scope="col">What to do</th></tr></thead>
+<tbody>
+<tr><td>The dot in the extension is red</td><td>VoX is not available, or the extension was built for another address. Check that the website opens.</td></tr>
+<tr><td>VoX asks you to sign in again</td><td>A session lasts 12 hours. Sign in again; your data is safe.</td></tr>
+<tr><td>Sign-in is refused for a while</td><td>There were too many wrong passwords. Wait for the time shown, at most 5 minutes.</td></tr>
+<tr><td>A source does not answer</td><td>Wikidata or DBpedia is busy. Try again later or use the results of the other one.</td></tr>
+<tr><td>The page is too large</td><td>Select part of the text before you extract.</td></tr>
+<tr><td>The recommendations are not personal</td><td>Save a few computer science terms or set your interests. Other domains are not in the taxonomy.</td></tr>
+</tbody>
+</table>
+</figure>
+<p>More details are in the guides for the <a href="https://github.com/sandu-motelica/wade-vox/blob/main/docs/user-guide/dashboard.md">dashboard</a>, the <a href="https://github.com/sandu-motelica/wade-vox/blob/main/docs/user-guide/extension-installation.md">extension</a> and the <a href="https://github.com/sandu-motelica/wade-vox/blob/main/docs/user-guide/recommendations.md">recommendations</a>.</p>
+</section>
+</article>
+</body>
+</html>

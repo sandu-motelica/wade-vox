@@ -100,7 +100,7 @@ curl -X POST "$API/collections/$ID/concepts" -H "$AUTH" -H 'Content-Type: applic
 curl -H "$AUTH" "$API/collections/$ID/export?format=turtle"
 ```
 
-All the routes are in [`contracts/`](contracts/).
+All the routes are in [`contracts/`](contracts/), and longer examples are in the [API case studies](docs/api-case-studies.md).
 
 ## Run it on a server
 
@@ -112,7 +112,7 @@ Latest results, from 2 January 2027:
 
 | Tests | Result |
 |---|---|
-| Core API | 267 passed |
+| Core API | 269 passed |
 | Recommendation API | 36 passed |
 | NLP service | 57 passed |
 | User journeys over HTTP | 95 checks passed |
@@ -129,8 +129,7 @@ It needs Docker and Python 3. It uses a separate set of containers, so your own 
 
 ## What is still missing
 
-- The project wiki, the technical report, the final user guide and the video.
-- Component and sequence diagrams, and API case studies.
+- The video, and the publication of the project wiki.
 - The full [manual test](docs/extension-manual-test.md) of the extension.
 - Term explanations are only in English.
 - Collections cannot be renamed.
@@ -143,8 +142,11 @@ The status of every requirement is in [requirements](docs/requirements.md).
 - [Requirements and their status](docs/requirements.md)
 - [Testing](docs/testing.md)
 - [Deployment](docs/deployment.md)
-- User guides: [dashboard](docs/user-guide/dashboard.md), [extension](docs/user-guide/extension-installation.md), [recommendations](docs/user-guide/recommendations.md)
-- Architecture: [context](docs/architecture/c4-context.md), [containers](docs/architecture/c4-container.md), [URI policy](docs/architecture/uri-policy.md), [extraction flow](docs/architecture/extraction-flow.md), [recommendation method](docs/architecture/recommendation-method.md), [design decisions](docs/architecture/design-decisions.md)
+- [Technical report](https://sandu-motelica.github.io/wade-vox/technical-report/)
+- [User guide](https://sandu-motelica.github.io/wade-vox/user-guide/), with three case studies
+- [API case studies](docs/api-case-studies.md)
+- Detailed guides: [dashboard](docs/user-guide/dashboard.md), [extension](docs/user-guide/extension-installation.md), [recommendations](docs/user-guide/recommendations.md)
+- Architecture: [context](docs/architecture/c4-context.md), [containers](docs/architecture/c4-container.md), [components](docs/architecture/c4-component.md), [sequence diagrams](docs/architecture/sequence-diagrams.md), [URI policy](docs/architecture/uri-policy.md), [extraction flow](docs/architecture/extraction-flow.md), [recommendation method](docs/architecture/recommendation-method.md), [design decisions](docs/architecture/design-decisions.md)
 
 ## License
 

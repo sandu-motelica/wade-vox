@@ -6,7 +6,7 @@ What is tested, how to run it, and the latest recorded results. All results are 
 
 | Suite | Command | Result |
 |---|---|---|
-| Core API | `dotnet test services/core-api/Vox.CoreApi.slnx` | 267 passed |
+| Core API | `dotnet test services/core-api/Vox.CoreApi.slnx` | 269 passed |
 | Recommendation API | `dotnet test services/recommendation-api/Vox.RecommendationApi.slnx` | 36 passed |
 | NLP service | `cd services/nlp && python -m pytest -q` | 57 passed |
 | Dashboard | `cd apps/web && npm run build` | Type check and build only; there are no unit tests |
@@ -38,6 +38,17 @@ The scripts are in `tests/integration/`. Run them from the repository root.
 `check_queries.py` needs `rdflib`, installed with `pip install pyshacl==0.40.2`. `validate_linked_data.py` also needs `pyRdfa3` and `html5lib`.
 
 The ontology and both seed graphs conform to the SHACL shapes, and both OpenAPI contracts are valid. GitHub Actions runs the automated tests, the SHACL and contract validation, `check_queries.py`, a full Docker Compose start, `check_routes.py`, `check_production_config.py`, and `validate_linked_data.py` over HTTPS on the production configuration. The workflow [passed on GitHub](https://github.com/sandu-motelica/wade-vox/actions/runs/53282626208) for commit `ebedad5`.
+
+## HTML validity
+
+The Nu Html Checker, the engine of the W3C validator, reported no errors for a public collection page, a public concept page, `/vocab`, the [technical report](technical-report/index.html) and the [user guide](user-guide/index.html). To check the documents again:
+
+```bash
+docker run --rm -v "$PWD/docs:/docs" ghcr.io/validator/validator:latest \
+  java -jar /vnu.jar /docs/technical-report/index.html /docs/user-guide/index.html
+```
+
+Printed on A4 from Chromium, the report has 28 pages and the guide has 19.
 
 ## Extraction quality
 
@@ -108,5 +119,5 @@ VoX is deployed at <https://vox-wade.duckdns.org>, on an AWS server with Ubuntu 
 
 - The full [manual test](extension-manual-test.md) of the extension.
 - Layout on a physical phone or tablet. Widths of 390, 768 and 1280 px were checked in browser frames.
-- HTML with the W3C validator, and structured data with the Schema Markup Validator.
+- Structured data with the Schema Markup Validator.
 - The accuracy of recommendations. There is no reference set of correct recommendations.

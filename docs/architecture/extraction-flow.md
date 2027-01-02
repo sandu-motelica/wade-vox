@@ -49,9 +49,9 @@ which is what rules out server-side request forgery through a capture.
 no credentials, and is not configured with the triple store's address. "The Core API
 is the only writer" is therefore structural: the NLP service has nothing to write to.
 
-**Scoring happens in the NLP service, with the weights in one place.** There are five signals:
-frequency (0.30, logarithmic), position (0.15), structure (0.25), specificity (0.20),
-distribution (0.10). Their weights sum to 1.0, which is asserted at import time. Each term's score parts
+**Scoring happens in the NLP service, with the weights in one place.** There are six signals:
+frequency (0.29, logarithmic), position (0.14), structure (0.24), specificity (0.20),
+distribution (0.09), recognised entity (0.04). Their weights sum to 1.0, which is asserted at import time. Each term's score parts
 are returned, and the explanation shown to the user is generated from those same
 numbers, so the explanation cannot describe a rule that is no longer in force.
 

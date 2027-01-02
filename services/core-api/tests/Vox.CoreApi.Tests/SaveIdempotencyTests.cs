@@ -104,6 +104,51 @@ public class SaveIdempotencyTests
         Assert.All(scores, r => Assert.Equal("0.88", r["score"].ToString().Split('^')[0]));
     }
 
+    [SkippableFact]
+    public async Task One_sentence_with_two_spellings_of_a_term_can_be_saved()
+    {
+        Skip.IfNot(_fuseki.Available, _fuseki.SkipReason);
+
+        var collection = await _fuseki.Writer.CreateCollectionAsync(
+            new CreateCollectionRequest($"Spellings {Guid.NewGuid():N}", "ro", null), Owner);
+        var id = collection.Uri.Split('/')[^1];
+        const string sentence = "Fortran, scris și FORTRAN, este un limbaj de programare.";
+        var request = Request("https://ro.wikipedia.org/wiki/Fortran", 0.5);
+        var term = request.Terms[0] with
+        {
+            Contexts =
+            [
+                new TermContext("Fortran", sentence, "Paragraph"),
+                new TermContext("FORTRAN", sentence, "Paragraph"),
+            ],
+        };
+
+        await Service().SaveAsync(new Uri(collection.Uri), _fuseki.Vocabulary.GraphForCollection(id),
+            request with { Terms = [term] });
+
+        Assert.Equal(2, await CountOccurrences(id));
+    }
+
+    [SkippableFact]
+    public async Task A_rejected_save_keeps_what_the_page_contributed_before()
+    {
+        Skip.IfNot(_fuseki.Available, _fuseki.SkipReason);
+
+        var collection = await _fuseki.Writer.CreateCollectionAsync(
+            new CreateCollectionRequest($"Rejected {Guid.NewGuid():N}", "ro", null), Owner);
+        var id = collection.Uri.Split('/')[^1];
+        var graph = _fuseki.Vocabulary.GraphForCollection(id);
+        var valid = Request("https://ro.wikipedia.org/wiki/Rejected", 0.5);
+        await Service().SaveAsync(new Uri(collection.Uri), graph, valid);
+
+        // The shapes accept labels in English and Romanian only.
+        var invalid = valid with { Terms = [valid.Terms[0] with { Language = "fr" }] };
+        await Assert.ThrowsAsync<ShaclValidationException>(
+            () => Service().SaveAsync(new Uri(collection.Uri), graph, invalid));
+
+        Assert.Equal(2, await CountOccurrences(id));
+    }
+
     /// <summary>
     /// The NLP client is null because these tests exercise the save path only: nothing
     /// here parses HTML or calls the NLP service, so a stub would add nothing to verify.

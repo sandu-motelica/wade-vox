@@ -1,0 +1,763 @@
+<!DOCTYPE html>
+<html lang="en" prefix="schema: http://schema.org/ sa: https://ns.science.ai/ xsd: http://www.w3.org/2001/XMLSchema#">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VoX: Web Vocabulary Extractor. Technical Report</title>
+<link rel="stylesheet" href="../scholarly.css">
+</head>
+<body>
+<article resource="#" typeof="schema:ScholarlyArticle schema:TechArticle">
+<header>
+<h1 property="schema:name">VoX: Web Vocabulary Extractor</h1>
+<p role="doc-subtitle" property="schema:alternateName">Technical report: multilingual vocabularies from Web pages, stored and published as RDF</p>
+</header>
+<div role="contentinfo">
+<section typeof="sa:AuthorsList">
+<h2>Authors</h2>
+<ul>
+<li typeof="sa:ContributorRole" property="schema:author">
+<span typeof="schema:Person" property="schema:author" resource="#motelica"><meta property="schema:givenName" content="Sandu"><meta property="schema:familyName" content="Motelica"><span property="schema:name">Sandu Motelica</span></span>
+<a href="#uaic" property="sa:roleAffiliation" resource="#uaic">UAIC</a>
+</li>
+<li typeof="sa:ContributorRole" property="schema:author">
+<span typeof="schema:Person" property="schema:author" resource="#avram"><meta property="schema:givenName" content="Tudor-Nicolae"><meta property="schema:familyName" content="Avram"><span property="schema:name">Tudor-Nicolae Avram</span></span>
+<a href="#uaic" property="sa:roleAffiliation" resource="#uaic">UAIC</a>
+</li>
+</ul>
+</section>
+<section typeof="sa:Affiliations">
+<h2>Affiliation</h2>
+<ul>
+<li id="uaic"><span typeof="schema:Organization" resource="#uaic"><span property="schema:name">Faculty of Computer Science, Alexandru Ioan Cuza University of Iași</span></span></li>
+</ul>
+</section>
+<p>Web Application Development (WADe), 2026-2027. Source code: <a href="https://github.com/sandu-motelica/wade-vox" property="schema:codeRepository">github.com/sandu-motelica/wade-vox</a>. Application: <a href="https://vox-wade.duckdns.org">vox-wade.duckdns.org</a>.</p>
+<p>Published <time property="schema:datePublished" datetime="2027-01-02" datatype="xsd:date">2 January 2027</time>. © <span property="schema:copyrightYear" content="2027" datatype="xsd:gYear">2027</span> <span property="schema:copyrightHolder" typeof="schema:Organization"><span property="schema:name">the VoX team</span></span>. License: <a href="https://creativecommons.org/licenses/by/4.0/" rel="license" property="schema:license" typeof="schema:CreativeWork">CC BY 4.0</a>.</p>
+</div>
+
+<section typeof="sa:Abstract" role="doc-abstract" id="abstract">
+<h2>Abstract</h2>
+<p property="schema:abstract">VoX helps a reader build a personal vocabulary from the Web pages they read, in English and Romanian. A browser extension proposes the important terms of a page, the reader keeps the useful ones, and VoX helps to link them to Wikidata and DBpedia. All the data is RDF, stored in Apache Jena Fuseki and described with SKOS, Schema.org, Dublin Core, PROV-O and a small vocabulary of our own. SPARQL queries drive the features, SHACL checks the data before it is stored, and four rules derive new relations. A separate microservice recommends concepts from a public taxonomy of 717 computer science concepts. Published collections follow the Linked Data principles: each concept has its own address, which returns HTML with RDFa or one of four RDF formats. This report presents the architecture, the data model, the APIs, the use of external sources, and how well the result works.</p>
+</section>
+<section class="keywords">
+<h2>Keywords</h2>
+<ul>
+<li property="schema:keywords">Semantic Web</li>
+<li property="schema:keywords">Linked Data</li>
+<li property="schema:keywords">SKOS</li>
+<li property="schema:keywords">SPARQL</li>
+<li property="schema:keywords">SHACL</li>
+<li property="schema:keywords">term extraction</li>
+<li property="schema:keywords">entity linking</li>
+<li property="schema:keywords">recommender systems</li>
+</ul>
+</section>
+
+<nav class="toc" aria-labelledby="toc-title">
+<h2 id="toc-title">Contents</h2>
+<ol>
+<li><a href="#introduction">Introduction</a></li>
+<li><a href="#architecture">Architecture</a></li>
+<li><a href="#data">Internal data structures</a></li>
+<li><a href="#knowledge">Knowledge models</a></li>
+<li><a href="#extraction">Term extraction</a></li>
+<li><a href="#external">External knowledge sources</a></li>
+<li><a href="#sparql">SPARQL in VoX</a></li>
+<li><a href="#api">The APIs</a></li>
+<li><a href="#recommendations">Recommendations</a></li>
+<li><a href="#linked-data">Linked Data principles</a></li>
+<li><a href="#security">Security and privacy</a></li>
+<li><a href="#evaluation">Testing and evaluation</a></li>
+<li><a href="#deployment">Deployment</a></li>
+<li><a href="#limits">Limitations and future work</a></li>
+<li><a href="#conclusion">Conclusion</a></li>
+<li><a href="#references">References</a></li>
+</ol>
+</nav>
+
+<section id="introduction" role="doc-introduction">
+<h2>1. Introduction</h2>
+<p>People who study or do research meet new terms all the time, often in more than one language. A Romanian student reads that a <em>graf de cunoștințe</em> stores entities and relations, then finds the same idea in English as <em>knowledge graph</em>. Notes in a text file do not record that the two are the same concept, where each was found, or how it relates to other concepts.</p>
+<p>VoX (Web Vocabulary Extractor) turns this reading into structured knowledge. Our domain is <strong>learning and research</strong>, and the supported languages are English and Romanian. A user can:</p>
+<ul>
+<li>extract the terms of a Web page with a Chrome extension and keep the useful ones in a collection;</li>
+<li>link each term to an entity from Wikidata or DBpedia, or to any other IRI;</li>
+<li>relate terms to each other, by hand or from suggestions;</li>
+<li>search, edit and export the collection, and explore it as a graph;</li>
+<li>publish the collection as Linked Data;</li>
+<li>receive recommended concepts, each with the reasons for it.</li>
+</ul>
+<p>Three ideas guided the design:</p>
+<ol>
+<li><strong>RDF is the database, not an export format.</strong> There is no SQL database next to it. Accounts, collections, terms, preferences and user actions are all RDF.</li>
+<li><strong>The program proposes, the user decides.</strong> Extraction and linking are imperfect, so their results are suggestions. A link to an external entity exists only after the user confirms it.</li>
+<li><strong>Every result can be explained.</strong> Scores come with their parts, derived relations name the rule behind them, and each mention points to the page where it was found.</li>
+</ol>
+</section>
+
+<section id="architecture">
+<h2>2. Architecture</h2>
+<section id="services">
+<h3>2.1 Services</h3>
+<p>VoX is made of small services, each in its own container. The clients talk to them only through REST.</p>
+<figure typeof="sa:image" id="fig-containers">
+<img src="images/containers.svg" alt="Diagram: the extension and the dashboard call the Caddy proxy, which forwards to the Core API and the Recommendation API. The Core API uses the NLP service, Fuseki, Wikidata and DBpedia. The Recommendation API only reads from Fuseki.">
+<figcaption>Figure 1. The containers of a deployed VoX and the connections between them.</figcaption>
+</figure>
+<figure typeof="sa:table">
+<table>
+<caption>Table 1. The parts of VoX.</caption>
+<thead><tr><th scope="col">Part</th><th scope="col">Role</th><th scope="col">Technology</th></tr></thead>
+<tbody>
+<tr><td>Browser extension</td><td>Reads the current page after a click, shows the proposed terms, saves the chosen ones</td><td>Chrome Manifest V3, JavaScript</td></tr>
+<tr><td>Dashboard</td><td>Collections, links, relations, graph, sharing, recommendations, profile</td><td>React 19, TypeScript, Vite</td></tr>
+<tr><td>Core API</td><td>Main REST API and the only service that writes user data</td><td>ASP.NET Core 10, dotNetRDF, AngleSharp</td></tr>
+<tr><td>NLP service</td><td>Detects the language and finds terms in text</td><td>Python 3.12, FastAPI, spaCy</td></tr>
+<tr><td>Recommendation API</td><td>Ranks concepts for a user, with read-only access</td><td>ASP.NET Core 10</td></tr>
+<tr><td>Triple store</td><td>Stores all the data</td><td>Apache Jena Fuseki 6.1.0, TDB2</td></tr>
+<tr><td>Reverse proxy</td><td>HTTPS and the only public ports</td><td>Caddy</td></tr>
+</tbody>
+</table>
+</figure>
+<p>We chose the boundaries for concrete reasons:</p>
+<ul>
+<li><strong>One writer.</strong> Only the Core API knows the address of the SPARQL Update endpoint. All validation is therefore in one place. The one exception is a small loader that puts the ontology and the public taxonomy into the store when the system starts.</li>
+<li><strong>The Recommendation API cannot write.</strong> Its store class has no write method, and a step in our continuous integration fails if one appears.</li>
+<li><strong>The NLP service knows nothing about users.</strong> It receives blocks of text and returns terms. It has no credentials and does not know where the store is.</li>
+<li><strong>The dashboard calls the Recommendation API directly.</strong> If the Core API were in the middle, recommendations could not be deployed or fail on their own. Both services verify the same signed token.</li>
+</ul>
+<p>We used different languages where each one helps: Python has mature language models, while .NET has a strong RDF library and static types for the APIs.</p>
+</section>
+<section id="components">
+<h3>2.2 Inside the Core API</h3>
+<figure typeof="sa:image" id="fig-components">
+<img src="images/core-components.svg" alt="Component diagram of the Core API: endpoints use security, extraction, linking, writing, linked data and reasoning components, which use the SHACL validator and the store class.">
+<figcaption>Figure 2. The main components of the Core API. An arrow means "uses".</figcaption>
+</figure>
+<p>The endpoints contain only HTTP concerns. The services under them hold the logic, and a single class, <code>FusekiRdfStore</code>, talks to the triple store. Queries and rules are separate files, loaded by name when the service starts, so they can be read, run and tested without the application.</p>
+<p>Most of the code is asynchronous. Wikidata and DBpedia are asked in parallel, under a common time limit of 8 seconds. Concurrent writes are safe because changes are sent to the store as SPARQL updates. Reasoning is refreshed by a background worker, so the user does not wait for it.</p>
+</section>
+<section id="flow">
+<h3>2.3 The main flow</h3>
+<p>Extraction has two steps. The first request analyses a page and stores nothing. The second stores only the terms the user kept.</p>
+<figure typeof="sa:image" id="fig-seq-extract">
+<img src="images/seq-extract.svg" alt="Sequence diagram: the extension sends the page to the Core API, which calls the NLP service and returns proposed terms. The user selects terms, the extension saves them, and the Core API validates them with SHACL before writing to Fuseki.">
+<figcaption>Figure 3. Extracting and saving terms.</figcaption>
+</figure>
+</section>
+</section>
+
+<section id="data">
+<h2>3. Internal data structures</h2>
+<section id="named-graphs">
+<h3>3.1 Named graphs</h3>
+<p>Every triple belongs to a named graph. The graph answers the question "whose data is this?", so it is also the unit of access control (see <a href="#security">section 11</a>).</p>
+<figure typeof="sa:table">
+<table>
+<caption>Table 2. The named graphs. Each address starts with the base address of the installation.</caption>
+<thead><tr><th scope="col">Graph</th><th scope="col">Content</th><th scope="col">Who can read it</th></tr></thead>
+<tbody>
+<tr><td><code>graph/collection/{id}</code></td><td>One collection: terms, mentions, pages, links, relations</td><td>The owner. If it is published, everybody can read a selected part</td></tr>
+<tr><td><code>graph/profile/{user}</code></td><td>Interests, language and actions of one user</td><td>The owner</td></tr>
+<tr><td><code>graph/catalog</code></td><td>Which user owns which collection, and which are public</td><td>Only the services, to decide access</td></tr>
+<tr><td><code>graph/accounts</code></td><td>Identifiers and password hashes</td><td>Only the sign-in code</td></tr>
+<tr><td><code>graph/public/taxonomy</code></td><td>717 computer science concepts</td><td>Everybody</td></tr>
+<tr><td><code>graph/ontology</code></td><td>The VoX vocabulary</td><td>Everybody</td></tr>
+</tbody>
+</table>
+</figure>
+</section>
+<section id="model">
+<h3>3.2 The model of a collection</h3>
+<figure typeof="sa:image" id="fig-model">
+<img src="images/data-model.svg" alt="Data model: a term (skos:Concept) belongs to a collection (skos:ConceptScheme). Mentions denote a term and occur in a page. A link decision connects a term with an external entity. Statements about relations name the rule that derived them.">
+<figcaption>Figure 4. The main classes in the graph of a collection.</figcaption>
+</figure>
+<p>A term and its mentions are different things. "Knowledge graph" the concept is one resource. Each place where it appears is a <code>vox:TermOccurrence</code>, with the exact spelling, a short quotation and the page. The next listing is real data from a collection, made from the English Wikipedia article about knowledge graphs. Identifiers are shortened and some triples are left out.</p>
+<figure typeof="schema:SoftwareSourceCode">
+<pre><code>id:concept-cfc8… a skos:Concept ;
+    skos:prefLabel  "knowledge graphs"@en ;
+    skos:altLabel   "knowledge graph"@en , "Knowledge Graph"@en ;
+    skos:definition "information repository structured as a graph of entities and relationships"@en ;
+    skos:inScheme   id:collection-bb75… ;
+    skos:broader    id:concept-679b… , id:concept-e9e9… ;
+    skos:exactMatch wd:Q33002955 .
+
+id:occurrence-2f3a… a vox:TermOccurrence ;
+    vox:denotes         id:concept-cfc8… ;
+    vox:surfaceForm     "knowledge graph"@en ;
+    vox:occursIn        id:page-2b4d… ;
+    prov:wasDerivedFrom id:page-2b4d… .
+
+id:page-2b4d… a schema:WebPage ;
+    schema:url       &lt;https://en.wikipedia.org/wiki/Knowledge_graph&gt; ;
+    dcterms:language "en" .</code></pre>
+<figcaption>Listing 1. A term, one of its mentions, and the page where it was found.</figcaption>
+</figure>
+</section>
+<section id="mapping-model">
+<h3>3.3 Links as resources</h3>
+<p>A link to an external entity has its own history: who decided, when, with what score. A single <code>skos:exactMatch</code> triple cannot hold this, so each decision is also a <code>vox:ConceptMapping</code>.</p>
+<figure typeof="schema:SoftwareSourceCode">
+<pre><code>id:mapping-bcfd… a vox:ConceptMapping ;
+    vox:mappingSubject    id:concept-cfc8… ;
+    vox:mappingTarget     wd:Q33002955 ;
+    vox:mappingSource     vox:Wikidata ;
+    vox:mappingStatus     vox:Confirmed ;
+    vox:mappingScore      0.5414 ;
+    vox:mappingMethod     "ranked-candidate-confirmed-by-user" ;
+    prov:wasAttributedTo  id:user-968e… ;
+    prov:generatedAtTime  "2027-01-02T16:41:01Z"^^xsd:dateTime .</code></pre>
+<figcaption>Listing 2. The decision behind a link.</figcaption>
+</figure>
+<p>A rejected suggestion is stored in the same way, with the status <code>vox:Rejected</code>, and is not offered again. In that case no <code>skos:exactMatch</code> is written. A term can have at most one link in each of Wikidata, DBpedia and Schema.org. The reason is logical: <code>skos:exactMatch</code> is transitive, so two Wikidata entities on one term would be declared the same as each other.</p>
+</section>
+<section id="transfer">
+<h3>3.4 Structures outside the store</h3>
+<p>Between services, data travels as JSON. The most important structure is an extracted term, which contains the label, the lemma, a normalized form used to remove duplicates, the language, the score with its parts, the spellings found on the page, and the sentences where the term appears. The Core API turns it into the RDF shown above. Inside the Recommendation API, each concept becomes a sparse vector that maps features (IRIs) to numbers, described in <a href="#recommendations">section 9</a>.</p>
+</section>
+</section>
+
+<section id="knowledge">
+<h2>4. Knowledge models</h2>
+<section id="reuse">
+<h3>4.1 Reused vocabularies</h3>
+<p>Other applications understand our data better if we use terms they already know. We therefore looked for an existing term first and added our own only when nothing matched.</p>
+<figure typeof="sa:table">
+<table>
+<caption>Table 3. Vocabularies and how VoX uses them.</caption>
+<thead><tr><th scope="col">Vocabulary</th><th scope="col">Terms used</th><th scope="col">Purpose</th></tr></thead>
+<tbody>
+<tr><td>SKOS <a href="#ref-skos">[1]</a></td><td><code>Concept</code>, <code>ConceptScheme</code>, <code>prefLabel</code>, <code>altLabel</code>, <code>definition</code>, <code>broader</code>, <code>narrower</code>, <code>related</code>, <code>broaderTransitive</code>, <code>exactMatch</code></td><td>Collections, terms, labels in two languages, relations, links</td></tr>
+<tr><td>Schema.org <a href="#ref-schema">[2]</a></td><td><code>WebPage</code>, <code>Person</code>, <code>DefinedTerm</code>, <code>DefinedTermSet</code>, <code>sameAs</code></td><td>Captured pages, users, and the markup of public pages</td></tr>
+<tr><td>Dublin Core Terms</td><td><code>title</code>, <code>description</code>, <code>creator</code>, <code>created</code>, <code>modified</code>, <code>license</code>, <code>language</code></td><td>Metadata of collections and pages</td></tr>
+<tr><td>PROV-O <a href="#ref-prov">[3]</a></td><td><code>wasDerivedFrom</code>, <code>wasAttributedTo</code>, <code>generatedAtTime</code></td><td>Where a statement comes from</td></tr>
+<tr><td>RDF</td><td><code>Statement</code>, <code>subject</code>, <code>predicate</code>, <code>object</code></td><td>Provenance of single relations</td></tr>
+</tbody>
+</table>
+</figure>
+<p>SKOS was the natural choice for the center of the model. A vocabulary collected from reading is a set of labelled concepts with loose relations, not a set of classes with instances. In OWL, saying that "knowledge graph" is narrower than "Semantic Web" would need a subclass axiom, which would be false. In SKOS it is just <code>skos:broader</code>. SKOS also allows one preferred label per language, which is exactly what a bilingual vocabulary needs.</p>
+</section>
+<section id="vox-vocabulary">
+<h3>4.2 The VoX vocabulary</h3>
+<p>Our own vocabulary has 11 classes, 15 object properties and 17 datatype properties, in 286 triples. It is published at <code>/vocab</code>. It covers what the other vocabularies do not:</p>
+<ul>
+<li>mentions of a term in a page (<code>vox:TermOccurrence</code>, <code>vox:denotes</code>, <code>vox:surfaceForm</code>, <code>vox:context</code>);</li>
+<li>decisions about links (<code>vox:ConceptMapping</code> and its status, score, source and method);</li>
+<li>interests and actions of a user (<code>vox:TopicPreference</code>, <code>vox:Interaction</code>);</li>
+<li>publishing (<code>vox:visibility</code>, <code>vox:publishedAt</code>);</li>
+<li>reasoning (<code>vox:Rule</code>, <code>vox:inferredBy</code>, <code>vox:assertedAt</code>);</li>
+<li>accounts, kept apart from all the rest.</li>
+</ul>
+<p><strong>Expressiveness.</strong> The vocabulary is deliberately light: classes, properties, domains, ranges, and closed lists of values such as the four link states. It has no OWL restrictions. OWL works under the open world assumption: a missing label would not be an error, only something not yet known. We needed the opposite, to refuse incomplete data, and this is the job of SHACL.</p>
+</section>
+<section id="shacl">
+<h3>4.3 Validation with SHACL</h3>
+<p>The file <code>vox-shapes.ttl</code> describes what valid data looks like <a href="#ref-shacl">[4]</a>. New vocabulary data, links and profiles are checked before they are stored. If a check fails, nothing is written, and the API answers 422 with the broken constraints. Some examples of what the shapes require:</p>
+<ul>
+<li>a concept has at least one preferred label, at most one per language, and only in English or Romanian;</li>
+<li>a mention has exactly one spelling, one concept and one page, and its quotation has at most 500 characters;</li>
+<li>a score is a decimal between 0 and 1;</li>
+<li>a user has no email address or telephone number, and no password hash.</li>
+</ul>
+<figure typeof="schema:SoftwareSourceCode">
+<pre><code>voxsh:ConceptShape a sh:NodeShape ;
+    sh:targetClass skos:Concept ;
+    sh:property [
+        sh:path skos:prefLabel ;
+        sh:minCount 1 ;
+        sh:uniqueLang true ;
+        sh:nodeKind sh:Literal ;
+        sh:message "A concept needs at least one skos:prefLabel and at most one per language."@en ;
+    ] .</code></pre>
+<figcaption>Listing 3. Part of the shape for concepts.</figcaption>
+</figure>
+<p>Some rules cannot be written with the core components, so they use SPARQL inside SHACL. For example, a link that was not entered by hand must have a score.</p>
+<p>The shapes also found mistakes in our own code. While preparing this report, we saved terms from a Romanian article in which one sentence contained both "Fortran" and "FORTRAN". Both mentions received the same identifier, so one resource had two spellings. SHACL refused the save, and we corrected the identifiers. Without the shape, wrong data would have been stored silently.</p>
+</section>
+<section id="reasoning">
+<h3>4.4 Reasoning with rules</h3>
+<p>Four SPARQL <code>CONSTRUCT</code> rules derive new relations.</p>
+<figure typeof="sa:table">
+<table>
+<caption>Table 4. The inference rules.</caption>
+<thead><tr><th scope="col">Rule</th><th scope="col">What it derives</th><th scope="col">Justification</th></tr></thead>
+<tbody>
+<tr><td>r01</td><td>The inverse of <code>broader</code> and <code>narrower</code></td><td>SKOS defines them as inverse</td></tr>
+<tr><td>r02</td><td><code>broaderTransitive</code> and <code>narrowerTransitive</code> for all ancestors</td><td>SKOS defines them as transitive</td></tr>
+<tr><td>r03</td><td>The other direction of <code>related</code></td><td>SKOS defines it as symmetric</td></tr>
+<tr><td>r04</td><td>The collection of a concept that has none, taken from its ancestors</td><td>A rule of VoX, not of SKOS</td></tr>
+</tbody>
+</table>
+</figure>
+<figure typeof="schema:SoftwareSourceCode">
+<pre><code>CONSTRUCT {
+    ?descendant skos:broaderTransitive  ?ancestor .
+    ?forebear   skos:narrowerTransitive ?offspring .
+}
+WHERE {
+    {
+        ?descendant skos:broader+ ?ancestor .
+        FILTER (?descendant != ?ancestor)
+        FILTER NOT EXISTS { ?descendant skos:broaderTransitive ?ancestor }
+    }
+    UNION
+    {
+        ?offspring skos:broader+ ?forebear .
+        FILTER (?offspring != ?forebear)
+        FILTER NOT EXISTS { ?forebear skos:narrowerTransitive ?offspring }
+    }
+}</code></pre>
+<figcaption>Listing 4. Rule r02, without comments.</figcaption>
+</figure>
+<p>The service runs the rules until they add nothing new. Each derived triple also gets an <code>rdf:Statement</code> that names the rule, so the dashboard can draw derived relations with a dashed line, and VoX can remove them without touching what the user stated.</p>
+<p>Fuseki can attach a reasoner to the whole dataset, but we decided against it. Such a reasoner would see the collections of all users together and could derive, in one collection, a fact that follows from someone else's private data. Our rules run on one collection graph at a time.</p>
+</section>
+<section id="taxonomy">
+<h3>4.5 The public taxonomy</h3>
+<p>The recommendations and part of the relation suggestions use a taxonomy of 717 concepts in 20 topics, all with English and Romanian labels. The hierarchy comes from the Computer Science Ontology <a href="#ref-cso">[5]</a> and the labels from Wikidata. A script builds the file and keeps a topic only if its Wikidata entity has both labels and the same name, because some links in the original data are wrong. The concepts keep their original identifiers, for example <code>https://cso.kmi.open.ac.uk/topics/semantic_web</code>, so our data connects to theirs.</p>
+</section>
+</section>
+
+<section id="extraction">
+<h2>5. Term extraction</h2>
+<section id="cleaning">
+<h3>5.1 From HTML to text</h3>
+<p>The extension sends the HTML of the page, or only the selected part. The Core API parses it with AngleSharp, configured without network access and without scripts. A captured page can therefore not make our server load anything. The parser removes menus, forms, advertisements, cookie notices, hidden elements and reference numbers, and keeps headings, paragraphs and lists as separate blocks. On the Wikipedia article about knowledge graphs, 4.28% of the HTML is kept as text.</p>
+</section>
+<section id="language">
+<h3>5.2 Language detection</h3>
+<p>The language is detected from three signals: Romanian diacritics, common function words, and typical Romanian endings. The last one recognizes Romanian text written without diacritics. The <code>lang</code> attribute of the page is only a hint, because it is often wrong. The user can also choose the language.</p>
+</section>
+<section id="candidates">
+<h3>5.3 Candidates and scores</h3>
+<p>spaCy analyses the text with a model for each language. Candidates are noun phrases and recognized entities. Romanian needed extra work:</p>
+<ul>
+<li>the definite article is a suffix (<em>graf</em>, <em>graful</em>), so the forms are joined before counting;</li>
+<li>the model does not always find the base form of words written with a capital letter, so VoX borrows it from the same word written in lower case on the page;</li>
+<li>spaCy has no noun phrase detection for Romanian, so we detect sequences such as <em>limbaj de programare</em> ourselves;</li>
+<li>the letters <em>ș</em> and <em>ț</em> exist in two encodings, which are treated as one.</li>
+</ul>
+<figure typeof="sa:table">
+<table>
+<caption>Table 5. The signals in the score of a term.</caption>
+<thead><tr><th scope="col">Signal</th><th scope="col" class="n">Weight</th><th scope="col">Meaning</th></tr></thead>
+<tbody>
+<tr><td>Frequency</td><td class="n">0.29</td><td>How often it appears, on a logarithmic scale</td></tr>
+<tr><td>Structure</td><td class="n">0.24</td><td>It appears in the title or in a heading</td></tr>
+<tr><td>Specificity</td><td class="n">0.20</td><td>Phrases of two or three words are usually better terms than single words</td></tr>
+<tr><td>Position</td><td class="n">0.14</td><td>It is introduced early in the page</td></tr>
+<tr><td>Distribution</td><td class="n">0.09</td><td>It appears in several parts of the page</td></tr>
+<tr><td>Entity</td><td class="n">0.04</td><td>It is a recognized organization, product or work</td></tr>
+</tbody>
+</table>
+</figure>
+<p>The parts of the score are returned with each term, and the short explanation in the extension ("appears 50×; used in the title or a heading") is generated from the same numbers.</p>
+</section>
+</section>
+
+<section id="external">
+<h2>6. External knowledge sources</h2>
+<section id="sources">
+<h3>6.1 Wikidata and DBpedia</h3>
+<p>Linking a term to a known entity gives it a precise meaning. VoX uses external sources in four places:</p>
+<ol>
+<li><strong>Candidates for links</strong>, from the Wikidata search API and from DBpedia through SPARQL.</li>
+<li><strong>Names and descriptions</strong>, copied to a term when its link is confirmed, if the term does not have them.</li>
+<li><strong>Relations between terms</strong>, from Wikidata statements (<a href="#q33">section 7.3</a>).</li>
+<li><strong>The public taxonomy</strong>, prepared in advance from the Computer Science Ontology and Wikidata.</li>
+</ol>
+<p>Public services can be slow or unavailable. For DBpedia we use two endpoints with the same data and identifiers: QLever, a fast service of the University of Freiburg, and DBpedia's own endpoint as a fallback. Answers are kept in memory for 24 hours. If a source does not answer in time, the user is told so and the ranking continues with the other source. An outage is never shown as "no results".</p>
+<p>The form of the DBpedia query mattered a lot. Our first version compared labels without case sensitivity through a <code>FILTER</code>. This forces the endpoint to read every label it has, and the query never finished. The current one offers a few spellings as constants, so the endpoint can use its index:</p>
+<figure typeof="schema:SoftwareSourceCode">
+<pre><code>SELECT DISTINCT ?resource ?label ?abstract WHERE {
+  VALUES ?label { "Linked Data"@en "Linked data"@en "linked data"@en }
+  ?resource rdfs:label ?label .
+  OPTIONAL {
+    ?resource dbo:abstract ?abstract .
+    FILTER(LANG(?abstract) = ?lang)
+  }
+  FILTER(!STRSTARTS(STR(?resource), "http://dbpedia.org/resource/Category:"))
+  FILTER NOT EXISTS { ?resource dbo:wikiPageRedirects ?target }
+}
+LIMIT 50</code></pre>
+<figcaption>Listing 5. Candidates from DBpedia for the term "Linked Data".</figcaption>
+</figure>
+</section>
+<section id="ranking">
+<h3>6.2 Ranking the candidates</h3>
+<p>A name alone is not enough to choose an entity: "Java" is a language, an island and a town. VoX therefore uses the other terms of the collection as context. The score of a candidate is</p>
+<figure typeof="schema:SoftwareSourceCode">
+<pre><code>score = 0.50 × label match + 0.30 × page context + 0.12 × both sources + 0.08 × described</code></pre>
+<figcaption>Listing 6. The score of a link candidate. Every part is between 0 and 1.</figcaption>
+</figure>
+<p>The page context is the share of words in the candidate's description that also appear in the collection. Table 6 shows a real answer for "Java" in a collection that also contains "compiler", "bytecode", "virtual machine" and "programming language". The town matches the label better, but the context puts the language first.</p>
+<figure typeof="sa:table">
+<table>
+<caption>Table 6. Candidates for "Java", measured on 2 January 2027.</caption>
+<thead><tr><th scope="col">Candidate</th><th scope="col" class="n">Label</th><th scope="col" class="n">Context</th><th scope="col" class="n">Both</th><th scope="col" class="n">Described</th><th scope="col" class="n">Score</th></tr></thead>
+<tbody>
+<tr><td>Q251, object-oriented programming language</td><td class="n">0.8</td><td class="n">0.4</td><td class="n">1</td><td class="n">1</td><td class="n"><strong>0.72</strong></td></tr>
+<tr><td>Q1025834, town in Georgia</td><td class="n">1.0</td><td class="n">0</td><td class="n">1</td><td class="n">1</td><td class="n">0.70</td></tr>
+<tr><td>dbr:Java, island in Indonesia</td><td class="n">1.0</td><td class="n">0</td><td class="n">1</td><td class="n">1</td><td class="n">0.70</td></tr>
+<tr><td>Q61612399, genus of insects</td><td class="n">0.8</td><td class="n">0</td><td class="n">1</td><td class="n">1</td><td class="n">0.60</td></tr>
+</tbody>
+</table>
+</figure>
+<p>The difference is small, and the ranking is sometimes wrong. For "OWL" in a collection about the Semantic Web, the first suggestions are a family name and the bird, because the descriptions share no words with the collection. This is why no link is ever created automatically. In this case the user can enter the right entity, Q826165, by hand.</p>
+<figure typeof="sa:image" id="fig-seq-link">
+<img src="images/seq-link.svg" alt="Sequence diagram: the dashboard asks for candidates, the Core API queries Wikidata and DBpedia in parallel, scores the answers, and stores the link after the user confirms it.">
+<figcaption>Figure 5. Linking a term.</figcaption>
+</figure>
+</section>
+</section>
+
+<section id="sparql">
+<h2>7. SPARQL in VoX</h2>
+<p>The project has 34 queries and 4 rules, each in its own file with a comment that explains its purpose, its parameters and the result expected on our demo data. An automated check runs every query and compares the number of rows. User input is never glued into a query: it is bound as a parameter, and special tests try to inject SPARQL. This section presents some of the less simple queries.</p>
+<section id="q30">
+<h3>7.1 Relations suggested from the taxonomy (q30)</h3>
+<p>If the public taxonomy says that one concept is broader than another, and both are in the user's collection, VoX can suggest the relation. The difficult part is to recognize the user's terms in the taxonomy. The query does it through a shared Wikidata link or, for terms without one, through the name in either language. It reads two graphs together: the collection and the taxonomy.</p>
+<figure typeof="schema:SoftwareSourceCode">
+<pre><code>{ ?subject skos:inScheme ?scheme ; skos:exactMatch ?subjectEntity .
+  ?subjectTopic skos:exactMatch ?subjectEntity .
+  BIND ("entity" AS ?subjectBy) }
+UNION
+{ ?subject skos:inScheme ?scheme ; skos:prefLabel|skos:altLabel ?subjectName .
+  FILTER NOT EXISTS {
+    ?subject skos:exactMatch ?subjectKnown .
+    FILTER (STRSTARTS(STR(?subjectKnown), "http://www.wikidata.org/entity/"))
+  }
+  VALUES ?subjectLanguage { "en" "ro" }
+  BIND (STRLANG(LCASE(STR(?subjectName)), ?subjectLanguage) AS ?subjectKey)
+  ?subjectTopic skos:prefLabel|skos:altLabel ?subjectKey .
+  BIND ("label" AS ?subjectBy) }
+
+?subjectTopic skos:broader ?objectTopic .
+
+# … the same two alternatives for ?object …
+
+FILTER (?subject != ?object)
+FILTER NOT EXISTS { ?subject skos:broader|^skos:narrower ?object }
+FILTER NOT EXISTS { ?object (skos:broader|^skos:narrower)+ ?subject }
+FILTER NOT EXISTS {
+  ?rejection rdf:subject ?subject ; rdf:predicate skos:broader ; rdf:object ?object ;
+             vox:rejectedAt ?rejectedAt .
+}</code></pre>
+<figcaption>Listing 7. The center of query q30.</figcaption>
+</figure>
+<p>The property path in the third filter is important: it follows the hierarchy upwards over any number of steps, so VoX never suggests a relation that would create a cycle. In a collection of 15 terms from two Wikipedia articles, this query gave eight suggestions, and Wikidata gave one more.</p>
+</section>
+<section id="q07">
+<h3>7.2 Candidates for recommendations (q07)</h3>
+<p>Ranking all the concepts for every request would be wasteful. This query collects the concepts worth ranking from three sources: neighbors of what the user has, topics the user declared, and the top concept of each topic for new users.</p>
+<figure typeof="schema:SoftwareSourceCode">
+<pre><code>SELECT DISTINCT ?concept WHERE {
+  {
+    VALUES ?anchor { UNDEF }        # the concepts the user has or liked
+    ?anchor skos:broader|^skos:broader|(skos:broader/^skos:broader) ?concept .
+  }
+  UNION
+  {
+    VALUES ?interest { UNDEF }      # the topics in the profile
+    ?concept skos:inScheme ?interest .
+  }
+  UNION
+  { ?concept skos:topConceptOf ?topic . }
+}</code></pre>
+<figcaption>Listing 8. The inner query of q07. The service replaces <code>UNDEF</code> with the values of the user.</figcaption>
+</figure>
+<p>One property path finds parents, children and siblings at the same time. The path <code>skos:broader/^skos:broader</code> goes up one step and down again.</p>
+</section>
+<section id="q33">
+<h3>7.3 Relations stated by Wikidata (q33)</h3>
+<p>This query runs on the public Wikidata endpoint. It receives the entities linked in a collection and asks for direct statements between them. Each Wikidata property is translated to the closest SKOS relation by a small table inside the query.</p>
+<figure typeof="schema:SoftwareSourceCode">
+<pre><code>SELECT DISTINCT ?subject ?relation ?object
+WHERE {
+  VALUES ?from { UNDEF }
+  VALUES ?to { UNDEF }
+  VALUES (?property ?relation ?inverse) {
+    (wdt:P279  "broader" false)    # subclass of
+    (wdt:P31   "broader" false)    # instance of
+    (wdt:P361  "broader" false)    # part of
+    (wdt:P527  "broader" true)     # has part, read from the part
+    (wdt:P1269 "related" false)    # facet of
+    (wdt:P2283 "related" false)    # uses
+    # … five more properties …
+  }
+  ?from ?property ?to .
+  FILTER (?from != ?to)
+  BIND (IF(?inverse, ?to, ?from) AS ?subject)
+  BIND (IF(?inverse, ?from, ?to) AS ?object)
+}</code></pre>
+<figcaption>Listing 9. Query q33, shortened.</figcaption>
+</figure>
+<p>Only entity identifiers are sent to Wikidata, never text from the user.</p>
+</section>
+<section id="other-queries">
+<h3>7.4 Other uses</h3>
+<ul>
+<li><strong>Search (q13)</strong> looks through all labels in both languages and ignores case and diacritics, so "masina" finds "limbaj mașină". SPARQL has no function for this, so the query replaces each Romanian letter.</li>
+<li><strong>The graph view (q20)</strong> returns the neighbors of a concept, the pages where it was found, and with <code>EXISTS</code> whether each relation was derived by a rule.</li>
+<li><strong>Translation gaps (q08)</strong> lists the concepts without a label in one of the languages.</li>
+<li><strong>Publishing (q22, q24)</strong> uses <code>CONSTRUCT</code> with an explicit list of properties. Something we forget to list stays private.</li>
+</ul>
+<p>Queries also needed tuning. Several <code>OPTIONAL</code> patterns next to each other multiply their solutions. After we replaced them with <code>UNION</code>, the export of a collection of 25 concepts took 46 ms instead of 5,040 ms.</p>
+</section>
+</section>
+
+<section id="api">
+<h2>8. The APIs</h2>
+<section id="api-overview">
+<h3>8.1 Overview</h3>
+<p>VoX has two public REST APIs. Each is described by an OpenAPI 3.1 contract in the repository: 40 operations in the Core API and 3 in the Recommendation API. Automated tests compare the contracts with the running routes in both directions, so neither an undocumented route nor a documented one that does not exist can remain.</p>
+<figure typeof="sa:table">
+<table>
+<caption>Table 7. The main groups of operations.</caption>
+<thead><tr><th scope="col">Group</th><th scope="col">Examples</th></tr></thead>
+<tbody>
+<tr><td>Accounts</td><td><code>POST /api/v1/auth/register</code>, <code>POST /api/v1/auth/login</code></td></tr>
+<tr><td>Extraction</td><td><code>POST /api/v1/extract</code>, <code>POST /api/v1/collections/{id}/terms</code></td></tr>
+<tr><td>Collections and terms</td><td><code>GET /api/v1/collections/{id}/search</code>, <code>PATCH …/concepts/{id}</code>, <code>GET …/export</code></td></tr>
+<tr><td>Links</td><td><code>GET …/concepts/{id}/candidates</code>, <code>POST …/mappings</code>, <code>DELETE …/mappings</code></td></tr>
+<tr><td>Relations and reasoning</td><td><code>GET …/relation-suggestions</code>, <code>POST …/relations</code>, <code>POST …/inferences</code></td></tr>
+<tr><td>Profile</td><td><code>PUT /api/v1/profile/preferences</code>, <code>POST /api/v1/interactions</code></td></tr>
+<tr><td>Linked Data, no sign-in</td><td><code>GET /id/{name}</code>, <code>GET /vocab</code></td></tr>
+<tr><td>Recommendations</td><td><code>GET /rec/api/v1/recommendations</code>, <code>GET /rec/api/v1/recommendations/method</code></td></tr>
+</tbody>
+</table>
+</figure>
+</section>
+<section id="api-design">
+<h3>8.2 Design choices</h3>
+<ul>
+<li><strong>Resources and methods.</strong> Collections, concepts, links and relations are resources. <code>GET</code> never changes data, <code>PUT</code> replaces, <code>PATCH</code> changes the given fields, and saving the same page twice has the same result as saving it once.</li>
+<li><strong>Status codes with meaning.</strong> 400 is a malformed request, 422 is data that breaks the model, 409 is a conflict such as a second Wikidata link, and 503 is an unavailable service.</li>
+<li><strong>Errors for programs and people.</strong> An error has a stable code such as <code>source_already_linked</code>. The clients translate the code, so the user reads the message in their own language.</li>
+<li><strong>Versioning.</strong> API routes contain <code>/v1/</code>. Identifiers under <code>/id/</code> do not, because a permanent identifier must not change with the version of the API.</li>
+<li><strong>Privacy in answers.</strong> A collection of another user gets the same 404 as one that does not exist.</li>
+</ul>
+</section>
+<section id="api-example">
+<h3>8.3 Example</h3>
+<p>A client confirms the first candidate from Table 6:</p>
+<figure typeof="schema:SoftwareSourceCode">
+<pre><code>POST /api/v1/collections/collection-86c7…/concepts/concept-e4ba…/mappings
+Authorization: Bearer …
+Content-Type: application/json
+
+{ "targetUri": "http://www.wikidata.org/entity/Q251", "status": "confirmed", "score": 0.72,
+  "labels": [ { "value": "Java", "language": "en" } ] }
+
+200 OK
+{ "uri": "https://example.org/vox/id/mapping-5446…",
+  "targetUri": "http://www.wikidata.org/entity/Q251",
+  "status": "Confirmed", "source": "Wikidata", "score": 0.72,
+  "decidedAt": "2027-01-02T16:50:01.1472636+00:00", "label": "Java", … }</code></pre>
+<figcaption>Listing 10. Confirming a link, in a development installation.</figcaption>
+</figure>
+<p>Full case studies, with every request and answer, are in the <a href="https://github.com/sandu-motelica/wade-vox/blob/main/docs/api-case-studies.md">API case studies</a>.</p>
+</section>
+</section>
+
+<section id="recommendations">
+<h2>9. Recommendations</h2>
+<section id="rec-method">
+<h3>9.1 Method</h3>
+<p>The Recommendation API suggests concepts from the public taxonomy that the user does not have yet. It starts from the tag-based method of Durao and Dolog <a href="#ref-durao">[6]</a>, which compares the tags of two documents and takes into account how popular and how representative each tag is, and how close it is to the user.</p>
+<p>VoX has no free tags, but it has something more precise. The <em>features</em> of a concept are the concept itself and its direct neighbors in the taxonomy. Two concepts are similar if they share neighbors. Three signals are combined:</p>
+<figure typeof="sa:table">
+<table>
+<caption>Table 8. The signals of a recommendation.</caption>
+<thead><tr><th scope="col">Signal</th><th scope="col" class="n">Weight</th><th scope="col">What it measures</th></tr></thead>
+<tbody>
+<tr><td>Content</td><td class="n">0.50</td><td>Cosine similarity with the concepts the user saved or liked</td></tr>
+<tr><td>Profile</td><td class="n">0.30</td><td>Match with the declared topics (75%) and language (25%)</td></tr>
+<tr><td>Behavior</td><td class="n">0.20</td><td>How much of the recent activity involves the features of the concept</td></tr>
+</tbody>
+</table>
+</figure>
+<p>A saved concept counts fully and "More like this" counts half. The influence of any action halves every 30 days. "Not interested" removes the concept and changes nothing else.</p>
+<figure typeof="sa:image" id="fig-seq-recommend">
+<img src="images/seq-recommend.svg" alt="Sequence diagram: the dashboard asks the Recommendation API, which reads the profile, the collections and the taxonomy from Fuseki with SPARQL, computes the scores and returns the ranked concepts with reasons.">
+<figcaption>Figure 6. Computing recommendations. The service only reads from the store.</figcaption>
+</figure>
+</section>
+<section id="rec-adapt">
+<h3>9.2 What we changed</h3>
+<p>In the original formula, the affinity of the user multiplies the whole score. A new user has no activity, so everything would be zero. We made it one signal of three. If a signal has no data, its weight is shared between the others, so a new user is not penalized. If there is no data at all, VoX shows well-connected concepts and says honestly that they are popular starting points, not personal recommendations.</p>
+</section>
+<section id="rec-example">
+<h3>9.3 Example</h3>
+<p>For a user with a collection about the Semantic Web and an interest of 0.8 in artificial intelligence, the first recommendation was <em>knowledge representation and reasoning</em>:</p>
+<figure typeof="schema:SoftwareSourceCode">
+<pre><code>content    0.229 × 0.50 = 0.115   shares 3 features with concepts of the user
+profile    0.850 × 0.30 = 0.255   matches the interest in artificial intelligence
+behavior   0.167 × 0.20 = 0.033   25% of the activity involves one of its features
+total                     0.403</code></pre>
+<figcaption>Listing 11. The score of a recommendation. The dashboard shows the same numbers.</figcaption>
+</figure>
+</section>
+</section>
+
+<section id="linked-data">
+<h2>10. Linked Data principles</h2>
+<p>Tim Berners-Lee described four rules for Linked Data <a href="#ref-ld">[7]</a>. This is how VoX follows them.</p>
+<figure typeof="sa:table">
+<table>
+<caption>Table 9. VoX and the four principles.</caption>
+<thead><tr><th scope="col">Principle</th><th scope="col">In VoX</th></tr></thead>
+<tbody>
+<tr><td>1. Use URIs as names for things</td><td>Collections, concepts, mentions, pages, links, topics and the terms of the vocabulary all have IRIs. An identifier is opaque and never contains the label, so it does not change when a term is renamed.</td></tr>
+<tr><td>2. Use HTTP URIs, so that people can look them up</td><td>The identifiers of published concepts and collections are HTTPS addresses on our domain. The address in the data is the address that answers.</td></tr>
+<tr><td>3. Provide useful information, using the standards</td><td>The same address returns HTML with RDFa, Turtle, JSON-LD, RDF/XML or N-Triples, depending on the <code>Accept</code> header.</td></tr>
+<tr><td>4. Include links to other URIs</td><td><code>skos:exactMatch</code> leads to Wikidata and DBpedia, relations lead to other concepts, and taxonomy concepts lead to the Computer Science Ontology.</td></tr>
+</tbody>
+</table>
+</figure>
+<p>In the five-star scheme of open data, a published collection with confirmed links reaches five stars: it is on the Web under an open license (CC BY 4.0), structured, in open formats, identified by URIs, and linked to other data.</p>
+<section id="negotiation">
+<h3>10.1 One address, several formats</h3>
+<figure typeof="schema:SoftwareSourceCode">
+<pre><code>curl -H 'Accept: text/turtle' https://vox-wade.duckdns.org/id/concept-…
+
+id:concept-… a skos:Concept ;
+    skos:prefLabel  "Java"@en ;
+    skos:exactMatch wd:Q251 ;
+    skos:inScheme   id:collection-… .</code></pre>
+<figcaption>Listing 12. Asking for RDF. The answer is shortened.</figcaption>
+</figure>
+<p>A browser receives a page for the same resource, where Schema.org and SKOS are combined in RDFa:</p>
+<figure typeof="schema:SoftwareSourceCode">
+<pre><code>&lt;article vocab="https://schema.org/" resource="https://…/id/concept-…"
+         typeof="schema:DefinedTerm skos:Concept"&gt;
+  &lt;h1 property="schema:name skos:prefLabel" lang="en"&gt;Java&lt;/h1&gt;
+  …
+  &lt;a property="schema:sameAs skos:exactMatch"
+     href="http://www.wikidata.org/entity/Q251"&gt;http://www.wikidata.org/entity/Q251&lt;/a&gt;
+&lt;/article&gt;</code></pre>
+<figcaption>Listing 13. Part of the HTML page of a concept.</figcaption>
+</figure>
+<p>An automated test reads the RDFa of a page and compares it with the Turtle of the same address. It also checks that the four RDF formats contain the same graph. We validated a collection page, a concept page and the vocabulary page with the Nu Html Checker, the engine of the W3C validator, and it reported no errors.</p>
+</section>
+<section id="publishing">
+<h3>10.2 What is published</h3>
+<p>A collection is private until its owner publishes it, and the owner can withdraw it. A public collection contains the terms, labels, definitions, relations and links. It does not contain the owner, the pages the owner read, or any activity. For the collection in the examples above, the private export has 663 triples and the public version 177.</p>
+<figure typeof="sa:image" id="fig-seq-publish">
+<img src="images/seq-publish.svg" alt="Sequence diagram: the owner publishes a collection through the Core API, then a visitor opens the public address and receives HTML or RDF.">
+<figcaption>Figure 7. Publishing a collection and opening a public address.</figcaption>
+</figure>
+</section>
+</section>
+
+<section id="security">
+<h2>11. Security and privacy</h2>
+<ul>
+<li><strong>Isolation in the query itself.</strong> When a request reads data, the Core API sends the list of graphs that the user may read with the SPARQL request (<code>default-graph-uri</code>). The query runs only on those graphs. Even a wrong query cannot return the data of another user. In the code, every read method requires this list, so it cannot be forgotten.</li>
+<li><strong>Accounts.</strong> Passwords are hashed with PBKDF2-HMAC-SHA256, 600,000 iterations and a salt for each account, and are kept in a graph that no user query can include. Failed sign-ins and requests are limited.</li>
+<li><strong>Little personal data.</strong> Users have pseudonyms. Identifiers that look like an email address are refused, and SHACL forbids email addresses on users.</li>
+<li><strong>The extension asks for little.</strong> It reads a page only after a click and only in the current tab (<code>activeTab</code>). It can send requests only to the address of VoX.</li>
+<li><strong>Untrusted HTML.</strong> Captured pages are never executed, and their text is always shown as text.</li>
+<li><strong>Closed network.</strong> The deployed VoX opens only ports 80 and 443. Fuseki and the NLP service cannot be reached from outside.</li>
+</ul>
+</section>
+
+<section id="evaluation">
+<h2>12. Testing and evaluation</h2>
+<section id="tests">
+<h3>12.1 Automated tests</h3>
+<figure typeof="sa:table">
+<table>
+<caption>Table 10. Test results on 2 January 2027.</caption>
+<thead><tr><th scope="col">Tests</th><th scope="col">Result</th></tr></thead>
+<tbody>
+<tr><td>Core API, unit and integration tests</td><td>269 passed</td></tr>
+<tr><td>Recommendation API</td><td>36 passed</td></tr>
+<tr><td>NLP service</td><td>57 passed</td></tr>
+<tr><td>Eight user journeys over HTTP</td><td>95 checks passed</td></tr>
+<tr><td>Recommendations react to the user</td><td>30 checks passed</td></tr>
+<tr><td>Linked Data</td><td>78 checks passed</td></tr>
+<tr><td>Security probes</td><td>90 passed</td></tr>
+</tbody>
+</table>
+</figure>
+<p>The tests run on a separate set of containers with an empty store. GitHub Actions runs the main suites, the SHACL and OpenAPI validation and a full start of the system for every change on the main branch.</p>
+</section>
+<section id="quality">
+<h3>12.2 Quality of extraction</h3>
+<p>We annotated 133 terms in four page excerpts, two in each language.</p>
+<figure typeof="sa:table">
+<table>
+<caption>Table 11. Extraction quality.</caption>
+<thead><tr><th scope="col">Language</th><th scope="col" class="n">Precision, top 10</th><th scope="col" class="n">Precision, top 20</th><th scope="col" class="n">Recall, top 20</th><th scope="col" class="n">F1, top 20</th></tr></thead>
+<tbody>
+<tr><td>English</td><td class="n">0.750</td><td class="n">0.775</td><td class="n">0.467</td><td class="n">0.582</td></tr>
+<tr><td>Romanian</td><td class="n">0.750</td><td class="n">0.600</td><td class="n">0.499</td><td class="n">0.543</td></tr>
+<tr><td>All</td><td class="n">0.750</td><td class="n">0.688</td><td class="n">0.483</td><td class="n">0.563</td></tr>
+</tbody>
+</table>
+</figure>
+<p>About three quarters of the first ten terms are useful, which is enough for a list that a person reviews. The set is small, and we annotated it ourselves while we knew how the extractor works. The numbers help us to see whether a change makes extraction better or worse, but they are not an independent evaluation.</p>
+</section>
+<section id="performance">
+<h3>12.3 Performance</h3>
+<figure typeof="sa:table">
+<table>
+<caption>Table 12. Response times on a development machine.</caption>
+<thead><tr><th scope="col">Operation</th><th scope="col" class="n">Median</th><th scope="col" class="n">95th percentile</th></tr></thead>
+<tbody>
+<tr><td>Search in a collection</td><td class="n">31 ms</td><td class="n">48 ms</td></tr>
+<tr><td>Knowledge graph</td><td class="n">23 ms</td><td class="n">40 ms</td></tr>
+<tr><td>Recommendations</td><td class="n">64 ms</td><td class="n">95 ms</td></tr>
+<tr><td>Public page of a concept</td><td class="n">48 ms</td><td class="n">65 ms</td></tr>
+</tbody>
+</table>
+</figure>
+<p>With 12 users reading at the same time, the median was 53 ms. Eight users writing at the same time lost no data, with a median of 723 ms, because every write is validated. A chain of 40 concepts produced 1,599 derived triples in 0.8 seconds.</p>
+</section>
+</section>
+
+<section id="deployment">
+<h2>13. Deployment</h2>
+<p>VoX runs on an AWS server in the cloud, at <a href="https://vox-wade.duckdns.org">vox-wade.duckdns.org</a>. The same Docker Compose files are used for development and for the server. A new installation needs three values in a configuration file and one command, <code>docker compose up -d --build</code>, and is ready in two to three minutes. Caddy obtains the HTTPS certificate by itself. Scripts save and restore the whole store.</p>
+<p>The address of the server becomes part of every identifier. The files of the ontology use a neutral address, which is replaced when they are loaded, so that the same files work for any installation.</p>
+</section>
+
+<section id="limits">
+<h2>14. Limitations and future work</h2>
+<ul>
+<li><strong>Linking.</strong> The context is compared word by word, so a correct entity with different words in its description gets no help. Comparing meanings, for example with sentence embeddings, could improve the order.</li>
+<li><strong>Recommendations.</strong> We checked that they react correctly to the user, but we did not measure how useful they are. This needs a study with real users. The weights are our own choice.</li>
+<li><strong>Domain.</strong> The taxonomy covers computer science. Terms from other domains can be collected and linked, but do not bring recommendations.</li>
+<li><strong>Languages.</strong> Only English and Romanian. The explanations of term scores are still in English.</li>
+<li><strong>Extension.</strong> It is installed from a folder, because it is not in the Chrome Web Store.</li>
+<li><strong>Collections.</strong> They cannot be renamed, and they have one owner. Shared collections, for a class or a research group, would be the most useful next step.</li>
+</ul>
+<p>VoX can help students who learn in a second language, teachers who prepare a glossary for a course, and researchers who enter a new field. Because the data is open and standard, a vocabulary made in VoX can be used in other tools without asking us. The same system could serve a company that needs a shared glossary for its documentation.</p>
+</section>
+
+<section id="conclusion" role="doc-conclusion">
+<h2>15. Conclusion</h2>
+<p>VoX shows that Semantic Web technologies can be the base of a normal application, not only a way to export data. RDF and named graphs store everything and also separate the users. SPARQL answers the questions of the interface, SHACL protects the data, and SKOS gives a simple model that other systems understand. The most important lesson was to treat automatic results as proposals: extraction and linking are useful even when they are not perfect, as long as the user can see why something was proposed and has the last word.</p>
+</section>
+
+<section id="references" role="doc-bibliography">
+<h2>References</h2>
+<ol>
+<li id="ref-skos" role="doc-biblioentry" property="schema:citation" typeof="schema:TechArticle" resource="https://www.w3.org/TR/skos-reference/"><cite property="schema:name"><a href="https://www.w3.org/TR/skos-reference/">SKOS Simple Knowledge Organization System Reference</a></cite>. W3C Recommendation, <time property="schema:datePublished" datetime="2009" datatype="xsd:gYear">2009</time>.</li>
+<li id="ref-schema" role="doc-biblioentry" property="schema:citation" typeof="schema:WebPage" resource="https://schema.org/"><cite property="schema:name"><a href="https://schema.org/">Schema.org</a></cite>.</li>
+<li id="ref-prov" role="doc-biblioentry" property="schema:citation" typeof="schema:TechArticle" resource="https://www.w3.org/TR/prov-o/"><cite property="schema:name"><a href="https://www.w3.org/TR/prov-o/">PROV-O: The PROV Ontology</a></cite>. W3C Recommendation, <time property="schema:datePublished" datetime="2013" datatype="xsd:gYear">2013</time>.</li>
+<li id="ref-shacl" role="doc-biblioentry" property="schema:citation" typeof="schema:TechArticle" resource="https://www.w3.org/TR/shacl/"><cite property="schema:name"><a href="https://www.w3.org/TR/shacl/">Shapes Constraint Language (SHACL)</a></cite>. W3C Recommendation, <time property="schema:datePublished" datetime="2017" datatype="xsd:gYear">2017</time>.</li>
+<li id="ref-cso" role="doc-biblioentry" property="schema:citation" typeof="schema:WebPage" resource="https://cso.kmi.open.ac.uk/about"><cite property="schema:name"><a href="https://cso.kmi.open.ac.uk/about">The Computer Science Ontology</a></cite>. Knowledge Media Institute, The Open University.</li>
+<li id="ref-durao" role="doc-biblioentry" property="schema:citation" typeof="schema:ScholarlyArticle" resource="https://arxiv.org/abs/1203.0332"><span property="schema:author">Durao, F.</span>, <span property="schema:author">Dolog, P.</span> <cite property="schema:name"><a href="https://arxiv.org/abs/1203.0332">A Personalized Tag-Based Recommendation in Social Web Systems</a></cite>. arXiv:1203.0332, <time property="schema:datePublished" datetime="2012" datatype="xsd:gYear">2012</time>.</li>
+<li id="ref-ld" role="doc-biblioentry" property="schema:citation" typeof="schema:WebPage" resource="https://www.w3.org/DesignIssues/LinkedData.html"><span property="schema:author">Berners-Lee, T.</span> <cite property="schema:name"><a href="https://www.w3.org/DesignIssues/LinkedData.html">Linked Data</a></cite>. W3C Design Issues, <time property="schema:datePublished" datetime="2006" datatype="xsd:gYear">2006</time>.</li>
+<li id="ref-sparql" role="doc-biblioentry" property="schema:citation" typeof="schema:TechArticle" resource="https://www.w3.org/TR/sparql11-query/"><cite property="schema:name"><a href="https://www.w3.org/TR/sparql11-query/">SPARQL 1.1 Query Language</a></cite>. W3C Recommendation, <time property="schema:datePublished" datetime="2013" datatype="xsd:gYear">2013</time>.</li>
+<li id="ref-rdfa" role="doc-biblioentry" property="schema:citation" typeof="schema:TechArticle" resource="https://www.w3.org/TR/rdfa-core/"><cite property="schema:name"><a href="https://www.w3.org/TR/rdfa-core/">RDFa Core 1.1</a></cite>. W3C Recommendation.</li>
+<li id="ref-sh" role="doc-biblioentry" property="schema:citation" typeof="schema:TechArticle" resource="https://w3c.github.io/scholarly-html/"><cite property="schema:name"><a href="https://w3c.github.io/scholarly-html/">Scholarly HTML</a></cite>. W3C Community Group draft. The format of this report.</li>
+</ol>
+</section>
+</article>
+</body>
+</html>
