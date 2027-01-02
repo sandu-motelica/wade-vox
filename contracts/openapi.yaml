@@ -20,7 +20,7 @@ info:
     These are two different mechanisms that are easily conflated:
 
     - **Authentication** proves *who* the caller is. Every endpoint except
-      `/health`, `/api/v1/auth/register`, `/api/v1/auth/login` and the public
+      `/health`, `/api/v1/auth/register`, `/api/v1/auth/login`, `/vocab` and the public
       `/id/...` pages requires a bearer token this API signed, issued after verifying
       a password with PBKDF2-HMAC-SHA256 (600,000 iterations, per-account salt).
 
@@ -48,6 +48,11 @@ info:
 servers:
   - url: http://127.0.0.1:8081
     description: Local development (docker compose; host port set by CORE_API_HOST_PORT)
+  - url: https://{domain}
+    description: A deployment (docs/deployment.md)
+    variables:
+      domain:
+        default: your-name.duckdns.org
 
 tags:
   - name: Extraction
@@ -1483,7 +1488,7 @@ paths:
       description: |
         The route that makes the published IRIs dereferenceable in the strict sense.
 
-        Instance identifiers are minted as `{VOX_BASE_URI}id/{localName}`, so an IRI
+        Instance identifiers are minted as `{base}id/{localName}`, so an IRI
         taken from the published RDF has one path segment after `/id/`, while
         `/id/concept/{id}` and `/id/collection/{id}` have two. Before this route
         existed, pasting an identifier out of a Turtle document returned 404 -- the
@@ -1495,10 +1500,14 @@ paths:
         local names carry no type prefix, and deriving a type from a name would make
         renaming a resource change what it is.
 
-        Resolving an IRI requires the server to be reachable at `VOX_BASE_URI`. In a
+        It also answers for the topics of the public taxonomy. Their concepts keep the
+        identifiers of the Computer Science Ontology, which resolve there.
+
+        Resolving an IRI requires the server to be reachable at its base URI. A
+        deployment serves `https://{VOX_DOMAIN}/` and mints identifiers under it. In a
         local run the base URI is `https://example.org/vox/` while the service listens
         on `127.0.0.1`, so the route is exercised against the listening host; the IRIs
-        themselves resolve only in a deployment whose base URI is its own address. The
+        themselves resolve only in a deployment. The
         links on the HTML pages are relative, so they work in both cases.
       parameters:
         - name: localName
@@ -1537,6 +1546,39 @@ paths:
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problem' }
+
+  /vocab:
+    get:
+      tags: [Linked Data]
+      summary: The VoX ontology
+      operationId: getVocabulary
+      security: []
+      description: |
+        Every `vox:` class, property and value is named `{base}vocab#{Term}`, so the whole
+        ontology is one document and a browser opens the page at the term. HTML for
+        people, with the same statements in RDFa; RDF for applications.
+      parameters:
+        - name: format
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [html, turtle, jsonld, rdfxml, ntriples]
+          description: Overrides the `Accept` header.
+      responses:
+        '200':
+          description: The ontology.
+          content:
+            text/html:
+              schema: { type: string }
+            text/turtle:
+              schema: { type: string }
+            application/ld+json:
+              schema: { type: object }
+            application/rdf+xml:
+              schema: { type: string }
+            application/n-triples:
+              schema: { type: string }
 
 security:
   - VoxToken: []
@@ -1616,9 +1658,8 @@ components:
 
         A **per-address** fixed window (600 requests a minute by default) sheds a flood
         before it reaches authentication, so a burst costs the service a counter lookup
-        rather than a signature check. Behind a reverse proxy this limiter is only as
-        good as the forwarded-header configuration: without one, every request appears
-        to come from the proxy and the limit applies to all callers together.
+        rather than a signature check. In a deployment the address is the one reported by
+        the reverse proxy; `X-Forwarded-For` from anyone else is ignored.
 
         A **per-identifier** sign-in counter (10 failures in 5 minutes by default)
         protects an account rather than an address, because one address is many

@@ -115,19 +115,20 @@ public sealed class PublicResourceService
     /// <summary>
     /// The published description of one collection as a graph, or null when the
     /// collection is not published.
+    ///
+    /// A topic of the public taxonomy is a collection too. It belongs to no account, so the
+    /// catalog does not list it; anything else is not in the taxonomy's graph either, and
+    /// the description comes back empty.
     /// </summary>
     public async Task<IGraph?> DescribeCollectionAsync(
         Uri collection, CancellationToken cancellationToken = default)
     {
         var published = await _sharing.PublicGraphsAsync(cancellationToken);
-        if (published.Count == 0) return null;
 
         // A collection needs no lookup at all: the catalog already maps a published
         // collection to its graph, so this narrows without querying the data.
-        var scope = GraphForCollection(published, collection.AbsoluteUri) is { } collectionGraph
-            ? GraphScope.Of(collectionGraph)
-            : GraphScope.Empty;
-        if (scope.IsEmpty) return null;
+        var scope = GraphScope.Of(
+            GraphForCollection(published, collection.AbsoluteUri) ?? _vocabulary.PublicTaxonomyGraph);
 
         var graph = await _store.ConstructAsync(
             "q24-public-collection-description",

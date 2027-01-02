@@ -1,124 +1,125 @@
-"""The production overlay must actually close what it claims to close.
+"""The production configuration must close what it claims to close.
 
-Written after the overlay shipped claiming the triple store was unreachable from the
-host while it was still published on 127.0.0.1:3030. `ports: []` looked like it removed
-the development mapping; Compose merges sequences, so it was a no-op. The claim was in
-a comment, the reality was in the merge semantics, and nothing compared the two.
+Written after the overlay shipped claiming the triple store was unreachable from the host
+while it was still published: `ports: []` looked like it removed the development mapping,
+but Compose merges lists, so it was a no-op. So the merged configuration is rendered and
+inspected here rather than reasoned about.
 
-So the merged configuration is rendered and inspected here rather than reasoned about.
-Run from the repository root; needs `docker compose` on PATH.
+It also checks that every address follows VOX_DOMAIN, and that `.env.example` names exactly
+the variables that the Compose files read.
+
+Run from the repository root; needs `docker compose` on PATH. It never reads `.env`.
 """
 
 from __future__ import annotations
 
-import json
+import os
+import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
-
-# The two services the browser talks to directly. Everything else is internal, and the
-# whole point of the overlay is that internal means unreachable.
-PUBLIC = {"core-api", "recommendation-api"}
+FILES = ("docker-compose.yml", "docker-compose.prod.yml")
+DOMAIN = "vox.test"
+SETTINGS = {"VOX_DOMAIN": DOMAIN, "VOX_AUTH_SIGNING_KEY": "not-a-secret"}
 
 failures: list[str] = []
 checks = 0
 
 
-def check(condition: bool, description: str, detail: str = "") -> None:
+def check(condition: bool, description: str, detail: object = "") -> None:
     global checks
     checks += 1
-    if condition:
-        print(f"  ok   {description}")
-    else:
-        failures.append(description + (f" -- {detail}" if detail else ""))
-        print(f"  FAIL {description}" + (f" -- {detail}" if detail else ""))
+    print(f"  {'ok  ' if condition else 'FAIL'} {description}")
+    if not condition:
+        failures.append(f"{description} -- {detail}" if detail else description)
 
 
-def rendered(*files: str) -> dict:
-    arguments = ["docker", "compose"]
-    for name in files:
-        arguments += ["-f", name]
-    arguments.append("config")
+def compose_config(settings: dict[str, str], *files: str) -> subprocess.CompletedProcess:
+    """Renders the files with these settings only, whatever is in .env or in the shell."""
+    environment = {name: value for name, value in os.environ.items()
+                   if not name.startswith(("VOX_", "COMPOSE_"))}
+    with tempfile.TemporaryDirectory() as folder:
+        env_file = Path(folder) / "settings"
+        env_file.write_text("".join(f"{name}={value}\n" for name, value in settings.items()))
+        arguments = ["docker", "compose", "--env-file", str(env_file)]
+        for name in files:
+            arguments += ["-f", name]
+        return subprocess.run(arguments + ["config"], cwd=ROOT, env=environment,
+                              capture_output=True, text=True, encoding="utf-8")
 
-    result = subprocess.run(
-        arguments, cwd=ROOT, capture_output=True, text=True, encoding="utf-8")
+
+def services_of(*files: str) -> dict[str, dict]:
+    result = compose_config(SETTINGS, *files)
     if result.returncode != 0:
         raise SystemExit(f"docker compose config failed:\n{result.stderr}")
-    return yaml.safe_load(result.stdout)
+    return yaml.safe_load(result.stdout)["services"]
 
 
 def published(service: dict) -> list[str]:
-    return [
-        f"{port.get('host_ip', '*')}:{port.get('published')}"
-        for port in (service.get("ports") or [])
-    ]
+    return [f"{port.get('host_ip', '*')}:{port['published']}" for port in service.get("ports") or []]
 
 
 def main() -> int:
     print("\nDevelopment configuration")
-    development = rendered("docker-compose.yml")
+    development = services_of(FILES[0])
+    ports = [port for service in development.values() for port in published(service)]
+    check(bool(published(development["fuseki"])), "the triple store can be inspected from the host")
+    check(all(port.startswith("127.0.0.1:") for port in ports), "every port is on loopback only", ports)
 
-    check("fuseki" in development["services"], "the base file defines the triple store")
-    check(bool(published(development["services"]["fuseki"])),
-          "the triple store is published in development, so a reviewer can query it")
-
-    print("\nProduction overlay")
-    production = rendered("docker-compose.yml", "docker-compose.prod.yml")
-    services = production["services"]
-
+    print("\nPublic ports in production")
+    services = services_of(*FILES)
     for name, service in sorted(services.items()):
-        ports = published(service)
-        if name in PUBLIC:
-            check(bool(ports), f"{name} is still reachable", f"ports: {ports}")
-        else:
-            check(not ports,
-                  f"{name} is not reachable from the host",
-                  f"still published on {ports}")
+        expected = ["*:80", "*:443"] if name == "web" else []
+        check(published(service) == expected,
+              f"{name} publishes {'only 80 and 443' if expected else 'nothing'}", published(service))
 
-    # The update endpoint is the entire write boundary. Anything that can reach it can
-    # rewrite any user's vocabulary without passing through the Core API's authorization.
-    fuseki = services.get("fuseki", {})
-    check(not published(fuseki),
-          "the triple store's update endpoint is off the host network")
+    def networks(name: str) -> set[str]:
+        return set(services[name]["networks"])
 
-    print("\nProduction environment")
-    for name in sorted(PUBLIC & set(services)):
-        environment = services[name].get("environment") or {}
-        if isinstance(environment, list):
-            environment = dict(
-                item.split("=", 1) for item in environment if "=" in item)
+    check(not networks("web") & (networks("fuseki") | networks("nlp")),
+          "the public proxy shares no network with the triple store or the NLP service")
 
-        check(environment.get("ASPNETCORE_ENVIRONMENT") == "Production",
-              f"{name} runs as Production",
-              f"got {environment.get('ASPNETCORE_ENVIRONMENT')!r}")
+    print("\nAddresses and keys in production")
+    core = services["core-api"]["environment"]
+    recommender = services["recommendation-api"]["environment"]
+    base = f"https://{DOMAIN}/"
+    check([core["Vox__BaseUri"], recommender["Recommendation__BaseUri"],
+           services["semantic-loader"]["environment"]["VOX_BASE_URI"]] == [base] * 3,
+          "both APIs and the loader use the address derived from VOX_DOMAIN")
+    check(recommender["Recommendation__AllowedOrigins"] == f"https://{DOMAIN}",
+          "the recommendation service accepts the dashboard's origin only")
+    check(core["Vox__TrustedProxy"] == services["web"]["networks"]["vox-edge"]["ipv4_address"],
+          "the Core API trusts the fixed address of the proxy and no other")
+    for name, environment in (("core-api", core), ("recommendation-api", recommender)):
+        check(environment["ASPNETCORE_ENVIRONMENT"] == "Production", f"{name} runs as Production")
+    check(core["Vox__Auth__SigningKey"] == recommender["Recommendation__Auth__SigningKey"],
+          "both APIs are given the same signing key")
+    for name in SETTINGS:
+        others = {key: value for key, value in SETTINGS.items() if key != name}
+        result = compose_config(others, *FILES)
+        check(result.returncode != 0 and name in result.stderr, f"it does not start without {name}")
 
-        # Production is what makes the configuration guards bite: outside Development
-        # the API refuses a placeholder signing key and a documentation base URI.
-        check("Vox__Auth__SigningKey" in environment,
-              f"{name} is given a signing key")
-
-    print("\nSecrets and logging")
+    print("\nPrivileges and logs in production")
     for name, service in sorted(services.items()):
-        options = service.get("security_opt") or []
-        check("no-new-privileges:true" in options,
+        check("no-new-privileges:true" in (service.get("security_opt") or []),
               f"{name} cannot gain privileges")
+        check("max-size" in ((service.get("logging") or {}).get("options") or {}),
+              f"{name} caps its log size")
 
-        logging = service.get("logging") or {}
-        size = (logging.get("options") or {}).get("max-size")
-        check(size is not None, f"{name} caps its log size", f"logging: {logging}")
-
-    # Nothing in either compose file may carry a literal secret: they are committed.
-    for name in ("docker-compose.yml", "docker-compose.prod.yml"):
-        text = (ROOT / name).read_text(encoding="utf-8")
-        suspicious = [
-            line.strip() for line in text.splitlines()
-            if "SigningKey" in line and "${" not in line
-        ]
-        check(not suspicious, f"{name} holds no literal signing key", json.dumps(suspicious))
+    print("\nFiles in the repository")
+    text = {name: (ROOT / name).read_text(encoding="utf-8") for name in (*FILES, ".env.example")}
+    literal = [line.strip() for name in FILES for line in text[name].splitlines()
+               if "SigningKey" in line and "${" not in line]
+    check(not literal, "no Compose file holds a literal signing key", literal)
+    read = {name for file in FILES for name in re.findall(r"\$\{(\w+)", text[file])} | {"COMPOSE_FILE"}
+    offered = set(re.findall(r"^#?([A-Z][A-Z0-9_]+)=", text[".env.example"], re.MULTILINE))
+    check(read == offered, "every variable in .env.example is read by Compose, and the reverse",
+          sorted(read ^ offered))
 
     print(f"\n{checks - len(failures)}/{checks} checks passed")
     if failures:

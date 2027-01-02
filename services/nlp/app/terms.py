@@ -213,6 +213,8 @@ def extract_candidates(doc, blocks, language: str, title: str | None):
     terms: dict[str, Term] = {}
     stop_nouns = STOP_NOUNS.get(language, frozenset())
     title_key = normalize_key(title, language) if title else ""
+    # Read once: spaCy rebuilds the whole string every time doc.text is asked for.
+    text = doc.text
 
     # A capitalised word is often returned by the lemmatizer unchanged: spaCy tags
     # "Baze" in a heading as a noun but lemmatizes it to "Baze", while the same word
@@ -266,7 +268,7 @@ def extract_candidates(doc, blocks, language: str, title: str | None):
             return
         seen_spans.add((start, end))
 
-        surface = _clean_surface(sent.doc.text[start:end])
+        surface = _clean_surface(text[start:end])
         if not _is_acceptable(surface):
             return
 

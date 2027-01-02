@@ -1,43 +1,36 @@
 #!/usr/bin/env bash
-# Backs up the whole triple store to one N-Quads file.
+# Backs up the whole triple store to one compressed N-Quads file.
 #
-# N-Quads rather than a TDB2 directory copy, for three reasons that matter here:
-# the graph name is part of every line, so the named graphs that carry the
-# authorization boundary survive the round trip; the format is line-based, so a
-# backup can be inspected, diffed and partially recovered with ordinary tools; and
-# it does not depend on the TDB2 on-disk layout, so a backup taken today still
-# restores after a Fuseki upgrade.
+# N-Quads rather than a copy of the TDB2 directory: every line names its graph, so the
+# named graphs that carry the authorization boundary survive the round trip, and the
+# file does not depend on the on-disk layout, so it still restores after a Fuseki
+# upgrade. Accounts are in the store too, password hashes included: keep the file private.
 #
-# Usage: scripts/backup-rdf.sh [destination-directory]
-# Needs: a running Fuseki reachable at FUSEKI_HOST (default the compose port).
+# Usage: scripts/backup-rdf.sh [destination-directory]     default: backups/
+# Needs the Compose stack running. It talks to Fuseki from inside its container, so it
+# works the same whether or not the store has a port on the host.
 
 set -euo pipefail
 
-FUSEKI_HOST="${FUSEKI_HOST:-http://127.0.0.1:${FUSEKI_HOST_PORT:-3030}}"
-DESTINATION="${1:-backups}"
-STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
-FILE="${DESTINATION}/vox-${STAMP}.nq"
+# In a subshell, so that file arguments stay relative to where the script was called.
+compose() { (cd "$(dirname "${BASH_SOURCE[0]}")/.." && docker compose "$@"); }
 
+DESTINATION="${1:-backups}"
+FILE="${DESTINATION}/vox-$(date -u +%Y%m%dT%H%M%SZ).nq.gz"
+
+umask 077
 mkdir -p "${DESTINATION}"
 
-# The whole dataset, every graph, through the Graph Store protocol's default union.
-# `?default` would return only the unnamed graph, which on this dataset is empty.
-curl -fsS -H 'Accept: application/n-quads' \
-     "${FUSEKI_HOST}/vox/data" \
-     -o "${FILE}"
+# Written under another name first, so an interrupted backup never looks like a good one.
+trap 'rm -f "${FILE}.part"' EXIT
+compose exec -T fuseki \
+  curl -fsS -H 'Accept: application/n-quads' http://localhost:3030/vox/data | gzip > "${FILE}.part"
 
-QUADS="$(wc -l < "${FILE}" | tr -d ' ')"
-GRAPHS="$(awk '{ print $NF }' "${FILE}" | grep -c '^<' || true)"
-
-# A backup whose size is never checked is a backup nobody knows is empty. Fuseki
-# answers 200 with an empty body if the dataset does not exist, which is exactly the
-# case a restore must not silently paper over.
-if [ "${QUADS}" -eq 0 ]; then
-  echo "Refusing to keep an empty backup: ${FUSEKI_HOST}/vox/data returned no quads." >&2
-  rm -f "${FILE}"
+QUADS="$(gunzip -c "${FILE}.part" | wc -l | tr -d ' ')"
+if [[ "${QUADS}" -eq 0 ]]; then
+  echo "Refusing to keep an empty backup: the store returned no statements." >&2
   exit 1
 fi
 
-echo "${FILE}"
-echo "  quads:  ${QUADS}"
-echo "  graphs: $(awk '{ print $(NF-1) }' "${FILE}" | sort -u | wc -l | tr -d ' ')"
+mv "${FILE}.part" "${FILE}"
+echo "${FILE}: ${QUADS} statements"

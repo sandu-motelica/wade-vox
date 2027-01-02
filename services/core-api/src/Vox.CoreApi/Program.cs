@@ -1,5 +1,7 @@
+using System.Net;
 using System.Net.Mime;
 using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Mvc;
 using VDS.RDF;
 using VDS.RDF.Writing;
@@ -67,6 +69,7 @@ builder.Services.AddSingleton(provider => new SparqlQueryLibrary(
 
 builder.Services.AddSingleton(provider => new ShaclValidator(
     Path.Combine(semanticRoot, "shapes", "vox-shapes.ttl"),
+    provider.GetRequiredService<VoxVocabulary>(),
     provider.GetRequiredService<ILogger<ShaclValidator>>()));
 
 builder.Services.AddSingleton<IRdfStore, FusekiRdfStore>();
@@ -169,10 +172,7 @@ builder.Services.AddRateLimiter(limiter =>
         if (!voxOptions.RateLimits.Enabled)
             return RateLimitPartition.GetNoLimiter("disabled");
 
-        // The address as the framework sees it. A deployment behind a proxy must
-        // configure forwarded headers for this to mean anything; until it does, every
-        // request appears to come from the proxy, which is why this limit is a backstop
-        // and the sign-in throttle is the control that actually protects an account.
+        // The client's address, also behind the reverse proxy: see ForwardedHeadersOptions.
         var address = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
 
         return RateLimitPartition.GetFixedWindowLimiter(address, _ => new FixedWindowRateLimiterOptions
@@ -191,6 +191,19 @@ builder.Services.AddRateLimiter(limiter =>
             "This address has made too many requests. Try again in a minute.",
             Array.Empty<object>(), ErrorCodes.TooManyAttempts), token);
     };
+});
+
+// Behind the reverse proxy every connection comes from the proxy, which names the client
+// in X-Forwarded-For. The header is believed only from that one address: from anyone else
+// it would be a way to choose the address the limit above counts.
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.KnownIPNetworks.Clear();
+    options.KnownProxies.Clear();
+    if (voxOptions.TrustedProxy.Length == 0) return;
+
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor;
+    options.KnownProxies.Add(IPAddress.Parse(voxOptions.TrustedProxy));
 });
 
 builder.Services.AddCors(cors => cors.AddPolicy("extension", policy => policy
@@ -296,6 +309,9 @@ app.UseExceptionHandler(errorApp => errorApp.Run(async context =>
             return;
     }
 }));
+
+// Before everything that reads the client's address.
+app.UseForwardedHeaders();
 
 app.UseCors("extension");
 

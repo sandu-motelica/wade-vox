@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import time
 import urllib.error
@@ -43,7 +44,9 @@ import uuid
 
 DEFAULT_CORE = "http://127.0.0.1:8091"
 DEFAULT_RECOMMENDER = "http://127.0.0.1:8092"
-ID = "https://example.org/vox/id/"
+# The address the stack under test was configured with.
+BASE = os.environ.get("VOX_BASE_URI", "https://example.org/vox/")
+ID = BASE + "id/"
 
 # A throwaway password for throwaway accounts on a local development stack. It
 # protects nothing: these accounts are created by this script and exist only because

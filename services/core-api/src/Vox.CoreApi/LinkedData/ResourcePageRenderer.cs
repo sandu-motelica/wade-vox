@@ -247,13 +247,13 @@ public static class ResourcePageRenderer
     /// Declares the RDF representations, so a client can find them without having to know
     /// that content negotiation is offered.
     /// </summary>
-    private static void AppendAlternates(StringBuilder html)
+    internal static void AppendAlternates(StringBuilder html)
     {
         foreach (var (_, format, mediaType) in Alternates)
             html.Append($"<link rel=\"alternate\" type=\"{mediaType}\" href=\"?format={format}\">\n");
     }
 
-    private static void AppendFooter(StringBuilder html)
+    internal static void AppendFooter(StringBuilder html)
     {
         var links = Alternates.Select(a => $"<a href=\"?format={a.Format}\">{a.Name}</a>");
         html.Append($"<footer>\n  <p>Published from VoX. Also available as: {string.Join(", ", links)}.</p>\n</footer>\n");
@@ -264,7 +264,7 @@ public static class ResourcePageRenderer
     /// <c>resource</c> takes precedence over <c>href</c>, and the address to follow.
     ///
     /// VoX's own resources are followed on the server that rendered the page, so the links
-    /// also work when <c>VOX_BASE_URI</c> is not its address, as in a local run.
+    /// also work when the base URI is not its address, as in a local run.
     /// </summary>
     private static string Target(string uri, VoxVocabulary vocabulary)
     {
@@ -314,7 +314,7 @@ public static class ResourcePageRenderer
     /// one request with no further fetches, and because an external stylesheet would
     /// be one more URL to keep stable for as long as the identifiers are.
     /// </summary>
-    private const string Style = """
+    internal const string Style = """
         <style>
         :root { color-scheme: light dark; }
         body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -345,13 +345,13 @@ public static class ResourcePageRenderer
         return cut >= 0 && cut < ruleUri.Length - 1 ? ruleUri[(cut + 1)..] : ruleUri;
     }
 
-    private static string Text(string? value) => WebUtility.HtmlEncode(value ?? string.Empty);
+    internal static string Text(string? value) => WebUtility.HtmlEncode(value ?? string.Empty);
 
     /// <summary>
     /// HTML-escapes an attribute value. Same encoder: it escapes the quote characters
     /// too, which is what makes it safe inside an attribute.
     /// </summary>
-    private static string Attribute(string? value) => WebUtility.HtmlEncode(value ?? string.Empty);
+    internal static string Attribute(string? value) => WebUtility.HtmlEncode(value ?? string.Empty);
 
     private static string Truncate(string value, int length) =>
         value.Length <= length ? value : value[..length].TrimEnd() + "…";

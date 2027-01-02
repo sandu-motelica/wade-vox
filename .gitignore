@@ -28,6 +28,9 @@ venv/
 infra/fuseki/databases/
 infra/fuseki/data/
 
+# Store backups: they hold every user's data
+/backups/
+
 # Tooling
 .DS_Store
 Thumbs.db

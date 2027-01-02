@@ -21,7 +21,7 @@ public class ProductionConfigurationTests
 {
     private static VoxOptions Valid() => new()
     {
-        BaseUri = "https://vocab.example-deployment.test/vox/",
+        BaseUri = "https://vocab.example-deployment.test/",
         Auth = new AuthOptions
         {
             SigningKey = "9f2c4e1a7b3d5068afce2147369b8d05e7a14c92f6038b5d",
@@ -71,6 +71,19 @@ public class ProductionConfigurationTests
 
         var errors = Errors(options, isDevelopment: false);
         Assert.Contains(errors, error => error.Contains("documentation domain"));
+    }
+
+    [Theory]
+    [InlineData("https://vox.test/vox/")]          // a path: /id/ is served at the root
+    [InlineData("https://https://vox.test/")]      // VOX_DOMAIN given as an address
+    [InlineData("https://Vox.test/")]              // another spelling of the same IRI
+    [InlineData("http://vox.test/")]
+    public void Identifiers_that_could_never_be_opened_are_refused_in_production(string baseUri)
+    {
+        var options = Valid();
+        options.BaseUri = baseUri;
+
+        Assert.Contains(Errors(options, isDevelopment: false), error => error.Contains("root of an https origin"));
     }
 
     [Fact]

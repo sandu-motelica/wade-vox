@@ -2,6 +2,8 @@
 **/bin/
 **/obj/
 **/node_modules/
+**/dist/
+backups/
 **/.venv/
 .venv-tools/
 .git/

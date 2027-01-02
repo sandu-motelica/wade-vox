@@ -1,7 +1,5 @@
-# VoX local and deployment topology.
-#
-# Port policy: only the reverse proxy is published in deployment. For development the
-# Fuseki port is also published on loopback, so the store can be inspected.
+# VoX for development: every service, with its port published on loopback. For deployment
+# docker-compose.prod.yml is added on top; see docs/deployment.md.
 
 services:
   fuseki:
@@ -11,13 +9,14 @@ services:
     image: vox-fuseki:6.1.0
     container_name: vox-fuseki
     environment:
-      - JAVA_OPTIONS=-Xmx1g
+      # Read by the JVM itself. TDB2 frees a lot of memory outside the heap, and without
+      # the second option the process keeps it: 2 GB instead of 0.75 GB under load.
+      - JDK_JAVA_OPTIONS=${FUSEKI_JAVA_OPTIONS:--Xmx512m -XX:TrimNativeHeapInterval=10000}
     volumes:
       # Named volume, not a bind mount: TDB2 needs real file locking.
       - fuseki-data:/fuseki/databases
     ports:
       # Development only: published on loopback so the store can be inspected.
-      # In deployment Fuseki is reachable only on vox-internal.
       - "127.0.0.1:${FUSEKI_HOST_PORT:-3030}:3030"
     networks:
       - vox-internal
@@ -29,6 +28,23 @@ services:
       start_period: 25s
     restart: unless-stopped
 
+  # Puts the ontology, the public taxonomy and the demo collection into the store, then
+  # stops. It runs on every `up` and replaces only those graphs, never a user's data. The
+  # APIs wait for it, so a failed load is a failed start.
+  semantic-loader:
+    image: vox-fuseki:6.1.0
+    container_name: vox-semantic-loader
+    entrypoint: ["bash", "/vox/scripts/load-semantic-assets.sh", "http://fuseki:3030/vox"]
+    volumes:
+      - ./semantic:/vox/semantic:ro
+      - ./scripts/load-semantic-assets.sh:/vox/scripts/load-semantic-assets.sh:ro
+    depends_on:
+      fuseki:
+        condition: service_healthy
+    networks:
+      - vox-internal
+    restart: "no"
+
   core-api:
     build:
       # Repository root, so the image can include semantic/ alongside the service.
@@ -36,9 +52,8 @@ services:
       dockerfile: services/core-api/Dockerfile
     container_name: vox-core-api
     environment:
-      - ASPNETCORE_ENVIRONMENT=${ASPNETCORE_ENVIRONMENT:-Development}
+      - ASPNETCORE_ENVIRONMENT=Development
       - ASPNETCORE_URLS=http://+:8080
-      - Vox__BaseUri=${VOX_BASE_URI:-https://example.org/vox/}
       - Vox__Fuseki__QueryUrl=http://fuseki:3030/vox/query
       - Vox__Fuseki__UpdateUrl=http://fuseki:3030/vox/update
       - Vox__Fuseki__GraphStoreUrl=http://fuseki:3030/vox/data
@@ -48,7 +63,7 @@ services:
       - Vox__External__DBpediaSparqlUrl=${DBPEDIA_SPARQL_URL:-https://dbpedia.org/sparql}
       - Vox__External__UserAgent=${EXTERNAL_USER_AGENT:-VoX-WADe-StudentProject/0.1}
       - Vox__External__TimeoutSeconds=${EXTERNAL_HTTP_TIMEOUT_SECONDS:-10}
-      - Vox__MaxHtmlBytes=${VOX_MAX_HTML_BYTES:-1048576}
+      - Vox__External__CacheTtlMinutes=${EXTERNAL_CACHE_TTL_MINUTES:-1440}
       # No default. The API refuses to start without a signing key, which is the
       # intended behaviour: a default key in a compose file is a key that ships.
       - Vox__Auth__SigningKey=${VOX_AUTH_SIGNING_KEY}
@@ -67,13 +82,12 @@ services:
       - Vox__Nlp__BaseUrl=http://nlp:8000
       - Vox__Nlp__TimeoutSeconds=${NLP_TIMEOUT_SECONDS:-60}
     depends_on:
-      fuseki:
-        condition: service_healthy
+      semantic-loader:
+        condition: service_completed_successfully
       nlp:
         condition: service_healthy
     ports:
-      # Host port is configurable: 8080 is taken or reserved on many machines.
-      - "127.0.0.1:${CORE_API_HOST_PORT:-8080}:8080"
+      - "127.0.0.1:${CORE_API_HOST_PORT:-8081}:8080"
     networks:
       - vox-internal
     healthcheck:
@@ -91,9 +105,8 @@ services:
       dockerfile: services/recommendation-api/Dockerfile
     container_name: vox-recommendation-api
     environment:
-      - ASPNETCORE_ENVIRONMENT=${ASPNETCORE_ENVIRONMENT:-Development}
+      - ASPNETCORE_ENVIRONMENT=Development
       - ASPNETCORE_URLS=http://+:8080
-      - Recommendation__BaseUri=${VOX_BASE_URI:-https://example.org/vox/}
       # The query endpoint only. There is deliberately no UpdateUrl and no
       # GraphStoreUrl here: this service reads, and giving it a write endpoint
       # "just in case" is how a read-only service stops being one.
@@ -107,8 +120,8 @@ services:
       - Recommendation__Ranking__BehaviourWeight=${RECOMMENDATION_BEHAVIOUR_WEIGHT:-0.20}
       - Recommendation__Ranking__BehaviourHalfLifeDays=${RECOMMENDATION_HALF_LIFE_DAYS:-30}
     depends_on:
-      fuseki:
-        condition: service_healthy
+      semantic-loader:
+        condition: service_completed_successfully
     ports:
       - "127.0.0.1:${RECOMMENDATION_API_HOST_PORT:-8082}:8080"
     networks:

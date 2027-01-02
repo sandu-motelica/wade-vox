@@ -23,7 +23,6 @@ python -m pip install -q pyshacl==0.40.2 pyyaml html5lib pyRdfa3
 
 cleanup   # a run that was killed may have left its store behind
 stack up -d --build --wait
-bash scripts/load-semantic-assets.sh http://127.0.0.1:3031/vox
 
 if [[ $# -gt 0 ]]; then
   "$@"

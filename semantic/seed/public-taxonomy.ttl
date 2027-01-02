@@ -24,121 +24,161 @@ id:topic-artificial-intelligence
     a skos:ConceptScheme ;
     dcterms:title "Artificial intelligence"@en , "Inteligență artificială"@ro ;
     dcterms:creator id:vox-project ;
-    dcterms:created "2027-01-01T11:08:49Z"^^xsd:dateTime .
+    dcterms:created "2027-01-01T11:08:49Z"^^xsd:dateTime ;
+    dcterms:source <https://cso.kmi.open.ac.uk> ;
+    dcterms:license <https://creativecommons.org/licenses/by/4.0/> .
 
 id:topic-bioinformatics
     a skos:ConceptScheme ;
     dcterms:title "Bioinformatics"@en , "Bioinformatică"@ro ;
     dcterms:creator id:vox-project ;
-    dcterms:created "2027-01-01T11:08:49Z"^^xsd:dateTime .
+    dcterms:created "2027-01-01T11:08:49Z"^^xsd:dateTime ;
+    dcterms:source <https://cso.kmi.open.ac.uk> ;
+    dcterms:license <https://creativecommons.org/licenses/by/4.0/> .
 
 id:topic-computer-aided-design
     a skos:ConceptScheme ;
     dcterms:title "Computer-aided design"@en , "Proiectare asistată de calculator"@ro ;
     dcterms:creator id:vox-project ;
-    dcterms:created "2027-01-01T11:08:49Z"^^xsd:dateTime .
+    dcterms:created "2027-01-01T11:08:49Z"^^xsd:dateTime ;
+    dcterms:source <https://cso.kmi.open.ac.uk> ;
+    dcterms:license <https://creativecommons.org/licenses/by/4.0/> .
 
 id:topic-computer-hardware
     a skos:ConceptScheme ;
     dcterms:title "Computer hardware"@en , "Hardware"@ro ;
     dcterms:creator id:vox-project ;
-    dcterms:created "2027-01-01T11:08:49Z"^^xsd:dateTime .
+    dcterms:created "2027-01-01T11:08:49Z"^^xsd:dateTime ;
+    dcterms:source <https://cso.kmi.open.ac.uk> ;
+    dcterms:license <https://creativecommons.org/licenses/by/4.0/> .
 
 id:topic-computer-imaging-and-vision
     a skos:ConceptScheme ;
     dcterms:title "Computer imaging and vision"@en , "Imagistică și vedere computerizată"@ro ;
     dcterms:creator id:vox-project ;
-    dcterms:created "2027-01-01T11:08:49Z"^^xsd:dateTime .
+    dcterms:created "2027-01-01T11:08:49Z"^^xsd:dateTime ;
+    dcterms:source <https://cso.kmi.open.ac.uk> ;
+    dcterms:license <https://creativecommons.org/licenses/by/4.0/> .
 
 id:topic-computer-networks
     a skos:ConceptScheme ;
     dcterms:title "Computer network"@en , "Rețea de calculatoare"@ro ;
     dcterms:creator id:vox-project ;
-    dcterms:created "2027-01-01T11:08:49Z"^^xsd:dateTime .
+    dcterms:created "2027-01-01T11:08:49Z"^^xsd:dateTime ;
+    dcterms:source <https://cso.kmi.open.ac.uk> ;
+    dcterms:license <https://creativecommons.org/licenses/by/4.0/> .
 
 id:topic-computer-programming
     a skos:ConceptScheme ;
     dcterms:title "Computer programming"@en , "Programare"@ro ;
     dcterms:creator id:vox-project ;
-    dcterms:created "2027-01-01T11:08:49Z"^^xsd:dateTime .
+    dcterms:created "2027-01-01T11:08:49Z"^^xsd:dateTime ;
+    dcterms:source <https://cso.kmi.open.ac.uk> ;
+    dcterms:license <https://creativecommons.org/licenses/by/4.0/> .
 
 id:topic-computer-security
     a skos:ConceptScheme ;
     dcterms:title "Computer security"@en , "Securitate informatică"@ro ;
     dcterms:creator id:vox-project ;
-    dcterms:created "2027-01-01T11:08:49Z"^^xsd:dateTime .
+    dcterms:created "2027-01-01T11:08:49Z"^^xsd:dateTime ;
+    dcterms:source <https://cso.kmi.open.ac.uk> ;
+    dcterms:license <https://creativecommons.org/licenses/by/4.0/> .
 
 id:topic-computer-systems
     a skos:ConceptScheme ;
     dcterms:title "Computer systems"@en , "Sisteme de calcul"@ro ;
     dcterms:creator id:vox-project ;
-    dcterms:created "2027-01-01T11:08:49Z"^^xsd:dateTime .
+    dcterms:created "2027-01-01T11:08:49Z"^^xsd:dateTime ;
+    dcterms:source <https://cso.kmi.open.ac.uk> ;
+    dcterms:license <https://creativecommons.org/licenses/by/4.0/> .
 
 id:topic-data-mining
     a skos:ConceptScheme ;
     dcterms:title "Data mining"@en , "Data mining"@ro ;
     dcterms:creator id:vox-project ;
-    dcterms:created "2027-01-01T11:08:49Z"^^xsd:dateTime .
+    dcterms:created "2027-01-01T11:08:49Z"^^xsd:dateTime ;
+    dcterms:source <https://cso.kmi.open.ac.uk> ;
+    dcterms:license <https://creativecommons.org/licenses/by/4.0/> .
 
 id:topic-human-computer-interaction
     a skos:ConceptScheme ;
     dcterms:title "Human–computer interaction"@en , "Interacțiune om-calculator"@ro ;
     dcterms:creator id:vox-project ;
-    dcterms:created "2027-01-01T11:08:49Z"^^xsd:dateTime .
+    dcterms:created "2027-01-01T11:08:49Z"^^xsd:dateTime ;
+    dcterms:source <https://cso.kmi.open.ac.uk> ;
+    dcterms:license <https://creativecommons.org/licenses/by/4.0/> .
 
 id:topic-information-retrieval
     a skos:ConceptScheme ;
     dcterms:title "Information retrieval"@en , "Recuperare de informații"@ro ;
     dcterms:creator id:vox-project ;
-    dcterms:created "2027-01-01T11:08:49Z"^^xsd:dateTime .
+    dcterms:created "2027-01-01T11:08:49Z"^^xsd:dateTime ;
+    dcterms:source <https://cso.kmi.open.ac.uk> ;
+    dcterms:license <https://creativecommons.org/licenses/by/4.0/> .
 
 id:topic-information-technology
     a skos:ConceptScheme ;
     dcterms:title "Information technology"@en , "Tehnologia informației"@ro ;
     dcterms:creator id:vox-project ;
-    dcterms:created "2027-01-01T11:08:49Z"^^xsd:dateTime .
+    dcterms:created "2027-01-01T11:08:49Z"^^xsd:dateTime ;
+    dcterms:source <https://cso.kmi.open.ac.uk> ;
+    dcterms:license <https://creativecommons.org/licenses/by/4.0/> .
 
 id:topic-internet
     a skos:ConceptScheme ;
     dcterms:title "Internet"@en , "Internet"@ro ;
     dcterms:creator id:vox-project ;
-    dcterms:created "2027-01-01T11:08:49Z"^^xsd:dateTime .
+    dcterms:created "2027-01-01T11:08:49Z"^^xsd:dateTime ;
+    dcterms:source <https://cso.kmi.open.ac.uk> ;
+    dcterms:license <https://creativecommons.org/licenses/by/4.0/> .
 
 id:topic-operating-systems
     a skos:ConceptScheme ;
     dcterms:title "Operating system"@en , "Sistem de operare"@ro ;
     dcterms:creator id:vox-project ;
-    dcterms:created "2027-01-01T11:08:49Z"^^xsd:dateTime .
+    dcterms:created "2027-01-01T11:08:49Z"^^xsd:dateTime ;
+    dcterms:source <https://cso.kmi.open.ac.uk> ;
+    dcterms:license <https://creativecommons.org/licenses/by/4.0/> .
 
 id:topic-pattern-matching
     a skos:ConceptScheme ;
     dcterms:title "Pattern matching"@en , "Pattern matching"@ro ;
     dcterms:creator id:vox-project ;
-    dcterms:created "2027-01-01T11:08:49Z"^^xsd:dateTime .
+    dcterms:created "2027-01-01T11:08:49Z"^^xsd:dateTime ;
+    dcterms:source <https://cso.kmi.open.ac.uk> ;
+    dcterms:license <https://creativecommons.org/licenses/by/4.0/> .
 
 id:topic-robotics
     a skos:ConceptScheme ;
     dcterms:title "Robotics"@en , "Robotică"@ro ;
     dcterms:creator id:vox-project ;
-    dcterms:created "2027-01-01T11:08:49Z"^^xsd:dateTime .
+    dcterms:created "2027-01-01T11:08:49Z"^^xsd:dateTime ;
+    dcterms:source <https://cso.kmi.open.ac.uk> ;
+    dcterms:license <https://creativecommons.org/licenses/by/4.0/> .
 
 id:topic-software
     a skos:ConceptScheme ;
     dcterms:title "Software"@en , "Software"@ro ;
     dcterms:creator id:vox-project ;
-    dcterms:created "2027-01-01T11:08:49Z"^^xsd:dateTime .
+    dcterms:created "2027-01-01T11:08:49Z"^^xsd:dateTime ;
+    dcterms:source <https://cso.kmi.open.ac.uk> ;
+    dcterms:license <https://creativecommons.org/licenses/by/4.0/> .
 
 id:topic-software-engineering
     a skos:ConceptScheme ;
     dcterms:title "Software engineering"@en , "Inginerie software"@ro ;
     dcterms:creator id:vox-project ;
-    dcterms:created "2027-01-01T11:08:49Z"^^xsd:dateTime .
+    dcterms:created "2027-01-01T11:08:49Z"^^xsd:dateTime ;
+    dcterms:source <https://cso.kmi.open.ac.uk> ;
+    dcterms:license <https://creativecommons.org/licenses/by/4.0/> .
 
 id:topic-theoretical-computer-science
     a skos:ConceptScheme ;
     dcterms:title "Theoretical computer science"@en , "Informatică teoretică"@ro ;
     dcterms:creator id:vox-project ;
-    dcterms:created "2027-01-01T11:08:49Z"^^xsd:dateTime .
+    dcterms:created "2027-01-01T11:08:49Z"^^xsd:dateTime ;
+    dcterms:source <https://cso.kmi.open.ac.uk> ;
+    dcterms:license <https://creativecommons.org/licenses/by/4.0/> .
 
 <https://cso.kmi.open.ac.uk/topics/3d_graphics>
     a skos:Concept ;

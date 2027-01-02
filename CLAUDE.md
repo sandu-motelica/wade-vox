@@ -40,7 +40,7 @@ It is a two-person project for the Web Application Development (WADe) course, UA
 
 ## Current state
 
-The services, dashboard and extension are implemented. **Deployment and the final deliverables (wiki, report, user guide, video) are not started.** Read "Before deployment" in `docs/requirements.md` before working on deployment.
+The services, dashboard and extension are implemented, and the production configuration is ready and tested locally. **The deployment itself and the final deliverables (wiki, report, user guide, video) are not done.** Read `docs/deployment.md` before changing anything that runs in production.
 
 | Component | Path | Stack |
 |---|---|---|
@@ -48,14 +48,15 @@ The services, dashboard and extension are implemented. **Deployment and the fina
 | Recommendation API | `services/recommendation-api/` | ASP.NET Core 10, read-only SPARQL |
 | NLP service | `services/nlp/` | Python 3.12, FastAPI, spaCy (EN and RO models); internal only |
 | Triple store | `infra/fuseki/` | Apache Jena Fuseki 6.1.0, TDB2 |
-| Dashboard | `apps/web/` | React 19, TypeScript, Vite; not in Docker Compose |
+| Dashboard | `apps/web/` | React 19, TypeScript, Vite; in production built into the `web` image |
+| Reverse proxy | `infra/caddy/` | Caddy; production only, the one service with public ports |
 | Browser extension | `apps/extension/` | Chrome Manifest V3, plain JavaScript, no build tooling |
 | Semantic assets | `semantic/` | Ontology, SHACL shapes, SPARQL queries, inference rules, seed data |
 
 ## Architecture rules
 
 - RDF is the source of truth for all domain data. No SQL store.
-- The Core API is the only service that writes to the triple store. The recommendation service has only the query endpoint, and the NLP service never sees the store. (`scripts/load-semantic-assets.sh` and the restore script write directly, as operator tools.)
+- The Core API is the only service that writes to the triple store. The recommendation service has only the query endpoint, and the NLP service never sees the store. (The `semantic-loader` container, which runs `scripts/load-semantic-assets.sh` at every start, and the restore script write directly.)
 - SPARQL drives product features. Queries live in `semantic/queries/` and rules in `semantic/rules/`, not inline in controllers.
 - Every graph is validated with SHACL before it is written.
 - Each collection has its own named graph, which is also the authorization boundary. Never query the union default graph on a user's behalf.
@@ -64,6 +65,7 @@ The services, dashboard and extension are implemented. **Deployment and the fina
 - Recommendations stay in a separate, independently deployable service. Clients call it directly.
 - Reuse SKOS, Schema.org, Dublin Core and PROV-O. Add a `vox:` term only when no standard term fits.
 - Identifiers are opaque and permanent (`docs/architecture/uri-policy.md`).
+- Files in `semantic/` always use `https://example.org/vox/`; the configured base replaces it when they are read. Load a new Turtle file through `VoxVocabulary.LoadTurtle` or the load script, never directly.
 - Treat captured HTML as untrusted: parse inert, never execute, sanitize on output.
 
 ## Working rules
@@ -85,8 +87,7 @@ The services, dashboard and extension are implemented. **Deployment and the fina
 
 ```bash
 cp .env.example .env                            # then set VOX_AUTH_SIGNING_KEY
-docker compose up -d
-bash scripts/load-semantic-assets.sh            # ontology, demo seed, public taxonomy
+docker compose up -d                            # also loads the ontology, demo seed, public taxonomy
 (cd apps/web && npm install && npm run dev)     # dashboard on http://127.0.0.1:5173
 bash scripts/build-extension.sh                 # then load dist/extension unpacked
 
@@ -101,5 +102,5 @@ Host ports from `.env.example`: Core API 8081, Recommendation API 8082, Fuseki 3
 
 Checks in `tests/integration/`:
 
-- **No running stack needed:** `check_queries.py`, `check_extension.py`, `check_error_codes.py`
+- **No running stack needed:** `check_queries.py`, `check_extension.py`, `check_error_codes.py`, `check_production_config.py` (needs Docker)
 - **Test stack needed** (`scripts/run-tests.sh [command]`, never the development stack): `check_routes.py`, `e2e_journeys.py`, `security_probes.py`, `validate_linked_data.py`, `recommendation_e2e.py`, `performance.py`

@@ -1,4 +1,5 @@
 using VDS.RDF;
+using VDS.RDF.Parsing;
 
 namespace Vox.CoreApi.Semantic;
 
@@ -37,6 +38,12 @@ public static class Ns
 /// </summary>
 public sealed class VoxVocabulary
 {
+    /// <summary>
+    /// The base that every file in semantic/ is written against, so that the files stay
+    /// valid RDF on their own. scripts/load-semantic-assets.sh replaces the same one.
+    /// </summary>
+    public const string FileBaseUri = "https://example.org/vox/";
+
     private readonly string _baseUri;
 
     public VoxVocabulary(string baseUri)
@@ -47,9 +54,27 @@ public sealed class VoxVocabulary
         GraphNamespace = Ns.Graph(_baseUri);
     }
 
+    /// <summary>
+    /// Reads a Turtle file from semantic/ with the configured base URI in place of the one
+    /// it is written against. The text is replaced, not only the prefixes, because SHACL
+    /// also names the namespace in a literal (sh:namespace).
+    /// </summary>
+    public IGraph LoadTurtle(string path)
+    {
+        var graph = new Graph();
+        graph.LoadFromString(File.ReadAllText(path).Replace(FileBaseUri, _baseUri), new TurtleParser());
+        return graph;
+    }
+
     public string VocabNamespace { get; }
     public string IdNamespace { get; }
     public string GraphNamespace { get; }
+
+    /// <summary>The IRI of the vocabulary itself, the document its terms are defined in.</summary>
+    public Uri VocabularyDocument => new($"{_baseUri}vocab");
+
+    /// <summary>The graph that holds the definitions of the vox: terms.</summary>
+    public Uri OntologyGraph => new($"{GraphNamespace}ontology");
 
     /// <summary>The shared taxonomy every recommendation comes from.</summary>
     public Uri PublicTaxonomyGraph => new($"{GraphNamespace}public/taxonomy");

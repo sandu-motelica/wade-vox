@@ -270,7 +270,10 @@ def write(names, parents, kept, texts):
             ("a", ["skos:ConceptScheme"]),
             ("dcterms:title", literals([en[0].upper() + en[1:]], "en") + literals([ro[0].upper() + ro[1:]], "ro")),
             ("dcterms:creator", ["id:vox-project"]),
-            ("dcterms:created", [f'"{created}"^^xsd:dateTime'])]))
+            ("dcterms:created", [f'"{created}"^^xsd:dateTime']),
+            # The Computer Science Ontology asks for attribution wherever it is reused.
+            ("dcterms:source", ["<https://cso.kmi.open.ac.uk>"]),
+            ("dcterms:license", ["<https://creativecommons.org/licenses/by/4.0/>"])]))
 
     for topic in sorted(kept):
         text, area = texts[kept[topic]], area_of[topic]

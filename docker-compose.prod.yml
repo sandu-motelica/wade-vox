@@ -1,81 +1,117 @@
-# Production overlay. Hosting-independent on purpose: plain Docker Compose, no
-# provider-specific service, no managed database, nothing to provision.
+# Deployment overlay: HTTPS on one domain, with everything else off the host network.
 #
-#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+# Set COMPOSE_FILE, VOX_DOMAIN and VOX_AUTH_SIGNING_KEY in .env, then:
 #
-# What it changes, and why each change is here rather than in the base file:
+#   docker compose up -d --build
 #
-#   * The triple store stops being reachable from the host. In development it is
-#     published on loopback so a reviewer can run a query by hand; in production the
-#     update endpoint is the whole write boundary, and anything that can reach it can
-#     rewrite any user's vocabulary without passing through the Core API.
-#   * The NLP service likewise: it parses untrusted HTML and has no authentication of
-#     its own, because the only thing that was ever meant to call it is the Core API.
-#   * ASPNETCORE_ENVIRONMENT becomes Production, which is what makes the configuration
-#     guards bite -- a placeholder signing key and a documentation base URI are refused
-#     outside development, and both are what a copied .env.example still holds.
-#   * Logs are capped. A long-running host with uncapped json-file logging fills its
-#     disk eventually, and a full disk takes the triple store down with it.
-#   * no-new-privileges on every service. None of them needs to gain privileges, and
-#     saying so costs nothing.
-#
-# What it deliberately does NOT do: terminate TLS, or name a reverse proxy, a registry,
-# a DNS provider or a backup target. Those are the parts that differ per host, and
-# putting one host's answer here would make the file wrong everywhere else. TLS belongs
-# in front of core-api and recommendation-api; see docs/architecture for the boundary.
+# It is plain Docker Compose and needs nothing from the hosting provider. The steps for a
+# server are in docs/deployment.md. tests/integration/check_production_config.py checks
+# the merged result.
+
+x-hardened: &hardened
+  # Uncapped logs fill the disk in the end, and a full disk takes the store down.
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "5"
+  security_opt:
+    - no-new-privileges:true
 
 services:
-  fuseki:
-    # `!reset` and not `ports: []`. Compose merges sequences, so an empty list is a
-    # no-op and the development mapping survives -- which is how this overlay first
-    # shipped claiming the store was closed while it was still on 127.0.0.1:3030.
-    # Verified by tests/integration/check_production_config.py, because a security
-    # property that depends on merge semantics is one to check rather than assume.
-    ports: !reset []
+  # The only service with public ports: HTTPS, the dashboard, and the way to both APIs.
+  web:
+    <<: *hardened
+    build:
+      # Repository root, so the image can include infra/caddy/Caddyfile.
+      context: .
+      dockerfile: apps/web/Dockerfile
+    container_name: vox-web
     environment:
-      - JAVA_OPTIONS=${FUSEKI_JAVA_OPTIONS:--Xmx2g}
-    logging: &capped
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "5"
-    security_opt:
-      - no-new-privileges:true
+      - VOX_DOMAIN=${VOX_DOMAIN:?set VOX_DOMAIN in .env to the domain of this deployment}
+    depends_on:
+      core-api:
+        condition: service_healthy
+      recommendation-api:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      # The certificates. Without the volume every rebuild would ask for new ones, and
+      # Let's Encrypt limits how many it issues for one name.
+      - caddy-data:/data
+      - caddy-config:/config
+    networks:
+      vox-edge:
+        ipv4_address: 10.77.0.250
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:2019/config/ || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
     restart: unless-stopped
+
+  fuseki:
+    <<: *hardened
+    # `!reset` and not `ports: []`: Compose merges lists, so an empty one changes nothing.
+    ports: !reset []
+
+  semantic-loader:
+    <<: *hardened
+    environment:
+      - VOX_BASE_URI=https://${VOX_DOMAIN}/
+      # A demo collection belongs to no account, so nobody could see or remove it.
+      - VOX_LOAD_DEMO=false
 
   nlp:
-    ports: !reset []
-    logging: *capped
-    security_opt:
-      - no-new-privileges:true
-    restart: unless-stopped
+    <<: *hardened
+    # The largest page takes about 750 MB. If several arrive together, only this service
+    # runs out of memory and restarts; the store on the same machine is not touched.
+    mem_limit: 1500m
 
   core-api:
+    <<: *hardened
     environment:
+      # Production makes the API refuse a placeholder key or an address nobody serves.
       - ASPNETCORE_ENVIRONMENT=Production
-      # Both must be set in .env, and both are refused if they still hold a template
-      # value. There is no default here on purpose.
-      - Vox__Auth__SigningKey=${VOX_AUTH_SIGNING_KEY:?set VOX_AUTH_SIGNING_KEY}
-      - Vox__BaseUri=${VOX_BASE_URI:?set VOX_BASE_URI to an origin this deployment serves}
-      # The sweeper that keeps entailments current. Longer than the development
-      # default: a production collection is written to in bursts, and the quiet period
-      # is what collapses a burst into one refresh.
-      - Vox__Reasoning__AutoRefresh=${VOX_REASONING_AUTO_REFRESH:-true}
+      - Vox__BaseUri=https://${VOX_DOMAIN}/
+      - Vox__Auth__SigningKey=${VOX_AUTH_SIGNING_KEY:?set VOX_AUTH_SIGNING_KEY in .env}
+      # Only the proxy may say which client a request comes from; the rate limit counts
+      # by that address.
+      - Vox__TrustedProxy=10.77.0.250
+      # Longer than in development: writes come in bursts, and the quiet period turns a
+      # burst into one refresh.
       - Vox__Reasoning__PollSeconds=${VOX_REASONING_POLL_SECONDS:-60}
       - Vox__Reasoning__QuietPeriodSeconds=${VOX_REASONING_QUIET_PERIOD_SECONDS:-120}
-      - Vox__Reasoning__MaxCollectionsPerSweep=${VOX_REASONING_MAX_PER_SWEEP:-10}
-    logging: *capped
-    security_opt:
-      - no-new-privileges:true
-    restart: unless-stopped
+    ports: !reset []
+    networks:
+      - vox-internal
+      - vox-edge
 
   recommendation-api:
+    <<: *hardened
     environment:
       - ASPNETCORE_ENVIRONMENT=Production
-      # The same key, because it verifies the tokens the Core API signs. It is given
-      # the query endpoint only, and has nowhere to write even if it wanted to.
-      - Vox__Auth__SigningKey=${VOX_AUTH_SIGNING_KEY:?set VOX_AUTH_SIGNING_KEY}
-    logging: *capped
-    security_opt:
-      - no-new-privileges:true
-    restart: unless-stopped
+      - Recommendation__BaseUri=https://${VOX_DOMAIN}/
+      - Recommendation__AllowedOrigins=https://${VOX_DOMAIN}
+    ports: !reset []
+    networks:
+      - vox-internal
+      - vox-edge
+
+volumes:
+  caddy-data:
+    name: vox-caddy-data
+  caddy-config:
+    name: vox-caddy-config
+
+networks:
+  # The proxy meets the APIs here and cannot reach the store or the NLP service. The range
+  # is fixed so that the address the Core API trusts is fixed too.
+  vox-edge:
+    name: vox-edge
+    ipam:
+      config:
+        - subnet: 10.77.0.0/24

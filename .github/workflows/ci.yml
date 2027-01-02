@@ -425,11 +425,7 @@ jobs:
       - name: Build the images
         run: docker compose build
 
-      - name: Start the triple store and load the assets
-        run: |
-          docker compose up -d fuseki
-          bash scripts/load-semantic-assets.sh http://127.0.0.1:3030/vox
-
+      # `up` also loads the semantic assets, and fails if they cannot be loaded.
       - name: The whole stack reports healthy
         run: |
           docker compose up -d
@@ -494,6 +490,22 @@ jobs:
         run: |
           pip install pyyaml
           python tests/integration/check_routes.py http://127.0.0.1:8081
+
+      - name: The production configuration is closed and follows one domain
+        run: python tests/integration/check_production_config.py
+
+      # The same three settings a server needs. For a .localhost name Caddy signs the
+      # certificate itself, so this runs over HTTPS without a real domain.
+      - name: The production configuration starts from nothing and serves its own identifiers
+        run: |
+          docker compose down -v
+          sed -i "s|^#COMPOSE_FILE=|COMPOSE_FILE=|; s|^#VOX_DOMAIN=.*|VOX_DOMAIN=vox.localhost|" .env
+          echo "127.0.0.1 vox.localhost" | sudo tee -a /etc/hosts
+          docker compose up -d --build --wait || { docker compose logs --tail 50; exit 1; }
+          docker compose exec -T web cat /data/caddy/pki/authorities/local/root.crt > caddy-root.crt
+          pip install pyshacl==0.40.2 html5lib pyRdfa3
+          SSL_CERT_FILE=caddy-root.crt VOX_BASE_URI=https://vox.localhost/ \
+            python tests/integration/validate_linked_data.py --core https://vox.localhost
 
       - name: Stop
         if: always()

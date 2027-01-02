@@ -11,9 +11,9 @@ namespace Vox.CoreApi.Endpoints;
 /// <summary>
 /// Dereferenceable resources, sharing, and the reasoning report.
 ///
-/// <para>The <c>/id/</c> routes are the only anonymous read surface in the API, and
-/// the only ones outside <c>/api/v1</c>. Both facts are deliberate: these URLs are
-/// identifiers that appear inside published RDF and are meant to stay valid for as
+/// <para>The <c>/id/</c> routes and <c>/vocab</c> are the only anonymous read surface in
+/// the API, and the only ones outside <c>/api/v1</c>. Both facts are deliberate: these URLs
+/// are identifiers that appear inside published RDF and are meant to stay valid for as
 /// long as the data does, so they carry no API version — a versioned identifier is one
 /// that stops resolving when the version changes.</para>
 /// </summary>
@@ -144,6 +144,26 @@ public static class LinkedDataEndpoints
         .AllowAnonymous()
         .WithTags("Linked Data")
         .WithSummary("Dereferences any published identifier at its own IRI, whatever it names.");
+
+        // A vox: term is {base}vocab#Term, and a client never sends the fragment, so every
+        // term is answered by this one document. On the page, each has its own anchor.
+        app.MapGet("/vocab", async (
+            string? format, HttpContext http, IRdfStore store, VoxVocabulary vocabulary,
+            CancellationToken ct) =>
+        {
+            var graph = await store.ConstructAsync(
+                "q34-vocabulary", SparqlParameters.Empty,
+                GraphScope.Of(vocabulary.OntologyGraph), ct);
+            if (graph.IsEmpty) return NotPublished();
+
+            return WantsHtml(http.Request, format)
+                ? Results.Text(VocabularyPageRenderer.Render(graph, vocabulary),
+                    "text/html", System.Text.Encoding.UTF8)
+                : RdfResults.Negotiated(graph, format, http.Request);
+        })
+        .AllowAnonymous()
+        .WithTags("Linked Data")
+        .WithSummary("The VoX vocabulary, where the IRI of every vox: term leads.");
 
         // -- sharing ---------------------------------------------------------------
 

@@ -32,9 +32,11 @@ import urllib.error
 import urllib.request
 import uuid
 
+from e2e_journeys import ID
+
 DEFAULT_CORE = "http://127.0.0.1:8091"
 DEFAULT_RECOMMENDER = "http://127.0.0.1:8092"
-TOPIC = "https://example.org/vox/id/topic-"
+TOPIC = ID + "topic-"
 CSO = "https://cso.kmi.open.ac.uk/topics/"
 
 # A throwaway password for throwaway accounts on a local development stack. It
@@ -126,7 +128,7 @@ def main() -> None:
     check(rec_health["status"] == "healthy", "the Recommendation API is healthy", str(rec_health))
     pool = rec_health["tripleStore"]["publicConcepts"]
     check(pool > 0, f"the public candidate pool is loaded ({pool} concepts)",
-          "Run scripts/load-semantic-assets.sh")
+          "See the log of the semantic-loader container")
     transcript["health"] = {"core": core_health, "recommendation": rec_health}
 
     print("\n5. A user with no interaction history still gets results")

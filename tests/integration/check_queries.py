@@ -90,6 +90,8 @@ EXPECT = {
     "q32-wikidata-linked-terms.rq":     ({"scheme": URIRef(ID+"web-knowledge"), "lang": Literal("en")}, 2),
     # Runs on Wikidata in the service; here only its syntax is checked.
     "q33-wikidata-relations.rq":        ({}, 0),
+    # The service runs it on the ontology graph alone; it returns whatever it is given.
+    "q34-vocabulary.rq":                ({}, len(g)),
 }
 
 qdir = ROOT / "semantic" / "queries"

@@ -6,14 +6,28 @@ Linked Data rather than a private database that happens to use RDF.
 ## Shape
 
 ```
-{VOX_BASE_URI}vocab#{Term}      vocabulary terms   https://example.org/vox/vocab#TermOccurrence
-{VOX_BASE_URI}id/{localName}    instances          https://example.org/vox/id/concept-9f2c...
-{VOX_BASE_URI}graph/...         named graphs       https://example.org/vox/graph/collection/web-knowledge
+{base}vocab#{Term}      vocabulary terms   https://example.org/vox/vocab#TermOccurrence
+{base}id/{localName}    instances          https://example.org/vox/id/concept-9f2c...
+{base}graph/...         named graphs       https://example.org/vox/graph/collection/web-knowledge
 ```
 
-`VOX_BASE_URI` is configuration, fixed once per deployment. The development default is
-`https://example.org/vox/`, because `example.org` is IANA-reserved for documentation —
-it is a placeholder that is honest about being one, rather than a domain we do not own.
+In a deployment the base is `https://{VOX_DOMAIN}/`, the root of the domain set in `.env`.
+It is fixed once: a later change would leave the existing identifiers behind. In
+development it is `https://example.org/vox/`, because `example.org` is IANA-reserved for
+documentation — it is a placeholder that is honest about being one, rather than a domain we
+do not own. Outside development the Core API refuses to start with such a base, and with any
+base that is not the root of an `https` origin.
+
+### One set of files for every base
+
+The ontology, the SHACL shapes and the seed data are written once, against
+`https://example.org/vox/`, so each file stays valid RDF that any tool can open. The
+configured base replaces that text at the two places where the files are read:
+`scripts/load-semantic-assets.sh` for the data that goes into the store, and
+`VoxVocabulary.LoadTurtle` for the shapes. A template or a second copy for production would
+have to be kept in step with the original, and a mistake would be silent: a shape that
+targets the wrong namespace matches nothing and accepts everything.
+`The_shapes_follow_the_configured_base_uri` checks that it does not.
 
 ## Local names are opaque
 
@@ -41,20 +55,27 @@ account then points to the owner. `ProfileAndOwnershipTests` checks this.
 
 ## Content negotiation
 
-`GET /id/{localName}` serves any published concept or collection as HTML+RDFa, Turtle,
-JSON-LD, RDF/XML or N-Triples from one identifier, chosen by the `Accept` header and
-overridable with `?format=`. For a collection, the RDF holds the whole vocabulary, while
-the HTML page lists its concepts.
+`GET /id/{localName}` serves any published concept or collection, and the topics of the
+public taxonomy, as HTML+RDFa, Turtle, JSON-LD, RDF/XML or N-Triples from one identifier,
+chosen by the `Accept` header and overridable with `?format=`. For a collection, the RDF
+holds the whole vocabulary, while the HTML page lists its concepts.
 
 A bare `Accept: */*` -- what curl sends -- is answered with Turtle, not HTML. A client
 that expresses no preference at a resource IRI is far more likely to be a data client
 than a browser, and the alternative is that every script has to opt out of a web page
 it cannot use.
 
+`GET /vocab` serves the whole ontology in the same formats. A browser never sends the
+fragment of `{base}vocab#TermOccurrence`, so one document answers for every term, and its
+HTML page has an anchor for each.
+
+The concepts of the public taxonomy keep the identifiers of their source, the Computer
+Science Ontology, for example `https://cso.kmi.open.ac.uk/topics/semantic_web`. They resolve
+there, and minting our own would only duplicate them.
+
 The links on an HTML page lead to `/id/{localName}` on the server that rendered it, while
 the RDFa keeps the full identifier. The pages can therefore be browsed in a local run,
-where `VOX_BASE_URI` is not the address in use. A deployment must serve `/id/` at the root
-of its origin.
+where the base is not the address in use.
 
 The identifier is the same in every representation, and it does not carry the API
 version: `/id/` sits outside `/api/v1/` precisely because a versioned identifier stops

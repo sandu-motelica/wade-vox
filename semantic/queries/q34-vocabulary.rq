@@ -1,0 +1,15 @@
+# q34 — The VoX vocabulary, as a graph.
+#
+# Purpose: the document that every vox: term leads to. A term is {base}vocab#Term, and a
+# client never sends the fragment, so GET /vocab returns all the definitions at once, as an
+# HTML page or as RDF.
+#
+# It runs against the ontology graph alone, which holds only the definitions published in
+# semantic/ontology/vox.ttl, so it needs no allow-list.
+#
+# Parameters: none.
+#
+# Expected on the ontology: every triple of semantic/ontology/vox.ttl.
+
+CONSTRUCT { ?term ?property ?value }
+WHERE     { ?term ?property ?value }

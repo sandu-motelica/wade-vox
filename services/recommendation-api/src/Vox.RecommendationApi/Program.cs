@@ -89,7 +89,7 @@ app.MapGet("/health", async (ReadOnlyRdfStore store, ScopeResolver scopes, Cance
             tripleStore = new { reachable = true, publicConcepts = concepts },
             detail = concepts > 0
                 ? null
-                : "The public taxonomy graph is empty. Run scripts/load-semantic-assets.sh.",
+                : "The public taxonomy graph is empty. See the log of the semantic-loader container.",
         });
     }
     catch (Exception error) when (error is HttpRequestException or TaskCanceledException)

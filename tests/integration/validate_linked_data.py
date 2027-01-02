@@ -1,13 +1,15 @@
 """Validates the RDF export and the published Linked Data over real HTTP.
 
 Builds one collection, publishes it, and reads it back the way another application would:
-the owner's export, the public collection and a public concept. It checks that:
+the owner's export, the public collection and a public concept. The ontology and a topic
+of the public taxonomy are read the same way. It checks that:
 
   1. Turtle, JSON-LD, RDF/XML and N-Triples parse from the bytes sent and hold the same graph.
   2. The public collection holds the whole vocabulary, and nothing that is not in the export.
   3. The HTML pages are valid HTML5, and their RDFa says nothing the RDF does not.
   4. Every link from a public page to another VoX resource resolves on this server.
   5. Nothing private appears in any public representation.
+  6. The published ontology is the ontology file, and its page has an anchor for every term.
 
 Usage:
     bash scripts/run-tests.sh python tests/integration/validate_linked_data.py
@@ -21,6 +23,7 @@ import sys
 import urllib.parse
 import urllib.request
 import warnings
+from pathlib import Path
 
 warnings.filterwarnings("ignore")
 
@@ -30,9 +33,9 @@ from rdflib import Graph, Literal, URIRef  # noqa: E402
 from rdflib.compare import isomorphic  # noqa: E402
 from rdflib.namespace import DCTERMS, RDF, SKOS, XSD  # noqa: E402
 
-from e2e_journeys import ID, account, collection, concept, ok  # noqa: E402
+from e2e_journeys import BASE, ID, account, collection, concept, ok  # noqa: E402
 
-VOX = "https://example.org/vox/vocab#"
+VOX = BASE + "vocab#"
 SCHEMA = "https://schema.org/"
 
 # ?format= value, media type, rdflib parser
@@ -102,6 +105,12 @@ def read_rdf(name: str, url: str, token: str | None = None) -> Graph:
     return reference
 
 
+def only_in_page(rdfa: Graph, rdf: Graph) -> list:
+    """What a page says and the RDF does not, apart from Schema.org, which only pages use."""
+    return [triple for triple in rdfa if triple not in rdf
+            and not any(str(term).startswith(SCHEMA) for term in triple[1:])]
+
+
 def read_page(name: str, core: str, local_name: str, rdf: Graph) -> None:
     print(f"\n{name}: HTML and RDFa")
     subject = URIRef(ID + local_name)
@@ -121,9 +130,7 @@ def read_page(name: str, core: str, local_name: str, rdf: Graph) -> None:
         check((subject, URIRef(SCHEMA + "name"), None) in rdfa
               and any(str(kind).startswith(SCHEMA) for kind in rdfa.objects(subject, RDF.type)),
               f"[{lang}] its RDFa describes the resource with Schema.org ({len(rdfa)} triples)")
-        # Schema.org statements exist only in the page; everything else must be in the RDF.
-        extra = [triple for triple in rdfa if triple not in rdf
-                 and not any(str(term).startswith(SCHEMA) for term in triple[1:])]
+        extra = only_in_page(rdfa, rdf)
         check(not extra, f"[{lang}] its RDFa says nothing that the RDF does not", extra)
 
         links = set(re.findall(r'<a [^>]*href="([^"]+)"', page))
@@ -137,6 +144,32 @@ def read_page(name: str, core: str, local_name: str, rdf: Graph) -> None:
                 except Exception as error:
                     broken.append((link, error))
         check(not broken, f"[{lang}] every link to a VoX resource or format resolves", broken)
+
+
+def read_vocabulary(core: str) -> None:
+    source = Path(__file__).resolve().parents[2] / "semantic" / "ontology" / "vox.ttl"
+    ontology = Graph().parse(
+        data=source.read_text(encoding="utf-8").replace("https://example.org/vox/", BASE),
+        format="turtle")
+    served = read_rdf("Ontology", f"{core}/vocab")
+
+    print("\nOntology: content and HTML")
+    check(isomorphic(served, ontology), "it holds every statement of semantic/ontology/vox.ttl")
+    url = f"{core}/vocab"
+    page = fetch(url, "text/html")[1]
+    try:
+        html5lib.HTMLParser(strict=True).parse(io.StringIO(page.decode("utf-8")))
+        check(True, "the page is valid HTML5")
+    except Exception as error:
+        check(False, "the page is valid HTML5", repr(error))
+    terms = {str(term) for term in ontology.subjects() if str(term).startswith(VOX)}
+    anchors = {VOX + name for name in re.findall(r'<section id="([^"]+)"', page.decode("utf-8"))}
+    check(anchors == terms, f"it has an anchor for each of the {len(terms)} terms", anchors ^ terms)
+    rdfa = pyRdfa(base=url, media_type="text/html").graph_from_source(
+        io.BytesIO(page), graph=Graph(), rdfOutput=True)
+    extra = only_in_page(rdfa, served)
+    check(len(rdfa) > 0 and not extra,
+          f"its RDFa says nothing that the RDF does not ({len(rdfa)} triples)", extra)
 
 
 def main() -> None:
@@ -184,6 +217,10 @@ def main() -> None:
 
     read_page("Public collection", core, cid, public)
     read_page("Public concept", core, parent, described)
+
+    topic = "topic-artificial-intelligence"
+    read_page("Taxonomy topic", core, topic, read_rdf("Taxonomy topic", f"{core}/id/{topic}"))
+    read_vocabulary(core)
 
     print()
     if failures:

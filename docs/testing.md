@@ -1,12 +1,12 @@
 # Testing
 
-What is tested, how to run it, and the latest recorded results. The .NET tests, the dashboard build, `check_routes.py`, `check_queries.py`, `check_extension.py`, `check_error_codes.py`, `e2e_journeys.py`, `recommendation_e2e.py`, `security_probes.py`, `validate_linked_data.py` and `performance.py` were last run on 2 January 2027, and the NLP tests on 1 January 2027; all other results are from 18 December 2026. All runs used one development machine, with all services in Docker.
+What is tested, how to run it, and the latest recorded results. All results are from 2 January 2027, on one development machine with all services in Docker.
 
 ## Automated tests
 
 | Suite | Command | Result |
 |---|---|---|
-| Core API | `dotnet test services/core-api/Vox.CoreApi.slnx` | 262 passed |
+| Core API | `dotnet test services/core-api/Vox.CoreApi.slnx` | 267 passed |
 | Recommendation API | `dotnet test services/recommendation-api/Vox.RecommendationApi.slnx` | 36 passed |
 | NLP service | `cd services/nlp && python -m pytest -q` | 57 passed |
 | Dashboard | `cd apps/web && npm run build` | Type check and build only; there are no unit tests |
@@ -23,21 +23,21 @@ The scripts are in `tests/integration/`. Run them from the repository root.
 
 | Script | What it checks | Needs the test stack | Result |
 |---|---|---|---|
-| `check_queries.py` | Every SPARQL query parses and returns its documented row count | No | 33 queries passed |
+| `check_queries.py` | Every SPARQL query parses and returns its documented row count | No | 34 queries passed |
 | `check_extension.py` | Extension manifest, permissions, translations, no inline scripts | No | 27 checks passed |
 | `check_error_codes.py` | API error codes match the dashboard translations and the contract | No | 16 checks passed |
-| `check_routes.py` | The running Core API answers every operation in its OpenAPI contract, and none crashes | Yes | 39 operations passed |
-| `check_production_config.py` | The production configuration does not expose the triple store or the NLP service | Docker Compose only | 21 checks passed |
+| `check_routes.py` | The running Core API answers every operation in its OpenAPI contract, and none crashes | Yes | 40 operations passed |
+| `check_production_config.py` | In the production configuration only the proxy has public ports, every address follows `VOX_DOMAIN`, and `.env.example` names exactly the variables that Compose reads | Docker Compose only | 31 checks passed |
 | `e2e_journeys.py` | Eight user journeys over HTTP, from registration to public sharing | Yes | 95 checks passed |
 | `recommendation_e2e.py` | Recommendations change with the profile, feedback and saved terms | Yes | 30 checks passed |
-| `validate_linked_data.py` | The export, a public collection and a public concept: the same graph in Turtle, JSON-LD, RDF/XML and N-Triples, valid HTML, RDFa that agrees with the RDF, working links, nothing private | Yes | 48 checks passed |
+| `validate_linked_data.py` | The export, a public collection, a public concept, a taxonomy topic and the ontology at `/vocab`: the same graph in Turtle, JSON-LD, RDF/XML and N-Triples, valid HTML, RDFa that agrees with the RDF, working links, nothing private | Yes | 78 checks passed |
 | `security_probes.py` | Authentication, isolation between users, injection, SSRF, rate limiting | Yes | 90 probes passed |
 | `evaluate_extraction.py` | Extraction quality on annotated pages | Yes | See below |
 | `performance.py` | Response times and concurrent use | Yes | See below |
 
 `check_queries.py` needs `rdflib`, installed with `pip install pyshacl==0.40.2`. `validate_linked_data.py` also needs `pyRdfa3` and `html5lib`.
 
-The ontology and both seed graphs conform to the SHACL shapes, and both OpenAPI contracts are valid. GitHub Actions runs the automated tests, the SHACL and contract validation, `check_queries.py`, a full Docker Compose start, and `check_routes.py`.
+The ontology and both seed graphs conform to the SHACL shapes, and both OpenAPI contracts are valid. GitHub Actions runs the automated tests, the SHACL and contract validation, `check_queries.py`, a full Docker Compose start, `check_routes.py`, `check_production_config.py`, and `validate_linked_data.py` over HTTPS on the production configuration.
 
 ## Extraction quality
 
@@ -57,25 +57,43 @@ These are measurements of a development stack, not a benchmark.
 
 | Operation | Median | 95th percentile |
 |---|---:|---:|
-| List terms (13 concepts) | 34 ms | 52 ms |
-| Search terms | 37 ms | 55 ms |
-| Knowledge graph | 35 ms | 48 ms |
-| Recommendations | 75 ms | 102 ms |
-| Public concept page, HTML | 50 ms | 72 ms |
-| Public collection page | 51 ms | 80 ms |
+| List terms (13 concepts) | 29 ms | 52 ms |
+| Search terms | 31 ms | 48 ms |
+| Knowledge graph | 23 ms | 40 ms |
+| Recommendations | 64 ms | 95 ms |
+| Public concept page, HTML | 48 ms | 65 ms |
+| Public collection page | 44 ms | 56 ms |
 
-- **Reasoning:** a chain of 40 concepts produced 1,599 derived triples in 1.5 seconds.
-- **Concurrent reads:** 12 users reading at the same time had a median response of 45 ms, and no user received another user's data.
-- **Concurrent writes:** 8 simultaneous writers lost no updates, with a median of 643 ms per write. Each write is validated with SHACL.
+- **Reasoning:** a chain of 40 concepts produced 1,599 derived triples in 0.8 seconds.
+- **Concurrent reads:** 12 users reading at the same time had a median response of 53 ms, and no user received another user's data.
+- **Concurrent writes:** 8 simultaneous writers lost no updates, with a median of 723 ms per write. Each write is validated with SHACL.
 
-Measurement also exposed three slow queries. Opening a public concept took 2.5 seconds with 203 published collections, because the query searched all of them. It now finds the concept's own graph first, which reduced the time to 76 ms. Two other queries combined optional patterns that multiplied each other; rewriting them with `UNION` reduced the export of a 25-concept collection from 5,040 ms to 46 ms.
+Measurement also exposed three slow queries. Opening a public concept took 2.5 seconds with 203 published collections, because the query searched all of them. It now finds the concept's own graph first, which reduced the time to 76 ms. Two other queries combined optional patterns that multiplied each other; rewriting them with `UNION` reduced the export of a 25-concept collection from 5,040 ms to 46 ms. Long pages were slow for a different reason: the NLP service rebuilt the whole text for every candidate term. Reading it once reduced a page of 60,000 characters from 50.7 to 3.8 seconds, and the extraction quality above did not change.
 
 ## Backup and restore
 
-A backup of 120,171 statements in 2,728 named graphs was restored into an empty store and backed up again. Both backups contained the same statements. The scripts are `scripts/backup-rdf.sh` and `scripts/restore-rdf.sh`.
+On the production configuration, a backup was restored and backed up again, and both files contained the same statements. A backup of 287,484 statements was restored in 6.5 seconds. The restore refuses to run without `--force` and rejects a damaged file before it changes the store. The scripts are `scripts/backup-rdf.sh` and `scripts/restore-rdf.sh`.
+
+## Production configuration
+
+Tested on a simulated server: an empty Linux container with 2 CPUs, 4 GB of memory and only Docker, with a local domain and a certificate signed by Caddy itself. The only steps were a copy of the repository, three values in `.env` and `docker compose up -d --build`.
+
+| Check | Result |
+|---|---|
+| First start, with the images built | 134 to 189 seconds; all services healthy, initial data loaded |
+| `e2e_journeys.py`, `recommendation_e2e.py`, `validate_linked_data.py` over HTTPS | 95, 30 and 78 checks passed |
+| Registration, collection, saved terms, recommendations and public page in a real browser | Worked; the browser contacted only the configured domain |
+| Scan of all TCP ports from another container | Of VoX, only 80 and 443 answered |
+| Identifiers after the run | None used the development address, in the store or in 20 public representations |
+| A graph that breaks a SHACL shape | Rejected with 422 |
+| `docker compose down` and `up`, and a restart of the server | Same data and same certificate |
+| 700 requests from one client, each with a different forged `X-Forwarded-For` | 600 accepted, 100 refused with 429; other clients unaffected |
+
+Memory use is in the [deployment guide](deployment.md#server-size).
 
 ## Not verified yet
 
+- The deployment on a real server, with a real domain and a Let's Encrypt certificate.
 - The extension installed in Chrome: follow the [manual test](extension-manual-test.md).
 - Layout on a physical phone or tablet. Widths of 390, 768 and 1280 px were checked in browser frames.
 - HTML with the W3C validator, and structured data with the Schema Markup Validator. Both need a public address.

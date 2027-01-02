@@ -13,11 +13,10 @@ The dashboard is where you review, edit, link and publish the vocabulary capture
 
 2. Paste the generated value as `VOX_AUTH_SIGNING_KEY` in `.env`. The API uses this secret key to sign user sessions and does not start without a key.
 
-3. Start the services and load the initial data:
+3. Start the services. This also loads the initial data:
 
    ```bash
    docker compose up -d
-   bash scripts/load-semantic-assets.sh
    curl http://127.0.0.1:8081/health
    ```
 

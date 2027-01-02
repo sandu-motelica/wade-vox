@@ -1,0 +1,3 @@
+# These run inside Linux containers, also when the clone is on Windows.
+*.sh      text eol=lf
+Caddyfile text eol=lf

@@ -9,6 +9,7 @@ C4Container
   Container_Boundary(vox, "VoX") {
     Container(ext, "Browser extension", "JavaScript, Manifest V3", "Captures the active page or selection after an explicit click")
     Container(web, "Dashboard", "TypeScript, React, Vite", "Collections, term review, mapping editor, graph, recommendations")
+    Container(proxy, "Reverse proxy", "Caddy", "In a deployment: HTTPS, the dashboard's files, the only public ports")
     Container(core, "Core API", "C# / ASP.NET Core 10, dotNetRDF", "The only writer to the graph. Validates with SHACL, mints URIs, orchestrates")
     Container(nlp, "NLP service", "Python, FastAPI, spaCy", "Language detection, lemmatization, candidate term extraction. Stateless")
     Container(rec, "Recommendation service", "C# / ASP.NET Core Minimal API", "Content, profile and behaviour scoring. Read-only on the graph")
@@ -20,9 +21,10 @@ C4Container
 
   Rel(student, ext, "Clicks Extract")
   Rel(student, web, "Reviews and manages")
-  Rel(ext, core, "HTTPS REST")
-  Rel(web, core, "HTTPS REST")
-  Rel(web, rec, "GET /api/v1/recommendations", "HTTPS REST, same token")
+  Rel(ext, proxy, "REST", "HTTPS")
+  Rel(web, proxy, "REST", "HTTPS")
+  Rel(proxy, core, "/api, /id, /vocab, /health", "HTTP, internal network")
+  Rel(proxy, rec, "/rec, same token", "HTTP, internal network")
   Rel(core, nlp, "POST /api/v1/extract", "HTTP, internal network")
   Rel(core, fuseki, "SPARQL Query and Update", "HTTP, internal network")
   Rel(rec, fuseki, "SPARQL Query only", "HTTP, internal network")
@@ -54,22 +56,29 @@ can query, which is the graph.
 **The NLP service is stateless.** It takes text and returns terms. It has no database,
 no user concept and no write access, so a bug there cannot corrupt the vocabulary.
 
-**Fuseki is never public.** Its port is published on loopback only during development,
-and in deployment it is reachable only on the internal Docker network. The SPARQL
-Update endpoint is never exposed through the reverse proxy.
+**Fuseki is never public.** Its port is published on loopback only during development.
+In a deployment only the proxy has public ports, and it shares a network with the two APIs
+but not with Fuseki or the NLP service, so a mistake in its configuration cannot expose the
+SPARQL Update endpoint.
+
+**The proxy decides who the client is.** The Core API limits requests by client address,
+which behind a proxy arrives in `X-Forwarded-For`. It accepts that header only from the
+proxy's fixed address; from anyone else it is ignored, because a caller who could choose
+their own address could avoid the limit.
 
 ## Responsibilities
 
 | Container | Main responsibilities |
 |---|---|
-| Triple store | Persistent RDF storage. The 33 queries and 4 inference rules are files under `semantic/`, included in the Core API image |
+| Triple store | Persistent RDF storage. The 34 queries and 4 inference rules are files under `semantic/`, included in the Core API image |
+| Semantic loader | Runs once at every start: loads the ontology and the public taxonomy, and in development the demo collection. The APIs start only after it succeeds |
 | Core API | Authentication, collections, terms, extraction, entity linking, export, publication, reasoning, profiles and rate limiting |
 | NLP service | Language detection and term extraction with spaCy models for English and Romanian. It has no published port, no credentials and no address for the store |
 | Browser extension | Captures the page or the selection, shows the extracted terms and saves the chosen ones. Interface in English and Romanian |
 | Dashboard | Collections, term review, entity linking, relations between terms, knowledge graph, sharing, reasoning, recommendations and profile. Interface in English and Romanian |
 | Recommendation service | Ranks concepts by content, profile and behavior, and explains each score |
 
-The dashboard is not in Docker Compose. It runs through Vite during development, and its production hosting is not configured yet.
+During development the dashboard runs through Vite, whose proxy maps the same paths. In a deployment it is built into the `web` image and served by Caddy. See [Deploying VoX](../deployment.md).
 
 ## Publication boundary
 
@@ -82,10 +91,10 @@ in the collection's own graph. A collection must not be able to assert that it i
 public, because that assertion is the fact publication is decided on.
 
 The `/id/` routes (`/id/{name}`, `/id/concept/{id}` and `/id/collection/{id}`) are the
-only anonymous way to read vocabulary data. They are outside `/api/v1/` deliberately:
-these URLs are identifiers that appear inside published RDF and are meant to stay valid
-as long as the data does, and a versioned identifier stops resolving when the version
-changes.
+only anonymous way to read vocabulary data; `/vocab` serves the ontology itself. All of
+them are outside `/api/v1/` deliberately: these URLs are identifiers that appear inside
+published RDF and are meant to stay valid as long as the data does, and a versioned
+identifier stops resolving when the version changes.
 
 What they disclose is constrained three times over, each layer independently sufficient:
 

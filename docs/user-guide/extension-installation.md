@@ -4,7 +4,7 @@ The extension extracts vocabulary from the page you are reading and saves the te
 
 ## 1. Start the services
 
-Follow [Start the services](dashboard.md#start-the-services) in the dashboard guide. The extension uses the API at `http://127.0.0.1:8081`, the only address it is allowed to contact.
+Follow [Start the services](dashboard.md#start-the-services) in the dashboard guide. The extension uses the API at `http://127.0.0.1:8081`, the only address it is allowed to contact. For a deployed VoX, skip this step.
 
 ## 2. Build the extension
 
@@ -16,10 +16,10 @@ bash scripts/build-extension.sh
 
 The result is in `dist/extension`.
 
-For a deployed VoX, pass its addresses to the build, or set `VOX_API_URL` and `VOX_DASHBOARD_URL`:
+For a deployed VoX, pass its address to the build. The API and the dashboard share one domain:
 
 ```bash
-bash scripts/build-extension.sh --api-url=https://api.example.org --dashboard-url=https://vox.example.org
+bash scripts/build-extension.sh --api-url=https://your-name.duckdns.org --dashboard-url=https://your-name.duckdns.org
 ```
 
 ## 3. Load it in Chrome
@@ -65,7 +65,7 @@ The extension reads a page only after you click **Extract from this page**, and 
 
 | Problem | What to do |
 |---|---|
-| The dot next to **Settings** is red | Check that the API is running on `127.0.0.1:8081` |
+| The dot next to **Settings** is red | Check that the API is running on `127.0.0.1:8081`, or that the extension was built for the address of your deployment |
 | Not signed in, or Session expired | Sign in under **Settings** |
 | Identifier already taken | Sign in instead of creating an account, or choose another identifier |
 | A service is unavailable | The language service is still starting or has stopped. See `docker compose logs nlp` |

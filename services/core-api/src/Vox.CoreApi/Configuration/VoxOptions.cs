@@ -16,8 +16,11 @@ public sealed class VoxOptions
     /// </summary>
     public string BaseUri { get; set; } = "https://example.org/vox/";
 
-    /// <summary>Largest HTML payload accepted for extraction, in bytes.</summary>
-    public int MaxHtmlBytes { get; set; } = 1_048_576;
+    /// <summary>
+    /// The address of the reverse proxy in front of the API. Only requests from it may say
+    /// which client they come from. Empty means there is no proxy.
+    /// </summary>
+    public string TrustedProxy { get; set; } = string.Empty;
 
     public FusekiOptions Fuseki { get; set; } = new();
 
@@ -49,11 +52,18 @@ public sealed class VoxOptions
             // Data asks of an identifier.
             yield return
                 $"Vox:BaseUri '{BaseUri}' is a documentation domain reserved by IANA. " +
-                "Set VOX_BASE_URI to an origin this deployment actually serves.";
+                "Set VOX_DOMAIN to the domain this deployment serves.";
         }
 
-        if (MaxHtmlBytes <= 0)
-            yield return "Vox:MaxHtmlBytes must be positive.";
+        // /id/ and /vocab are served at the root of the origin, so an identifier minted
+        // under a path, or from a mistyped domain, could never be opened.
+        else if (!isDevelopment && BaseUri != $"https://{baseUri.Authority}/")
+            yield return
+                $"Vox:BaseUri '{BaseUri}' must be the root of an https origin, such as " +
+                "'https://vox.example.org/'. Set VOX_DOMAIN to the domain name alone, in lower case.";
+
+        if (TrustedProxy.Length > 0 && !System.Net.IPAddress.TryParse(TrustedProxy, out _))
+            yield return $"Vox:TrustedProxy '{TrustedProxy}' is not an IP address.";
 
         foreach (var error in Fuseki.Validate()) yield return error;
 

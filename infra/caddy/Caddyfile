@@ -1,0 +1,34 @@
+# The only public entry point. Caddy obtains and renews the certificate for VOX_DOMAIN by
+# itself and redirects HTTP to HTTPS. For a name under .localhost it uses its own local
+# certificate authority instead, so the production configuration can be tried on any machine.
+{
+	# HTTP/3 needs UDP 443; only TCP 80 and 443 are published.
+	servers {
+		protocols h1 h2
+	}
+}
+
+{$VOX_DOMAIN} {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+	}
+
+	# The REST API, the public Linked Data, the ontology, and the health check that the
+	# extension calls.
+	@core path /api/* /id/* /vocab /health
+	handle @core {
+		reverse_proxy core-api:8080
+	}
+
+	# The prefix is removed, as in the development proxy (apps/web/vite.config.ts).
+	handle_path /rec/* {
+		reverse_proxy recommendation-api:8080
+	}
+
+	handle {
+		root * /srv
+		file_server
+	}
+}

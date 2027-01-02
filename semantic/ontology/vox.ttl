@@ -6,8 +6,8 @@
 # reviewable mapping between a user concept and an external entity.
 #
 # Licence: CC BY 4.0 (see DATA-LICENSE.md).
-# The namespace base is configurable via VOX_BASE_URI; the value below is the
-# documentation default (example.org is IANA-reserved for this purpose).
+# The address below is the development default (example.org is IANA-reserved for this
+# purpose). A deployment replaces it with its own when it loads this file.
 
 @prefix vox:     <https://example.org/vox/vocab#> .
 @prefix rdf:     <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
@@ -279,7 +279,7 @@ Core API consults before every read. It is deliberately not part of a collection
 own description: a collection must not be able to state which graph it lives in,
 because that is the fact authorization is decided on."""@en ;
     rdfs:domain skos:ConceptScheme ;
-    rdfs:isDefinedBy vox: .
+    rdfs:isDefinedBy <https://example.org/vox/vocab> .
 
 # --------------------------------------------------------------------------
 # Accounts
@@ -348,7 +348,7 @@ reach an account, which is the point."""@en .
 vox:Visibility a owl:Class ;
     rdfs:label "Visibility"@en , "Vizibilitate"@ro ;
     rdfs:comment "Whether a resource may be read without authentication."@en ;
-    rdfs:isDefinedBy vox: .
+    rdfs:isDefinedBy <https://example.org/vox/vocab> .
 
 vox:Private a vox:Visibility ;
     rdfs:label "private"@en , "privat"@ro ;
@@ -373,14 +373,14 @@ vox:visibility a owl:ObjectProperty ;
 Asserted only in the catalog graph. Its absence means vox:Private."""@en ;
     rdfs:domain skos:ConceptScheme ;
     rdfs:range vox:Visibility ;
-    rdfs:isDefinedBy vox: .
+    rdfs:isDefinedBy <https://example.org/vox/vocab> .
 
 vox:publishedAt a owl:DatatypeProperty ;
     rdfs:label "published at"@en , "publicat la"@ro ;
     rdfs:comment "When the owner last made this resource public. Removed when it is withdrawn."@en ;
     rdfs:domain skos:ConceptScheme ;
     rdfs:range xsd:dateTime ;
-    rdfs:isDefinedBy vox: .
+    rdfs:isDefinedBy <https://example.org/vox/vocab> .
 
 
 #################################################################
@@ -407,7 +407,7 @@ vox:Inference a owl:Class ;
 Modelled as a prov:Activity so that an inferred triple's origin is expressed in the
 same vocabulary as the rest of the project's provenance."""@en ;
     rdfs:subClassOf prov:Activity ;
-    rdfs:isDefinedBy vox: .
+    rdfs:isDefinedBy <https://example.org/vox/vocab> .
 
 vox:assertedAt a owl:DatatypeProperty ;
     rdfs:label "asserted at"@en , "afirmat la"@ro ;
@@ -439,7 +439,7 @@ and when. The relation itself is not in the graph. The record is kept so that th
 suggestion is not made again, and it is never exported."""@en ;
     rdfs:domain rdf:Statement ;
     rdfs:range xsd:dateTime ;
-    rdfs:isDefinedBy vox: .
+    rdfs:isDefinedBy <https://example.org/vox/vocab> .
 
 vox:inferredBy a owl:ObjectProperty ;
     rdfs:label "inferred by"@en , "inferat de"@ro ;
@@ -451,12 +451,12 @@ property so they can be found and removed again. Without the marking, recomputin
 entailments would be indistinguishable from deleting a user's own statements."""@en ;
     rdfs:domain rdf:Statement ;
     rdfs:range vox:Rule ;
-    rdfs:isDefinedBy vox: .
+    rdfs:isDefinedBy <https://example.org/vox/vocab> .
 
 vox:Rule a owl:Class ;
     rdfs:label "Rule"@en , "Regulă"@ro ;
     rdfs:comment "One named entailment rule, implemented as a SPARQL CONSTRUCT in semantic/rules/."@en ;
-    rdfs:isDefinedBy vox: .
+    rdfs:isDefinedBy <https://example.org/vox/vocab> .
 
 vox:BroaderNarrowerInverse a vox:Rule ;
     rdfs:label "broader/narrower inverse"@en ;
@@ -475,7 +475,7 @@ answers is about the graph as a whole: are the entailments in it current with th
 assertions in it?"""@en ;
     rdfs:domain vox:Collection ;
     rdfs:range xsd:dateTime ;
-    rdfs:isDefinedBy vox: .
+    rdfs:isDefinedBy <https://example.org/vox/vocab> .
 
 vox:inferencesStaleSince a owl:DatatypeProperty ;
     rdfs:label "inferences stale since"@en , "inferențe învechite din"@ro ;
@@ -488,7 +488,7 @@ can invalidate arbitrarily many of them and leaving one behind would be a false
 statement rather than a missing one."""@en ;
     rdfs:domain vox:Collection ;
     rdfs:range xsd:dateTime ;
-    rdfs:isDefinedBy vox: .
+    rdfs:isDefinedBy <https://example.org/vox/vocab> .
 
 vox:RelatedSymmetric a vox:Rule ;
     rdfs:label "related is symmetric"@en ;

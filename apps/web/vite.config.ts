@@ -16,6 +16,7 @@ export default defineConfig(({ mode }) => {
     "/api": coreApi,
     // The public pages, which the dashboard links to on its own origin.
     "/id/": coreApi,
+    "/vocab": coreApi,
     // The recommendation microservice is a separate deployable with its own port.
     // The prefix is stripped on the way through, so the service sees the paths its
     // own contract documents rather than ones invented by this proxy.

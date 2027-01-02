@@ -19,9 +19,9 @@ a proposed match is a candidate until a person confirms it.
 
 ## Status
 
-**The system runs locally with Docker Compose; it is not deployed yet.** The semantic
-foundation works end to end: RDF is stored persistently in Apache Jena Fuseki, SHACL
-validates writes, twenty-nine SPARQL queries drive real endpoints, four SKOS
+**The system runs with Docker Compose, locally or on a server; it is not deployed yet.** The
+semantic foundation works end to end: RDF is stored persistently in Apache Jena Fuseki, SHACL
+validates writes, 34 SPARQL queries drive real endpoints, four SKOS
 reasoning rules derive what the data already entails, and entity linking against
 Wikidata and DBpedia is live and reviewable.
 
@@ -45,12 +45,12 @@ cannot become a disclosure channel between accounts, and stale inferences are re
 automatically. An interactive knowledge-graph view draws derived edges differently from
 asserted ones. The dashboard and the extension are available in **English and Romanian**,
 and search ignores diacritics. Rate limiting, backup and restore scripts, and a
-production Compose overlay are also included.
+production configuration with automatic HTTPS are also included.
 
-**Not done yet:** deployment, the wiki, the technical report, the final user guide and
+**Not done yet:** the deployment itself, the wiki, the technical report, the final user guide and
 the video. The extension has not yet been validated as an installed extension in Chrome.
 
-**331 automated tests passed** in the last recorded run, along with the integration
+**360 automated tests passed** in the last recorded run, along with the integration
 and security checks described in [`docs/testing.md`](docs/testing.md). Extraction quality is measured against a
 small hand-annotated evaluation set; `tests/fixtures/evaluation/ANNOTATION-GUIDE.md` says
 what that measurement is and is not worth.
@@ -62,7 +62,7 @@ See [`docs/requirements.md`](docs/requirements.md) for the status of each requir
 Requires Docker and Docker Compose.
 
 ```bash
-cp .env.example .env          # adjust CORE_API_HOST_PORT if 8080 is taken
+cp .env.example .env
 ```
 
 Then set a signing key in `.env`. **The API refuses to start without one** — a default
@@ -71,8 +71,7 @@ account, which is worse than having no authentication, because it looks like sec
 
 ```bash
 openssl rand -base64 48       # paste as VOX_AUTH_SIGNING_KEY in .env
-docker compose up -d
-bash scripts/load-semantic-assets.sh
+docker compose up -d          # also loads the ontology, the public taxonomy and demo data
 ```
 
 The dashboard and the extension are separate:
@@ -84,6 +83,9 @@ bash scripts/build-extension.sh               # then Load unpacked from dist/ext
 
 Guides: [`docs/user-guide/dashboard.md`](docs/user-guide/dashboard.md) and
 [`docs/user-guide/extension-installation.md`](docs/user-guide/extension-installation.md).
+
+To run VoX on a server, with HTTPS and the dashboard included, follow
+[`docs/deployment.md`](docs/deployment.md). It needs only Docker, Git and a domain.
 
 Then:
 
@@ -136,7 +138,7 @@ python -m venv .venv-tools && ./.venv-tools/Scripts/pip install pyshacl==0.40.2
 semantic/      the heart of the project
   ontology/      the VoX vocabulary — only terms SKOS and friends do not already have
   shapes/        SHACL shapes, enforced before every write
-  queries/       twenty-nine versioned SPARQL queries, each with its expected result
+  queries/       34 versioned SPARQL queries, each with its expected result
   rules/         four SKOS/RDFS inference rules as SPARQL CONSTRUCTs, each citing its authority
   seed/          demo collection and the shared public taxonomy, with verified QIDs
 services/
@@ -146,14 +148,16 @@ services/
 apps/
   extension/     Chrome MV3: captures the active page or the current selection
   web/           React + TypeScript dashboard: search, edit, link, review, discover
-infra/fuseki/    Apache Jena Fuseki 6.1.0 on TDB2, built from the official distribution
+infra/
+  fuseki/        Apache Jena Fuseki 6.1.0 on TDB2, built from the official distribution
+  caddy/         HTTPS and the reverse proxy of a deployment
 contracts/       OpenAPI 3.1 descriptions of what is actually implemented --
                  one per independently deployable service
 tests/
   fixtures/evaluation/   hand-annotated gold set for extraction quality
   integration/           query checks, the extraction evaluation harness, and the
                          recommendation end-to-end script
-docs/            requirements, testing, architecture, user guides
+docs/            requirements, testing, architecture, deployment, user guides
 ```
 
 ## Design commitments

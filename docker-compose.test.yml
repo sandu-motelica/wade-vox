@@ -9,6 +9,10 @@ services:
     container_name: vox-test-fuseki
     ports: !override ["127.0.0.1:3031:3030"]
 
+  semantic-loader:
+    image: vox-test-fuseki
+    container_name: vox-test-semantic-loader
+
   core-api:
     container_name: vox-test-core-api
     ports: !override ["127.0.0.1:8091:8080"]

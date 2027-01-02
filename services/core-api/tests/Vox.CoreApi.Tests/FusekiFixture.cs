@@ -51,7 +51,7 @@ public sealed class FusekiFixture : IAsyncLifetime
 
         Vocabulary = new VoxVocabulary(BaseUri);
         var queries = new SparqlQueryLibrary(Vocabulary, TestPaths.Semantic("queries"), TestPaths.Semantic("rules"));
-        Validator = new ShaclValidator(TestPaths.Semantic("shapes", "vox-shapes.ttl"),
+        Validator = new ShaclValidator(TestPaths.Semantic("shapes", "vox-shapes.ttl"), Vocabulary,
             NullLogger<ShaclValidator>.Instance);
 
         Store = new FusekiRdfStore(queries, Vocabulary, options, NullLogger<FusekiRdfStore>.Instance);

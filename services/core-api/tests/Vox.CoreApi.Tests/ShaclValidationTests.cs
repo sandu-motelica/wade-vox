@@ -18,7 +18,7 @@ public class ShaclValidationTests
     private static readonly string ShapesPath = TestPaths.Semantic("shapes", "vox-shapes.ttl");
 
     private static ShaclValidator CreateValidator() =>
-        new(ShapesPath, NullLogger<ShaclValidator>.Instance);
+        new(ShapesPath, new VoxVocabulary(VoxVocabulary.FileBaseUri), NullLogger<ShaclValidator>.Instance);
 
     private static IGraph ParseTurtle(string turtle)
     {
@@ -58,6 +58,27 @@ public class ShaclValidationTests
 
         Assert.True(result.Conforms,
             "seed data must conform: " + string.Join(" | ", result.Violations.Select(v => v.Message)));
+    }
+
+    /// <summary>
+    /// A deployment has its own domain. Shapes that still named the development one would
+    /// target nothing there, and every graph would pass.
+    /// </summary>
+    [Fact]
+    public void The_shapes_follow_the_configured_base_uri()
+    {
+        var vocabulary = new VoxVocabulary("https://vox.test/");
+        var validator = new ShaclValidator(ShapesPath, vocabulary, NullLogger<ShaclValidator>.Instance);
+        var invalid = vocabulary.LoadTurtle(TestPaths.Fixture("rdf", "invalid-concept.ttl"));
+
+        // The same violations as under the development base: those of the vox: classes and
+        // of the SPARQL constraints, which find their prefix in a literal, included.
+        Assert.Equal(CreateValidator().Validate(ParseTurtle(
+                File.ReadAllText(TestPaths.Fixture("rdf", "invalid-concept.ttl")))).Violations.Count,
+            validator.Validate(invalid).Violations.Count);
+
+        Assert.True(validator.Validate(
+            vocabulary.LoadTurtle(TestPaths.Semantic("seed", "demo-collection.ttl"))).Conforms);
     }
 
     [Fact]

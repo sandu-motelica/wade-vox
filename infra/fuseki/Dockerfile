@@ -13,8 +13,7 @@ ARG JENA_VERSION=6.1.0
 ARG FUSEKI_SHA512=75457f45d14397876a41ed51abe7ae5d2f1e708dfe1315765f858158bc5c6813bc036ec1539ddc4dffd26201f5cc31fadec299ca5c3dc2548b723513ed31d326
 
 ENV FUSEKI_HOME=/opt/fuseki \
-    FUSEKI_BASE=/fuseki \
-    JAVA_OPTIONS="-Xmx1g"
+    FUSEKI_BASE=/fuseki
 
 RUN set -eux; \
     apt-get update; \

@@ -1,6 +1,6 @@
 # Requirements
 
-How VoX covers the official WADe requirements. Status as of 1 January 2027.
+How VoX covers the official WADe requirements. Status as of 2 January 2027.
 
 - **Done**: implemented and verified by the listed test or check.
 - **Partial**: implemented, with the stated gap.
@@ -31,13 +31,13 @@ Source: [WADe requirements and deliverables](https://profs.info.uaic.ro/sabin.bu
 | G01 | (Micro-)service-based Web application | Core API, NLP service, Recommendation API and triple store in separate containers | Done | CI Compose job; [containers](architecture/c4-container.md) |
 | G02 | Recommendation microservice using content, profile and behavior | `services/recommendation-api/`, with read-only SPARQL access | Done | `recommendation_e2e.py`; [method](architecture/recommendation-method.md) |
 | G03 | Application data described in RDF, based on existing models | Apache Jena Fuseki is the only data store; SKOS, Schema.org, Dublin Core and PROV-O, plus a small `vox:` vocabulary | Done | `RdfStoreIntegrationTests`, CI persistence check |
-| G04 | Data queried with SPARQL | 33 queries in `semantic/queries/` and 4 inference rules in `semantic/rules/` | Done | `check_queries.py`, `RdfStoreIntegrationTests` |
+| G04 | Data queried with SPARQL | 34 queries in `semantic/queries/` and 4 inference rules in `semantic/rules/` | Done | `check_queries.py`, `RdfStoreIntegrationTests` |
 | G05 | Valid HTML with schema.org and RDFa | Server-rendered pages for published concepts and collections | Done | `validate_linked_data.py` |
-| G06 | A generated URL for each resource of interest | `/id/{name}` for published concepts and collections, as HTML+RDFa, Turtle, JSON-LD, RDF/XML or N-Triples; the dashboard shows the link | Done; public only after deployment | `LinkedDataAndReasoningTests`, `RetractionAndDereferencingTests`, `validate_linked_data.py` |
+| G06 | A generated URL for each resource of interest | `/id/{name}` for published concepts and collections and for public taxonomy topics, and `/vocab` for the ontology, as HTML+RDFa, Turtle, JSON-LD, RDF/XML or N-Triples; the dashboard shows the link | Done; public only after deployment | `LinkedDataAndReasoningTests`, `RetractionAndDereferencingTests`, `validate_linked_data.py` |
 | G07 | Documented REST or GraphQL API | One OpenAPI 3.1 contract per REST service in `contracts/` | Partial: case studies missing | `ContractTests` in both services |
 | G08 | Current Web engineering practices | Automated tests, GitHub Actions, modular services | Partial: wiki and issue tracking not published | `.github/workflows/ci.yml` |
 | G09 | Open source and Creative Commons licenses | MIT for code, CC BY 4.0 for project data | Done | `LICENSE`, `DATA-LICENSE.md`, `THIRD-PARTY-NOTICES.md` |
-| G10 | Implemented and deployed solution | Production Compose configuration prepared | Open | |
+| G10 | Implemented and deployed solution | One Compose command starts everything on a server, with HTTPS and the initial data; see [deployment](deployment.md) | Partial: tested on a simulated server, not deployed | `check_production_config.py`, CI Compose job |
 | G11 | Contributions stated by both members | To be written by the members in the wiki | Open | |
 
 ## Deliverables
@@ -50,15 +50,7 @@ Source: [WADe requirements and deliverables](https://profs.info.uaic.ro/sabin.bu
 | Technical report, Scholarly HTML, at least 10 A4 pages | Open | |
 | User guide, Scholarly HTML, at least 3 case studies | Open | Drafts in [user-guide/](user-guide/) |
 | Video demonstration, 5–7 minutes | Open | |
-| Deployed solution | Open | See below |
-
-## Before deployment
-
-1. The SHACL shapes, seed data and load script use the development address `https://example.org/vox/`. They must follow the configured `VOX_BASE_URI`; otherwise shapes that target `vox:` classes validate nothing.
-2. The dashboard needs a static host and a reverse proxy that serves `/api`, `/rec` and `/id` at the root of the same origin.
-3. Several variables in `.env.example` do not match the names read by `docker-compose.yml`, including the recommendation weights.
-4. HTTPS, a permanent domain and a backup destination must be configured.
-5. The `vox:` vocabulary terms have no page that describes them when their IRI is opened.
+| Deployed solution | Open | Follow the [deployment guide](deployment.md) |
 
 ## Bonuses
 
@@ -66,7 +58,7 @@ Optional, and granted only for a complete, deployed solution.
 
 | Bonus | Status |
 |---|---|
-| SHACL validation | Implemented: new vocabulary data is validated before it is stored; depends on item 1 above |
+| SHACL validation | Implemented: new vocabulary data is validated before it is stored |
 | Rule-based reasoning | Implemented as SPARQL rules, with the rule recorded for every derived statement |
 | Interoperability, performance, security | Implemented and measured; see [testing.md](testing.md) |
 | User experience | Partial: explained scores, two interface languages, basic accessibility |

@@ -1,6 +1,6 @@
 using VDS.RDF;
-using VDS.RDF.Parsing;
 using VDS.RDF.Shacl;
+using Vox.CoreApi.Semantic;
 
 namespace Vox.CoreApi.Rdf;
 
@@ -21,7 +21,7 @@ public sealed class ShaclValidator
     private readonly ShapesGraph _shapes;
     private readonly ILogger<ShaclValidator> _logger;
 
-    public ShaclValidator(string shapesFilePath, ILogger<ShaclValidator> logger)
+    public ShaclValidator(string shapesFilePath, VoxVocabulary vocabulary, ILogger<ShaclValidator> logger)
     {
         _logger = logger;
 
@@ -30,8 +30,8 @@ public sealed class ShaclValidator
                 $"SHACL shapes file '{shapesFilePath}' not found. " +
                 "Set Vox:ShapesPath or mount semantic/shapes into the container.", shapesFilePath);
 
-        var shapesGraph = new Graph();
-        shapesGraph.LoadFromFile(shapesFilePath, new TurtleParser());
+        // Shapes that target another namespace than the data would accept everything.
+        var shapesGraph = vocabulary.LoadTurtle(shapesFilePath);
         _shapes = new ShapesGraph(shapesGraph);
 
         _logger.LogInformation(

@@ -35,9 +35,10 @@ import urllib.error
 import urllib.request
 import uuid
 
+from e2e_journeys import ID
+
 DEFAULT_CORE = "http://127.0.0.1:8091"
 DEFAULT_RECOMMENDER = "http://127.0.0.1:8092"
-ID = "https://example.org/vox/id/"
 PASSWORD = "performance-local-only"
 
 results: dict[str, object] = {}

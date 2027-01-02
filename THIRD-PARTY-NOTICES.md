@@ -9,6 +9,7 @@ verified on 2026-12-17.
 | Component | Version | Licence |
 |---|---|---|
 | Apache Jena Fuseki (triple store, TDB2) | 6.x (container image pinned in `docker-compose.yml`) | Apache License 2.0 |
+| Caddy (HTTPS and reverse proxy in a deployment) | 2.11.x (pinned in `apps/web/Dockerfile`) | Apache License 2.0 |
 
 ## .NET (Core API, Recommendation API)
 
